@@ -9,6 +9,7 @@
     "dev": "node tools/build.mjs --watch"
   },
   "devDependencies": {
+    "@dgreenheck/ez-tree": "^1.1.0",
     "esbuild": "^0.28.2",
     "three": "^0.187.0"
   }

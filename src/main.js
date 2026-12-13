@@ -12,7 +12,7 @@ import { NPCs, bearingToHeading } from './npcs.js';
 import { HUD } from './hud.js';
 import { Audio } from './audio.js';
 import * as TX from './textures.js';
-import { Painterly } from './painterly.js';
+import { Post } from './post.js';
 import { Character } from './chars.js';
 
 const $ = (id) => document.getElementById(id);
@@ -21,9 +21,9 @@ const IS_TOUCH = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in wi
 
 // ---------------- settings & progress ----------------
 const PRESETS = {
-  low: { shadows: 0, shadowExtent: 50, far: 260, trees: 0.45, peds: 10, pixel: 1, aa: false },
-  medium: { shadows: 2048, shadowExtent: 60, far: 380, trees: 0.75, peds: 18, pixel: 1.25, aa: true },
-  high: { shadows: 4096, shadowExtent: 80, far: 520, trees: 1, peds: 28, pixel: 2, aa: true },
+  low: { shadows: 0, shadowExtent: 50, far: 260, trees: 0.45, peds: 10, pixel: 1, aa: false, msaa: 0, ao: false, shafts: false, treeNear: 18, treeMid: 70, treeFar: 140 },
+  medium: { shadows: 2048, shadowExtent: 60, far: 380, trees: 0.75, peds: 18, pixel: 1.25, aa: true, msaa: 4, ao: true, shafts: true, shaftSteps: 16, treeNear: 35, treeMid: 110, treeFar: 180 },
+  high: { shadows: 4096, shadowExtent: 80, far: 520, trees: 1, peds: 28, pixel: 2, aa: true, msaa: 4, ao: true, shafts: true, shaftSteps: 24, treeNear: 50, treeMid: 140, treeFar: 230 },
 };
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem('xlri.' + k)) ?? d; } catch { return d; } },
@@ -37,18 +37,19 @@ const quality = PRESETS[settings.quality] || PRESETS.medium;
 // ---------------- renderer ----------------
 const canvas = $('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.aa, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(devicePixelRatio, quality.pixel));
+const pixelRatio = () => Math.min(devicePixelRatio, quality.pixel, Math.max(1, 1920 / innerWidth));
+renderer.setPixelRatio(pixelRatio());
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = quality.shadows > 0; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 TX.setAniso(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.1, quality.far + 200);
+const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.25, quality.far + 200);
 const LOOK = Q.get('look') || 'subtle';
-const post = LOOK === 'raw' ? null : new Painterly(renderer, LOOK);
+const post = LOOK === 'raw' ? null : new Post(renderer, LOOK, quality);
 const draw = () => (post ? post.render(scene, camera) : renderer.render(scene, camera));
-addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); post?.setSize(); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+addEventListener('resize', () => { renderer.setPixelRatio(pixelRatio()); renderer.setSize(innerWidth, innerHeight); post?.setSize(); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
 
 const audio = new Audio(); audio.setVolume(settings.volume);
 let world, marks, player, cam, nav, npcs, hud;
@@ -63,7 +64,7 @@ async function load() {
   world = new World(scene, data, quality, renderer);
   const steps = [['Sky', 'buildSky'], ['Ground', 'buildGround'], ['Roads', 'buildRoads'], ['Lawns', 'buildAreas'], ['Buildings', 'buildBuildings'],
     ['Boundary wall', 'buildBoundary'], ['Trees', 'buildTrees'], ['Lamps and benches', 'buildProps'], ['Parked vehicles', 'buildVehicles']];
-  for (let i = 0; i < steps.length; i++) { set(i / (steps.length + 4), `Building the campus: ${steps[i][0].toLowerCase()}…`); await nextFrame(); world[steps[i][1]](); }
+  for (let i = 0; i < steps.length; i++) { set(i / (steps.length + 4), `Building the campus: ${steps[i][0].toLowerCase()}…`); await nextFrame(); await world[steps[i][1]](); }
   set(0.72, 'Landmarks…'); await nextFrame();
   marks = new Landmarks(scene, world); marks.build();
   set(0.8, 'People…'); await nextFrame();
@@ -77,6 +78,7 @@ async function load() {
   player.onStep = (k) => audio.step(k, world.onRoad(player.pos.x, player.pos.z) ? 'road' : 'grass');
   cam = new ChaseCam(camera, world); cam.sens = 0.0024 * settings.sens; cam.invertY = settings.invertY;
   hud = new HUD(world);
+  if (post) { post.setSun(world.sun, world.sunDir); world.post = post; scene.fog.near = 1e4; scene.fog.far = 2e4; }
   if (settings.night) world.setNight(true);
   set(0.96, 'Warming up the GPU…'); await nextFrame();
   const s = CHAPTERS[0].start; const [sx, sz] = W(...s.at);
@@ -407,6 +409,7 @@ function loop() {
   marks.update(t);
   cam.update(dt, player);
   world.followSun(player.pos);
+  world.forest?.update(dt, t, camera.position, camera, world.sunDir);
   if (playing) {
     hud.area(player, dt);
     updateRoute(dt);

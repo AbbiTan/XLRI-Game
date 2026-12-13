@@ -1,6 +1,7 @@
 // Builds the campus from the user's campus model data (src/data/campus.json).
 // Campus coordinates are [E, N] metres; world is x = E, z = -N, y up.
 import * as THREE from 'three';
+import { Forest } from './trees.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import * as TX from './textures.js';
@@ -132,6 +133,7 @@ export class World {
       this.scene.fog.color.set(0xe2d6bd);
     }
     for (const m of this.nightMats) m.emissiveIntensity = on ? 1 : 0;
+    this.post?.setNight(on);
     this.updateEnv();
   }
 
@@ -141,7 +143,7 @@ export class World {
     const g = new THREE.PlaneGeometry(size, size, 1, 1); g.rotateX(-Math.PI / 2);
     const mat = new THREE.MeshStandardMaterial({ color: 0xcfd296, map: TX.photo('Grass004_Color'), normalMap: TX.photo('Grass004_NormalGL', { srgb: false }), roughness: 1 });
     worldUV(g, 3.2);
-    mat.color.setRGB(1.15, 1.1, 0.6);
+    mat.color.setRGB(1.0, 1.06, 0.6);
     addMacro(mat, 0.028, 0.55);
     const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.position.z = 0; this.group.add(m);
   }
@@ -209,7 +211,7 @@ export class World {
   // ---------- lawns, courts ----------
   buildAreas() {
     const grass = new THREE.MeshStandardMaterial({ color: 0xc9d585, map: TX.photo('Grass004_Color'), normalMap: TX.photo('Grass004_NormalGL', { srgb: false }), roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 });
-    grass.color.setRGB(1.25, 1.2, 0.62);
+    grass.color.setRGB(1.05, 1.12, 0.6);
     addMacro(grass, 0.05, 0.4);
     const dirt = new THREE.MeshStandardMaterial({ color: 0xc8a27a, map: TX.photo('Ground037_Color'), roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 });
     const courtG = new THREE.MeshStandardMaterial({ color: 0x2f7f62, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -1 });
@@ -358,7 +360,7 @@ export class World {
   }
 
   // ---------- trees ----------
-  buildTrees() {
+  async buildTrees() {
     const shade = [], palm = [], narrow = [];
     for (const [type, e, n, h, r] of this.data.trees) {
       const [x, z] = W(e, n);
@@ -393,7 +395,13 @@ export class World {
       if (!this.insideCampus(x, z, -4)) shade.push([x, z, R(12, 22), R(5, 9)]);
     }
     this.treeCount = shade.length + palm.length + narrow.length;
-    this.addShadeTrees(shade); this.addPalms(palm); this.addNarrow(narrow);
+    // real trees (src/trees.js): neem-like, mango-like and eucalyptus-like, with LOD + impostors
+    this.forest = new Forest(this.scene, this.q); this.forest.prepare();
+    await this.forest.ready();
+    if (this.renderer) this.forest.bakeImpostors(this.renderer);
+    const pick = (x, z) => { const h = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1; return h < 0.55 ? 'neem' : h < 0.88 ? 'mango' : 'euca'; };
+    this.forest.plant([...shade.map(([x, z, h, r]) => [x, z, h, r, pick(x, z)]), ...narrow.map(([x, z, h, r]) => [x, z, h * 1.3, r, 'euca'])]);
+    this.addPalms(palm);
     for (const [x, z, , r] of [...shade, ...palm, ...narrow]) if (this.insideCampus(x, z, -2)) this.col.addCircle(x, z, Math.max(0.3, r * 0.06));
   }
 
@@ -419,26 +427,6 @@ export class World {
   }
   _nearBoundary(x, z, m) { const b = this.boundary; for (let i = 0; i < b.length; i++) if (distSeg(x, z, b[i], b[(i + 1) % b.length]) < m) return true; return false; }
 
-  addShadeTrees(list) {
-    const leaf = TX.leafTexture(0);
-    const canopy = canopyGeometry(46);
-    const trunk = trunkGeometry();
-    const mL = new THREE.MeshStandardMaterial({ map: leaf, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.9, color: 0xc9d8b0 });
-    const mT = new THREE.MeshStandardMaterial({ map: TX.barkTexture(), roughness: 1, color: 0xb3a597 });
-    const iL = new THREE.InstancedMesh(canopy, mL, list.length), iT = new THREE.InstancedMesh(trunk, mT, list.length);
-    const o = new THREE.Object3D(), col = new THREE.Color();
-    list.forEach(([x, z, h, r], i) => {
-      const rot = R(0, Math.PI * 2);
-      o.position.set(x, 0, z); o.rotation.set(0, rot, 0); o.scale.set(r * 0.16, h * 0.62, r * 0.16); o.updateMatrix(); iT.setMatrixAt(i, o.matrix);
-      o.position.set(x, h * 0.62, z); o.scale.set(r, r * R(0.55, 0.75), r); o.updateMatrix(); iL.setMatrixAt(i, o.matrix);
-      col.setHSL(R(0.22, 0.29), R(0.35, 0.55), R(0.62, 0.86)); iL.setColorAt(i, col);
-    });
-    iL.castShadow = iT.castShadow = true; iL.receiveShadow = true;
-    // canopy shadows from a sparse mask -> dappled sunlight on the ground
-    iL.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: TX.dappleTexture(), alphaTest: 0.5, side: THREE.DoubleSide });
-    this.group.add(iL, iT);
-  }
-
   addPalms(list) {
     if (!list.length) return;
     const fronds = palmCrownGeometry();
@@ -452,15 +440,6 @@ export class World {
       o.position.set(x, h, z); o.scale.setScalar(h / 13); o.updateMatrix(); iF.setMatrixAt(i, o.matrix);
     });
     iF.castShadow = iT.castShadow = true; this.group.add(iF, iT);
-  }
-
-  addNarrow(list) {
-    if (!list.length) return;
-    const g = new THREE.ConeGeometry(1, 1, 8, 3); g.translate(0, 0.5, 0);
-    const m = new THREE.MeshStandardMaterial({ color: 0x3d5b2f, roughness: 1, flatShading: true });
-    const inst = new THREE.InstancedMesh(g, m, list.length), o = new THREE.Object3D();
-    list.forEach(([x, z, h, r], i) => { o.position.set(x, 0, z); o.scale.set(r, h, r); o.updateMatrix(); inst.setMatrixAt(i, o.matrix); });
-    inst.castShadow = true; this.group.add(inst);
   }
 
   // ---------- lamps, benches, gazebos ----------
@@ -684,30 +663,6 @@ function wallQuad(a, b, y0, y1, bay, fh, u0 = 0, poly = null, both = false) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx); g.computeVertexNormals();
   return g.toNonIndexed();
-}
-
-function canopyGeometry(cards) {
-  const geos = [];
-  for (let i = 0; i < cards; i++) {
-    const u = rand() * Math.PI * 2, v = Math.acos(R(-0.35, 1)), rr = Math.pow(rand(), 0.35);
-    const px = Math.sin(v) * Math.cos(u) * rr, py = Math.cos(v) * rr * 0.9, pz = Math.sin(v) * Math.sin(u) * rr;
-    const s = R(0.75, 1.15);
-    const q = new THREE.PlaneGeometry(s, s);
-    q.rotateX(R(0, Math.PI)); q.rotateY(R(0, Math.PI)); q.rotateZ(R(0, Math.PI));
-    q.translate(px, py, pz);
-    // spherical normals for soft, volumetric lighting
-    const p = q.attributes.position, n = q.attributes.normal;
-    for (let k = 0; k < p.count; k++) { const nv = new THREE.Vector3(p.getX(k), p.getY(k) + 0.25, p.getZ(k)).normalize(); n.setXYZ(k, nv.x, nv.y, nv.z); }
-    geos.push(q);
-  }
-  return mergeGeometries(geos);
-}
-
-function trunkGeometry() {
-  const t = new THREE.CylinderGeometry(0.55, 1, 1, 7, 1); t.translate(0, 0.5, 0);
-  const b1 = new THREE.CylinderGeometry(0.22, 0.4, 0.55, 5); b1.translate(0, 0.27, 0); b1.rotateZ(0.8); b1.translate(0.1, 0.85, 0);
-  const b2 = b1.clone(); b2.rotateY(2.2); const b3 = b1.clone(); b3.rotateY(4.2);
-  return mergeGeometries([t, b1, b2, b3]);
 }
 
 function palmCrownGeometry() {
