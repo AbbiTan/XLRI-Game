@@ -8,7 +8,13 @@ import fontData from '../assets/fonts/xl_font.json';
 import * as TX from './textures.js';
 import { W } from './world.js';
 
-const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...o });
+// identical materials are shared, so static batching can merge the meshes that use them
+const matCache = new Map();
+const mat = (color, o = {}) => {
+  const key = color + JSON.stringify(o, (k, v) => (v && v.isTexture ? v.uuid : v));
+  if (!matCache.has(key)) matCache.set(key, new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...o }));
+  return matCache.get(key);
+};
 const CREAM = mat(0xeadcbf, { map: TX.photo('Plaster001_Color') });
 const TAN = mat(0xc8a06a, { map: TX.photo('Plaster001_Color') });
 const WHITE = mat(0xf2efe8, { roughness: 0.6 });
@@ -264,11 +270,15 @@ export class Landmarks {
 
   // red pots with clipped shrubs at the Tata steps; the white cat on the steps
   tataPots() {
-    const pot = mat(0xa8432c, { roughness: 0.8 }), shrub = mat(0x3f7a35, { roughness: 1 });
+    const pot = mat(0x9c4a30, { roughness: 0.85 });
+    // terracotta pot: lathe profile with a rolled rim; the clipped shrub inside comes from flora.js
+    const prof = [[0, 0], [0.2, 0], [0.22, 0.04], [0.3, 0.44], [0.36, 0.46], [0.37, 0.52], [0.33, 0.55], [0.3, 0.5], [0, 0.5]].map(([a, b]) => new THREE.Vector2(a, b));
+    const potGeo = new THREE.LatheGeometry(prof, 20);
+    this.world.potSpots = [];
     for (const [e, n] of [[80.5, -291.5], [82, -291.7], [102, -288.4], [103.5, -288.2], [79, -291.3], [105, -288]]) {
       const [x, z] = W(e, n);
-      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.22, 0.5, 12), pot); p.position.set(x, 0.25, z); p.castShadow = true; this.group.add(p);
-      const s = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), shrub); s.position.set(x, 0.85, z); s.castShadow = true; this.group.add(s);
+      const p = new THREE.Mesh(potGeo, pot); p.position.set(x, 0, z); p.castShadow = p.receiveShadow = true; this.group.add(p);
+      this.world.potSpots.push([x, z, 0.42]);
     }
     const c = this.data.landm.cat;
     if (c) {

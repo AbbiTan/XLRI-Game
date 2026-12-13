@@ -12,7 +12,7 @@ const rnd = (a) => a[Math.floor(Math.random() * a.length)];
 const GUARD_LOOK = { skin: '#7a4b31', Shirt: '#2c3440', Vest: '#232a33', Pants: '#232a33', Hat: '#1d2129' };
 
 // Gathering spots from the owner's notes on the campus vlogs: [E, N, count, kind]
-const GROUPS = [
+export const GROUPS = [
   [-88, -236, 3, 'talk'], [-72, -250, 3, 'talk'], [-66, -225, 2, 'talk'], // LC1 steps and garden
   [10, 292, 4, 'talk'], [18, 288, 3, 'talk'], [36, 280, 3, 'talk'],          // LC2 forecourt, kerb
   [47.5, -253.5, 2, 'talk'],                          // Bishu / Nescafe
@@ -108,6 +108,13 @@ export class NPCs {
     this.peds.push(p);
   }
 
+  // draw people only within npcFar, and let only the near ones cast shadows
+  vis(c, d) {
+    const v = d < (this.q.npcFar ?? 100); c.root.visible = v;
+    const sh = v && d < 40;
+    if (c._sh !== sh) { c._sh = sh; c.root.traverse((o) => { if (o.isMesh) o.castShadow = sh; }); }
+  }
+
   update(dt, player, camera) {
     const px = player.pos.x, pz = player.pos.z;
     const nodes = this.nav.nodes;
@@ -136,14 +143,14 @@ export class NPCs {
         let d = hd - c.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
         c.root.rotation.y += d * Math.min(1, dt * 6);
         const dist = Math.hypot(x - px, z - pz);
-        c.root.visible = dist < this.q.far * 0.6;
+        this.vis(c, dist);
         if (dist < 70) c.update(dt); else if (dist < 140) c.update(dt * (Math.random() < 0.25 ? 4 : 0));
       });
       if (dPlayer > 160) { p.members.forEach((c) => this.scene.remove(c.root)); this.peds.splice(i, 1); this.spawnPed(player.pos); }
     }
     for (const g of this.groups) {
       const d = Math.hypot(g.x - px, g.z - pz);
-      g.c.root.visible = d < this.q.far * 0.55;
+      this.vis(g.c, d);
       if (d < 60) g.c.update(dt);
     }
     // story NPCs turn to face the player when near

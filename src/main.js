@@ -4,11 +4,12 @@ import data from './data/campus.json';
 import { CHAPTERS } from './data/missions.js';
 import { World, W } from './world.js';
 import { Landmarks } from './landmarks.js';
+import { batchStatic } from './batch.js';
 import { loadCharacters, statue } from './chars.js';
 import { Player } from './player.js';
 import { ChaseCam } from './camera.js';
 import { Nav } from './nav.js';
-import { NPCs, bearingToHeading } from './npcs.js';
+import { NPCs, bearingToHeading, GROUPS as NPC_SPOTS } from './npcs.js';
 import { HUD } from './hud.js';
 import { Audio } from './audio.js';
 import * as TX from './textures.js';
@@ -21,9 +22,9 @@ const IS_TOUCH = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in wi
 
 // ---------------- settings & progress ----------------
 const PRESETS = {
-  low: { shadows: 0, shadowExtent: 50, far: 260, trees: 0.45, peds: 10, pixel: 1, aa: false, msaa: 0, ao: false, shafts: false, treeNear: 18, treeMid: 70, treeFar: 140 },
-  medium: { shadows: 2048, shadowExtent: 60, far: 380, trees: 0.75, peds: 18, pixel: 1.25, aa: true, msaa: 4, ao: true, shafts: true, shaftSteps: 16, treeNear: 35, treeMid: 110, treeFar: 180 },
-  high: { shadows: 4096, shadowExtent: 80, far: 520, trees: 1, peds: 28, pixel: 2, aa: true, msaa: 4, ao: true, shafts: true, shaftSteps: 24, treeNear: 50, treeMid: 140, treeFar: 230 },
+  low: { npcFar: 60, shadows: 0, shadowExtent: 50, far: 260, trees: 0.45, peds: 10, pixel: 1, aa: false, msaa: 0, ao: false, shafts: false, treeNear: 18, treeMid: 70, treeFar: 140 },
+  medium: { npcFar: 85, shadows: 2048, shadowExtent: 60, far: 380, trees: 0.75, peds: 18, pixel: 1.25, aa: true, msaa: 4, ao: true, shafts: true, shaftSteps: 16, treeNear: 35, treeMid: 110, treeFar: 180 },
+  high: { npcFar: 110, shadows: 4096, shadowExtent: 80, far: 520, trees: 1, peds: 28, pixel: 2, aa: true, msaa: 4, ao: true, shafts: true, shaftSteps: 24, treeNear: 50, treeMid: 140, treeFar: 230 },
 };
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem('xlri.' + k)) ?? d; } catch { return d; } },
@@ -67,6 +68,11 @@ async function load() {
   for (let i = 0; i < steps.length; i++) { set(i / (steps.length + 4), `Building the campus: ${steps[i][0].toLowerCase()}…`); await nextFrame(); await world[steps[i][1]](); }
   set(0.72, 'Landmarks…'); await nextFrame();
   marks = new Landmarks(scene, world); marks.build();
+  set(0.76, 'Hedges and flower beds…'); await nextFrame();
+  world.buildFlora(NPC_SPOTS);
+  // merge everything that never moves (fans and flags animate, so they stay separate)
+  const b1 = batchStatic(world.group), b2 = batchStatic(marks.group, { exclude: [...(marks.fans || []), ...(marks.flags || [])] }), b3 = batchStatic(world.flora.group);
+  console.info('static batching', b1, b2, b3);
   set(0.8, 'People…'); await nextFrame();
   while (charFrac < 1) { set(0.8 + charFrac * 0.12, 'People…'); await nextFrame(); }
   await charsP;
@@ -410,6 +416,7 @@ function loop() {
   cam.update(dt, player);
   world.followSun(player.pos);
   world.forest?.update(dt, t, camera.position, camera, world.sunDir);
+  world.flora?.update(dt, camera.position);
   if (playing) {
     hud.area(player, dt);
     updateRoute(dt);

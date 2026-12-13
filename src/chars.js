@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const loader = new GLTFLoader();
 const templates = new Map();
@@ -73,13 +74,38 @@ function recolour(root, look) {
   });
 }
 
+// One draw call per person instead of one per material: the (untextured) parts share a
+// skeleton, so their geometry is merged and each part's colour moves into vertex colours.
+const PEOPLE_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0 });
+function mergeParts(root) {
+  const parts = []; root.traverse((o) => { if (o.isSkinnedMesh && !Array.isArray(o.material) && !o.material.map) parts.push(o); });
+  const sameBones = (a, b) => a.bones.length === b.bones.length && a.bones.every((x, i) => x === b.bones[i]);
+  if (parts.length < 2 || parts.some((p) => !sameBones(p.skeleton, parts[0].skeleton) || p.parent !== parts[0].parent || !p.bindMatrix.equals(parts[0].bindMatrix))) return;
+  const keep = ['position', 'normal', 'skinIndex', 'skinWeight'];
+  const geos = parts.map((p) => {
+    const g = new THREE.BufferGeometry();
+    for (const k of keep) g.setAttribute(k, p.geometry.attributes[k]);
+    if (p.geometry.index) g.setIndex(p.geometry.index);
+    const n = g.attributes.position.count, a = new Float32Array(n * 3), c = p.material.color;
+    for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
+    g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+    return g;
+  });
+  const merged = mergeGeometries(geos); if (!merged) return;
+  const p0 = parts[0], sm = new THREE.SkinnedMesh(merged, PEOPLE_MAT);
+  sm.position.copy(p0.position); sm.quaternion.copy(p0.quaternion); sm.scale.copy(p0.scale);
+  sm.castShadow = p0.castShadow; sm.receiveShadow = p0.receiveShadow;
+  p0.parent.add(sm); sm.bind(p0.skeleton, p0.bindMatrix);
+  for (const p of parts) p.parent.remove(p);
+}
+
 export function randomLook(r = Math.random, female = false) {
   return { skin: pick(SKIN, r), hair: pick(HAIR, r), top: pick(TOPS, r), bottom: pick(BOTTOMS, r), Belt: '#2a1d14', female };
 }
 
 // A posable, animatable character instance.
 export class Character {
-  constructor(model, { height = null, look = null } = {}) {
+  constructor(model, { height = null, look = null, merge = true } = {}) {
     const t = templates.get(model);
     if (!t) throw new Error('model not loaded: ' + model);
     this.model = model;
@@ -91,7 +117,7 @@ export class Character {
     this.root.add(this.mesh);
     this.root.userData.height = H;
     this.clips = t.clips;
-    if (!t.hero) recolour(this.mesh, look || randomLook(Math.random, female));
+    if (!t.hero) { recolour(this.mesh, look || randomLook(Math.random, female)); if (merge) mergeParts(this.mesh); }
     this.mixer = new THREE.AnimationMixer(this.mesh);
     this.actions = {}; this.current = null; this.currentName = '';
     this.bones = {};
@@ -130,7 +156,7 @@ export class Character {
 // Factory used by landmarks for statues: returns a posed, static Object3D
 export function statue(model, clipName, t) {
   try {
-    const c = new Character(model);
+    const c = new Character(model, { merge: false }); // landmarks re-skin statue parts by material name
     c.pose(clipName, t);
     c.root.userData.height = c.root.userData.height || 1.6;
     return c.root;

@@ -2,6 +2,7 @@
 // Campus coordinates are [E, N] metres; world is x = E, z = -N, y up.
 import * as THREE from 'three';
 import { Forest } from './trees.js';
+import { Flora } from './flora.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import * as TX from './textures.js';
@@ -35,6 +36,12 @@ const SIGNS = {
 const SKIP_BUILD = new Set(['gate_circuit_house', 'gate_marine_e', 'guard_old']);
 // Openings in the boundary wall: [E, N, half width]
 const CLEAR = [[18, -181, 11], [22, -311, 9], [-80, -242, 7], [92, -292, 9], [10, 287, 14], [44, -258, 8], [-35, -245, 5], [141, -206, 7]];
+// avenue rows: species cycle, spacing, offset behind the kerb, height and crown radius ranges
+const AVENUES = {
+  'Main avenue': { sp: ['neem', 'mango'], every: 11, off: 3.6, h: [14, 17], r: [7, 8.5] },
+  'Tata south road': { sp: ['neem', 'neem', 'mango'], every: 12, off: 3.8, h: [15, 18], r: [7.5, 9] },
+};
+let TANK_GEO = null, TANK_MAT = null;
 const KERB_GAPS = [[16, -184, 7], [10, 287, 6]];
 export const GATES = [[22.2, -311.7, 4.2], [37, 398.2, 6]];
 
@@ -203,6 +210,10 @@ export class World {
     }
     return false;
   }
+  nearOtherRoad(x, z, margin, not) {
+    for (const r of this.roadLines) if (r !== not) for (let s = 0; s < r.xz.length - 1; s++) if (distSeg(x, z, r.xz[s], r.xz[s + 1]) < r.w / 2 + margin) return true;
+    return false;
+  }
   nearRoad(x, z, margin) {
     for (const r of this.roadLines) for (let s = 0; s < r.xz.length - 1; s++) if (distSeg(x, z, r.xz[s], r.xz[s + 1]) < r.w / 2 + margin) return true;
     return false;
@@ -280,21 +291,23 @@ export class World {
       // rooftop water tanks (black Sintex tanks are everywhere on campus)
       if (floors >= 2 && rand() < 0.7) {
         const [cx, cz] = centroid(xz);
-        const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 1.4, 12), new THREE.MeshStandardMaterial({ color: 0x1b1b1d, roughness: 0.6 }));
+        const tank = new THREE.Mesh(TANK_GEO ||= new THREE.CylinderGeometry(0.8, 0.8, 1.4, 12), TANK_MAT ||= new THREE.MeshStandardMaterial({ color: 0x1b1b1d, roughness: 0.6 }));
         tank.position.set(cx + R(-3, 3), top + 0.95, cz + R(-3, 3)); tank.castShadow = true; this.group.add(tank);
       }
     }
     for (const { mat, geos } of byMat.values()) {
       const mesh = new THREE.Mesh(mergeGeometries(geos), mat); mesh.castShadow = true; mesh.receiveShadow = true; this.group.add(mesh); this.buildingMeshes.push(mesh);
     }
-    for (const [c, geos] of parapets) {
-      const mesh = new THREE.Mesh(mergeGeometries(geos), new THREE.MeshStandardMaterial({ color: c, map: TX.photo('Plaster001_Color'), roughness: 0.9 }));
-      worldUV(mesh.geometry, 3, true); mesh.castShadow = true; mesh.receiveShadow = true; this.group.add(mesh);
-    }
-    for (const [c, geos] of roofs) {
-      const mesh = new THREE.Mesh(mergeGeometries(geos), new THREE.MeshStandardMaterial({ color: c, map: TX.photo('Concrete034_Color'), roughness: 0.95 }));
-      worldUV(mesh.geometry, 6); mesh.receiveShadow = true; this.group.add(mesh);
-    }
+    // one material each for all parapets / all roofs: the paint colour rides in vertex colours
+    const tinted = (byColor) => mergeGeometries([...byColor].map(([c, geos]) => {
+      const g = mergeGeometries(geos), col = new THREE.Color(c), n = g.attributes.position.count, a = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) { a[i * 3] = col.r; a[i * 3 + 1] = col.g; a[i * 3 + 2] = col.b; }
+      g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g;
+    }));
+    const par = new THREE.Mesh(tinted(parapets), new THREE.MeshStandardMaterial({ vertexColors: true, map: TX.photo('Plaster001_Color'), roughness: 0.9 }));
+    worldUV(par.geometry, 3, true); par.castShadow = true; par.receiveShadow = true; this.group.add(par);
+    const roof = new THREE.Mesh(tinted(roofs), new THREE.MeshStandardMaterial({ vertexColors: true, map: TX.photo('Concrete034_Color'), roughness: 0.95 }));
+    worldUV(roof.geometry, 6); roof.receiveShadow = true; this.group.add(roof);
     this.buildSigns();
   }
 
@@ -369,8 +382,25 @@ export class World {
     }
     const free = (x, z, m) => !this.nearRoad(x, z, m) && !this.inBuilding(x, z, 4) && !this.inCourt(x, z) && !this.inClear(x, z);
     // avenue trees along roads (the campus is very green)
+    // the two avenues of the first walk get regular rows of big trees leaning over the road
+    const avenue = [];
     for (const r of this.roadLines) {
-      if (r.kind !== 'road') continue;
+      if (!AVENUES[r.name]) continue;
+      const A = AVENUES[r.name]; let k = 0;
+      for (let s = 0; s < r.xz.length - 1; s++) {
+        const [ax, az] = r.xz[s], [bx, bz] = r.xz[s + 1]; const L = Math.hypot(bx - ax, bz - az);
+        const nx = -(bz - az) / L, nz = (bx - ax) / L;
+        for (let d = A.every * 0.5; d < L; d += A.every / Math.max(0.6, this.q.trees)) for (const side of [-1, 1]) {
+          const off = r.w / 2 + A.off + R(-0.3, 0.3);
+          const x = ax + ((bx - ax) * d) / L + nx * side * off, z = az + ((bz - az) * d) / L + nz * side * off;
+          if (this.nearOtherRoad(x, z, 1.6, r) || this.inBuilding(x, z, 3.5) || this.inCourt(x, z) || this.inClear(x, z) || !this.insideCampus(x, z, 2)) continue;
+          avenue.push([x, z, R(A.h[0], A.h[1]), R(A.r[0], A.r[1]), A.sp[k++ % A.sp.length], R(0.1, 0.19), -nx * side, -nz * side]);
+        }
+      }
+    }
+    this.avenueTrees = avenue;
+    for (const r of this.roadLines) {
+      if (r.kind !== 'road' || AVENUES[r.name]) continue;
       for (let s = 0; s < r.xz.length - 1; s++) {
         const [ax, az] = r.xz[s], [bx, bz] = r.xz[s + 1]; const L = Math.hypot(bx - ax, bz - az);
         const nx = -(bz - az) / L, nz = (bx - ax) / L;
@@ -397,12 +427,93 @@ export class World {
     this.treeCount = shade.length + palm.length + narrow.length;
     // real trees (src/trees.js): neem-like, mango-like and eucalyptus-like, with LOD + impostors
     this.forest = new Forest(this.scene, this.q); this.forest.prepare();
+    this.sun.shadow.camera.layers.enable(1); // shadow-only proxies (near trees) live on layer 1
     await this.forest.ready();
     if (this.renderer) this.forest.bakeImpostors(this.renderer);
     const pick = (x, z) => { const h = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1; return h < 0.55 ? 'neem' : h < 0.88 ? 'mango' : 'euca'; };
-    this.forest.plant([...shade.map(([x, z, h, r]) => [x, z, h, r, pick(x, z)]), ...narrow.map(([x, z, h, r]) => [x, z, h * 1.3, r, 'euca'])]);
+    // keep generic trees off the avenue rows
+    const clearOfAvenue = ([x, z]) => !avenue.some((a) => Math.hypot(a[0] - x, a[1] - z) < 6);
+    this.forest.plant([...avenue, ...shade.filter(clearOfAvenue).map(([x, z, h, r]) => [x, z, h, r, pick(x, z)]), ...narrow.map(([x, z, h, r]) => [x, z, h * 1.3, r, 'euca'])]);
     this.addPalms(palm);
-    for (const [x, z, , r] of [...shade, ...palm, ...narrow]) if (this.insideCampus(x, z, -2)) this.col.addCircle(x, z, Math.max(0.3, r * 0.06));
+    for (const [x, z, , r] of [...avenue, ...shade, ...palm, ...narrow]) if (this.insideCampus(x, z, -2)) this.col.addCircle(x, z, Math.max(0.3, r * 0.06));
+  }
+
+  // ---------- shrubs, hedges, flower beds, leaf litter (after landmarks: uses their pot spots) ----------
+  buildFlora(npcSpots = []) {
+    const F = (this.flora = new Flora(this.scene, this.q)), r = this.flora.r, dens = this.q.trees;
+    // things a hedge or bush must not grow through: parked vehicles, lamp posts, people standing about
+    const taken = [...this.data.cars.map(([e, n]) => [e, n, 3]), ...this.data.twow.map(([e, n]) => [e, n, 1.4]), ...this.data.cyc.map(([e, n]) => [e, n, 1.3]),
+      ...this.data.lamps.map(([, e, n]) => [e, n, 0.9]), ...npcSpots.map(([e, n]) => [e, n, 2.5])].map(([e, n, rr]) => [...W(e, n), rr]);
+    const free = (x, z) => !taken.some(([tx, tz, rr]) => Math.abs(tx - x) < rr && Math.abs(tz - z) < rr && Math.hypot(tx - x, tz - z) < rr);
+    const gate = W(GATES[0][0], GATES[0][1]);
+    const fromGate = (x, z) => Math.hypot(x - gate[0], z - gate[1]);
+    const lawnOK = (x, z, road, m = 1.2) => free(x, z) && this.insideCampus(x, z, 1.2) && !this.nearOtherRoad(x, z, m, road) && !this.inBuilding(x, z, 2.2) && !this.inCourt(x, z) && !this.inClear(x, z)
+      && !(this.avenueTrees || []).some((a) => Math.hypot(a[0] - x, a[1] - z) < 1.1);
+    const offsetLine = (xz, off) => xz.map((p, i) => {
+      const a = xz[Math.max(0, i - 1)], b = xz[Math.min(xz.length - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+      return [p[0] - ((b[1] - a[1]) / L) * off, p[1] + ((b[0] - a[0]) / L) * off];
+    });
+    for (const road of this.roadLines) {
+      if (!AVENUES[road.name]) continue;
+      for (const side of [-1, 1]) {
+        // clipped hedge on the lawn side, with a gap every ~20 m so people can cross
+        let blk = 0;
+        const runs = F.hedge(offsetLine(road.xz, side * (road.w / 2 + 1.5)), (x, z) => fromGate(x, z) > 17 && lawnOK(x, z, road) && (++blk % 9 !== 0), { flowersEvery: 0.25 });
+        for (const [a, b] of runs) {
+          const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, ex = (dx / L) * 1.2, ez = (dz / L) * 1.2, nx = (-dz / L) * 0.4, nz = (dx / L) * 0.4;
+          for (const k of [-1, 1]) this.col.addSegment([a[0] - ex + nx * k, a[1] - ez + nz * k], [b[0] + ex + nx * k, b[1] + ez + nz * k]);
+        }
+        // marigold beds just inside the gate
+        const line = offsetLine(road.xz, side * (road.w / 2 + 1.7));
+        for (let i = 0; i < line.length - 1; i++) {
+          const [ax, az] = line[i], [bx, bz] = line[i + 1], L = Math.hypot(bx - ax, bz - az), rot = Math.atan2(-(bz - az), bx - ax);
+          for (let d = 3; d < L - 3; d += 7) {
+            const x = ax + ((bx - ax) * d) / L, z = az + ((bz - az) * d) / L, g = fromGate(x, z);
+            if (g > 9 && g < 17 && lawnOK(x, z, road, 0.8)) F.bed(x, z, rot, 5.2, 1.3);
+          }
+        }
+        // leaf litter drifts along the kerb
+        const kerb = offsetLine(road.xz, side * (road.w / 2 - 0.5));
+        for (let i = 0; i < kerb.length - 1; i++) {
+          const [ax, az] = kerb[i], [bx, bz] = kerb[i + 1], L = Math.hypot(bx - ax, bz - az);
+          for (let d = r() * 3; d < L; d += 2.2 + r() * 3) if (r() < 0.7) F.litter(ax + ((bx - ax) * d) / L, az + ((bz - az) * d) / L, 0.9);
+        }
+      }
+    }
+    // litter under every avenue tree, spilling onto the road
+    for (const [x, z, , cr] of this.avenueTrees || []) for (let i = 0; i < 6; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * cr * 0.8; F.litter(x + Math.cos(a) * d, z + Math.sin(a) * d); }
+    // bougainvillea against the boundary wall near the main gate
+    const b = this.boundary;
+    for (let i = 0; i < b.length; i++) {
+      const a0 = b[i], a1 = b[(i + 1) % b.length], L = Math.hypot(a1[0] - a0[0], a1[1] - a0[1]);
+      const nx = -(a1[1] - a0[1]) / L, nz = (a1[0] - a0[0]) / L;
+      for (let d = 1.5; d < L; d += 3.2 + r() * 2) {
+        let x = a0[0] + ((a1[0] - a0[0]) * d) / L, z = a0[1] + ((a1[1] - a0[1]) * d) / L;
+        const inward = Collision.inside(b, x + nx * 1.5, z + nz * 1.5) ? 1 : -1; x += nx * 1.5 * inward; z += nz * 1.5 * inward;
+        const g = fromGate(x, z);
+        if (g > 6 && g < 60 && r() < 0.8 && free(x, z) && !this.nearRoad(x, z, 0.8) && !this.inBuilding(x, z, 1) && !this.inCourt(x, z)) F.bouga(x, z, 0.9 + r() * 0.3);
+      }
+    }
+    // foundation planting: shrubs along building walls (buildings no longer sit on bare lawn)
+    for (const bl of this.buildings) {
+      const c = bl.xz.reduce((s, p) => [s[0] + p[0] / bl.xz.length, s[1] + p[1] / bl.xz.length], [0, 0]);
+      if (!this.insideCampus(c[0], c[1], 0)) continue;
+      for (let i = 0; i < bl.xz.length; i++) {
+        const a0 = bl.xz[i], a1 = bl.xz[(i + 1) % bl.xz.length], L = Math.hypot(a1[0] - a0[0], a1[1] - a0[1]);
+        if (L < 3) continue;
+        const nx = -(a1[1] - a0[1]) / L, nz = (a1[0] - a0[0]) / L;
+        for (let d = 1.2; d < L - 1; d += 2.4) {
+          if (r() > 0.55 * dens + 0.1) continue;
+          let x = a0[0] + ((a1[0] - a0[0]) * d) / L, z = a0[1] + ((a1[1] - a0[1]) * d) / L;
+          const out = Collision.inside(bl.xz, x + nx * 0.5, z + nz * 0.5) ? -1 : 1; x += nx * 1.0 * out; z += nz * 1.0 * out;
+          if (!free(x, z) || this.nearRoad(x, z, 0.6) || this.inBuilding(x, z, 0.4) || this.inClear(x, z) || this.inCourt(x, z) || !this.insideCampus(x, z, 0.5)) continue;
+          F.bush(x, z, 0.8 + r() * 0.5);
+        }
+      }
+    }
+    // shrubs in the clipped pots (landmarks register these)
+    for (const [x, z, y] of this.potSpots || []) F.place('bush', x, z, { rotY: r() * 6.28, s: 0.62, sy: 0.7, y });
+    F.build();
   }
 
   inBuilding(x, z, m = 0) {

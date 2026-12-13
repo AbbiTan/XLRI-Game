@@ -140,7 +140,7 @@ const WIND = /* glsl */`
 `;
 export const treeUniforms = { uTime: { value: 0 }, uSunDirV: { value: new THREE.Vector3(0, 1, 0) }, uTransCol: { value: new THREE.Color(0xffc37a).multiplyScalar(1.1) } };
 
-function windify(mat, flutter, translucent) {
+export function windify(mat, flutter, translucent) {
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, treeUniforms);
     sh.vertexShader = 'uniform float uTime;\n' + (flutter ? '#define LEAF_FLUTTER\n' : '') + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + WIND);
@@ -162,6 +162,7 @@ export class Forest {
     this.scene = scene; this.q = quality;
     this.group = new THREE.Group(); scene.add(this.group);
     this.trees = []; this.kinds = []; this.last = new THREE.Vector3(1e9, 0, 0); this.acc = 0;
+    this._pm = new THREE.Matrix4(); this._fr = new THREE.Frustum(); this._sp = new THREE.Sphere();
     // distances where detail drops (metres)
     this.d0 = quality.treeNear ?? 45; this.d1 = quality.treeMid ?? 130; this.d2 = quality.treeFar ?? 210;
   }
@@ -192,11 +193,17 @@ export class Forest {
         const kind = { name, v, width: Math.max(crownN.r.x, crownN.r.z), lods: [], members: [] };
         lods.forEach((L, li) => {
           const ib = new THREE.InstancedMesh(L.b, mBark, 1), il = new THREE.InstancedMesh(L.l, mLeaf, 1);
-          for (const m of [ib, il]) { m.frustumCulled = false; m.count = 0; m.castShadow = li < 2; m.receiveShadow = true; }
+          for (const m of [ib, il]) { m.frustumCulled = false; m.count = 0; m.castShadow = li === 1; m.receiveShadow = true; }
           ib.customDepthMaterial = dBark; il.customDepthMaterial = dLeaf;
           this.group.add(ib, il);
           kind.lods.push({ ib, il, tris: (L.b.index.count + L.l.index.count) / 3 });
         });
+        // near trees cast their shadow with the lighter LOD1 mesh: same instances, drawn only
+        // by the shadow camera (layer 1), so the full-detail canopy isn't rendered twice
+        const pb = new THREE.InstancedMesh(lods[1].b, mBark, 1), pl = new THREE.InstancedMesh(lods[1].l, mLeaf, 1);
+        for (const m of [pb, pl]) { m.frustumCulled = false; m.count = 0; m.castShadow = true; m.layers.set(1); }
+        pb.customDepthMaterial = dBark; pl.customDepthMaterial = dLeaf;
+        this.group.add(pb, pl); kind.proxy = { pb, pl };
         this.kinds.push(kind);
       }
     }
@@ -259,11 +266,15 @@ export class Forest {
     const bySp = {};
     for (const k of this.kinds) (bySp[k.name] ||= []).push(k);
     let i = 0;
-    for (const [x, z, h, r, spName] of list) {
+    const qY = new THREE.Quaternion(), qL = new THREE.Quaternion(), ax = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
+    // optional lean (radians) towards (dx, dz): avenue trees reach over the road
+    for (const [x, z, h, r, spName, lean = 0, dx = 0, dz = 0] of list) {
       const ks = bySp[spName] || bySp.neem; const kind = ks[(i++ * 2654435761 >>> 0) % ks.length];
       const want = r / h, has = kind.width;
-      const sx = h * THREE.MathUtils.clamp(want / has, 0.8, 1.3);
-      o.position.set(x, -0.05, z); o.rotation.set(0, (i * 2.399) % (Math.PI * 2), 0); o.scale.set(sx, h, sx); o.updateMatrix();
+      const sx = h * THREE.MathUtils.clamp(want / has, 0.8, 1.45);
+      qY.setFromAxisAngle(Y, (i * 2.399) % (Math.PI * 2));
+      if (lean) { qL.setFromAxisAngle(ax.set(dz, 0, -dx).normalize(), lean); qY.premultiply(qL); }
+      o.position.set(x, -0.05, z); o.quaternion.copy(qY); o.scale.set(sx, h, sx); o.updateMatrix();
       col.setHSL(0, 0, 1).offsetHSL(((i * 0.618) % 1 - 0.5) * 0.04, 0, ((i * 0.381) % 1 - 0.5) * 0.12);
       const t = { x, z, m: o.matrix.toArray(), c: [col.r, col.g, col.b], kind };
       kind.members.push(t); this.trees.push(t);
@@ -276,7 +287,10 @@ export class Forest {
       }
       L.il.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3);
     }
-    for (const k of this.kinds) if (k.impMesh) this.sizeImpostor(k);
+    for (const k of this.kinds) {
+      k.proxy.pb.instanceMatrix = k.lods[0].ib.instanceMatrix; k.proxy.pl.instanceMatrix = k.lods[0].il.instanceMatrix;
+      if (k.impMesh) this.sizeImpostor(k);
+    }
     this.last.set(1e9, 0, 0);
   }
 
@@ -285,19 +299,23 @@ export class Forest {
     im.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(cap * 16), 16); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.count = 0;
   }
 
+  // every frame: pick each tree's detail level by distance and drop trees outside the view
+  // (a ring around the camera is always kept, so trees just off-screen still cast shadows into it)
   update(dt, t, camPos, camera, sunDir) {
     treeUniforms.uTime.value = t;
-    if (camera) treeUniforms.uSunDirV.value.copy(sunDir).transformDirection(camera.matrixWorldInverse);
-    this.acc += dt;
-    if (this.acc < 0.25 && this.last.distanceToSquared(camPos) < 16) return;
-    this.acc = 0; this.last.copy(camPos);
-    const d0 = this.d0 * this.d0, d1 = this.d1 * this.d1, d2 = this.d2 * this.d2;
+    if (camera) {
+      camera.updateMatrixWorld();
+      treeUniforms.uSunDirV.value.copy(sunDir).transformDirection(camera.matrixWorldInverse);
+      this._pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); this._fr.setFromProjectionMatrix(this._pm);
+    }
+    const d0 = this.d0 * this.d0, d1 = this.d1 * this.d1, d2 = this.d2 * this.d2, keep = 42 * 42, fr = this._fr, sp = this._sp;
     this.tris = 0;
     for (const k of this.kinds) {
       for (const L of k.lods) { L.ib.count = 0; L.il.count = 0; }
       const im = k.impMesh; if (im) im.count = 0;
       for (const tr of k.members) {
         const dx = tr.x - camPos.x, dz = tr.z - camPos.z, dd = dx * dx + dz * dz;
+        if (camera && dd > keep) { const h = tr.m[5]; sp.center.set(tr.x, h * 0.5, tr.z); sp.radius = h * 0.75 + 4; if (!fr.intersectsSphere(sp)) continue; }
         if (im && dd >= d2) { im.instanceMatrix.array.set(tr.m, im.count++ * 16); continue; }
         const L = k.lods[dd < d0 ? 0 : dd < d1 ? 1 : 2];
         const n = L.ib.count++; L.il.count++;
@@ -305,8 +323,13 @@ export class Forest {
         L.il.instanceColor.array.set(tr.c, n * 3);
         this.tris += L.tris;
       }
-      for (const L of k.lods) { L.ib.instanceMatrix.needsUpdate = true; L.il.instanceMatrix.needsUpdate = true; L.il.instanceColor.needsUpdate = true; }
-      if (im) im.instanceMatrix.needsUpdate = true;
+      for (const L of k.lods) {
+        L.ib.visible = L.il.visible = L.il.count > 0;
+        for (const a of [L.ib.instanceMatrix, L.il.instanceMatrix]) { a.clearUpdateRanges(); a.addUpdateRange(0, L.il.count * 16); a.needsUpdate = true; }
+        L.il.instanceColor.clearUpdateRanges(); L.il.instanceColor.addUpdateRange(0, L.il.count * 3); L.il.instanceColor.needsUpdate = true;
+      }
+      k.proxy.pb.count = k.proxy.pl.count = k.lods[0].il.count; k.proxy.pb.visible = k.proxy.pl.visible = k.lods[0].il.count > 0;
+      if (im) { im.visible = im.count > 0; im.instanceMatrix.clearUpdateRanges(); im.instanceMatrix.addUpdateRange(0, im.count * 16); im.instanceMatrix.needsUpdate = true; }
     }
   }
 }
