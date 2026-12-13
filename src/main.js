@@ -419,6 +419,7 @@ function loop() {
   world.followSun(player.pos);
   world.forest?.update(dt, t, camera.position, camera, world.sunDir);
   world.flora?.update(dt, camera.position);
+  world.vehicles?.update(dt, camera.position);
   grass?.update(camera);
   if (playing) {
     hud.area(player, dt);
