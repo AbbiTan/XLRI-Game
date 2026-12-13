@@ -494,26 +494,39 @@ export class World {
   // ---------- parked vehicles ----------
   buildVehicles() {
     const cars = this.data.cars, o = new THREE.Object3D(), col = new THREE.Color();
-    const body = mergeGeometries([roundBox(1.75, 0.62, 4.1, 0, 0.58, 0), roundBox(1.5, 0.55, 2.1, 0, 1.1, -0.15)]);
-    const glass = mergeGeometries([boxAt(1.52, 0.42, 2.0, 0, 1.12, -0.15)]);
-    const wheel = new THREE.CylinderGeometry(0.31, 0.31, 0.22, 12); wheel.rotateZ(Math.PI / 2);
-    const wheels = mergeGeometries([[-0.78, 1.3], [0.78, 1.3], [-0.78, -1.3], [0.78, -1.3]].map(([x, z]) => wheel.clone().translate(x, 0.31, z)));
-    const iB = new THREE.InstancedMesh(body, new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.5 }), cars.length);
-    const iG = new THREE.InstancedMesh(glass, new THREE.MeshStandardMaterial({ color: 0x1b2328, roughness: 0.1, metalness: 0.8 }), cars.length);
-    const iW = new THREE.InstancedMesh(wheels, new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.9 }), cars.length);
-    cars.forEach(([e, n, rot, c], i) => {
-      const [x, z] = W(e, n); o.position.set(x, 0, z); o.rotation.set(0, rot, 0); o.updateMatrix();
-      iB.setMatrixAt(i, o.matrix); iG.setMatrixAt(i, o.matrix); iW.setMatrixAt(i, o.matrix); iB.setColorAt(i, col.set(c));
-      this.col.addPolygon(rectXZ(x, z, 1.9, 4.3, rot));
+    const kinds = [carGeometry('sedan'), carGeometry('suv'), carGeometry('hatch')];
+    const glassM = new THREE.MeshStandardMaterial({ color: 0x1a2229, roughness: 0.08, metalness: 0.6 });
+    const bodyM = new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 0.45 });
+    const darkM = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.85 });
+    const lightM = new THREE.MeshStandardMaterial({ color: 0xf4f1e6, emissive: 0xfff1c0, emissiveIntensity: 0, roughness: 0.3 });
+    this.nightMats.push(lightM);
+    const groups = kinds.map(() => []);
+    cars.forEach((c, i) => groups[i % 7 === 0 ? 2 : i % 3 === 0 ? 1 : 0].push(c));
+    groups.forEach((list, k) => {
+      if (!list.length) return;
+      const g = kinds[k];
+      const iB = new THREE.InstancedMesh(g.body, bodyM, list.length), iG = new THREE.InstancedMesh(g.glass, glassM, list.length);
+      const iD = new THREE.InstancedMesh(g.dark, darkM, list.length), iL = new THREE.InstancedMesh(g.lights, lightM, list.length);
+      list.forEach(([e, n, rot, c], i) => {
+        const [x, z] = W(e, n); o.position.set(x, 0, z); o.rotation.set(0, rot, 0); o.updateMatrix();
+        for (const im of [iB, iG, iD, iL]) im.setMatrixAt(i, o.matrix);
+        iB.setColorAt(i, col.set(c));
+        this.col.addPolygon(rectXZ(x, z, 1.9, 4.3, rot));
+      });
+      iB.castShadow = iG.castShadow = true; iB.receiveShadow = true; this.group.add(iB, iG, iD, iL);
     });
-    iB.castShadow = iG.castShadow = true; this.group.add(iB, iG, iW);
 
     // two-wheelers and cycles
-    const scooter = mergeGeometries([roundBox(0.42, 0.55, 1.5, 0, 0.55, 0), boxAt(0.12, 0.7, 0.12, 0, 0.95, 0.6), boxAt(0.6, 0.05, 0.05, 0, 1.3, 0.6), roundBox(0.36, 0.14, 0.7, 0, 0.9, -0.2)]);
+    const wheel2 = new THREE.CylinderGeometry(0.27, 0.27, 0.1, 12); wheel2.rotateZ(Math.PI / 2);
+    const bikeBody = mergeGeometries([boxAt(0.24, 0.32, 0.85, 0, 0.55, -0.05), boxAt(0.2, 0.22, 0.3, 0, 0.62, 0.5)]);
+    const fork = boxAt(0.06, 0.6, 0.06, 0, 0.62, 0.62); fork.rotateX(-0.35);
+    const bikeDark = mergeGeometries([wheel2.clone().translate(0, 0.27, 0.66), wheel2.clone().translate(0, 0.27, -0.62),
+      boxAt(0.26, 0.08, 0.62, 0, 0.78, -0.18), boxAt(0.62, 0.035, 0.035, 0, 1.0, 0.56), fork, boxAt(0.08, 0.06, 0.08, 0, 0.95, 0.68)].map((g) => (g.index ? g.toNonIndexed() : g)));
     const tw = this.data.twow, cy = this.data.cyc;
-    const iS = new THREE.InstancedMesh(scooter, new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.3 }), tw.length);
-    tw.forEach(([e, n, rot, c], i) => { const [x, z] = W(e, n); o.position.set(x, 0, z); o.rotation.set(0, rot + Math.PI / 2, 0); o.updateMatrix(); iS.setMatrixAt(i, o.matrix); iS.setColorAt(i, col.set(c)); });
-    iS.castShadow = true; this.group.add(iS);
+    const iS = new THREE.InstancedMesh(bikeBody.index ? bikeBody.toNonIndexed() : bikeBody, new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.4 }), tw.length);
+    const iSd = new THREE.InstancedMesh(bikeDark, new THREE.MeshStandardMaterial({ color: 0x18181a, roughness: 0.7 }), tw.length);
+    tw.forEach(([e, n, rot, c], i) => { const [x, z] = W(e, n); o.position.set(x, 0, z); o.rotation.set(0, rot + Math.PI / 2, 0); o.updateMatrix(); iS.setMatrixAt(i, o.matrix); iSd.setMatrixAt(i, o.matrix); iS.setColorAt(i, col.set(c)); });
+    iS.castShadow = iSd.castShadow = true; this.group.add(iS, iSd);
     const cycle = mergeGeometries([torusAt(0.33, 0, 0.36, 0.5), torusAt(0.33, 0, 0.36, -0.5), boxAt(0.04, 0.04, 1.0, 0, 0.62, 0), boxAt(0.04, 0.5, 0.04, 0, 0.6, -0.15)]);
     const iC = new THREE.InstancedMesh(cycle, new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.4 }), cy.length);
     cy.forEach(([e, n, rot, c], i) => { const [x, z] = W(e, n); o.position.set(x, 0, z); o.rotation.set(0, rot, 0); o.updateMatrix(); iC.setMatrixAt(i, o.matrix); iC.setColorAt(i, col.set(c)); });
@@ -681,6 +694,31 @@ function palmCrownGeometry() {
     g.computeVertexNormals(); geos.push(g);
   }
   return mergeGeometries(geos);
+}
+
+// parked car: extruded side profile (sedan / suv / hatch) with glass cabin, wheels and lights
+function carGeometry(kind) {
+  const P = {
+    sedan: { L: 4.3, W: 1.76, low: [[-2.15, 0.3], [2.15, 0.3], [2.18, 0.62], [2.05, 0.8], [1.05, 0.9], [-1.5, 0.93], [-2.1, 0.86], [-2.18, 0.6]], cab: [[1.05, 0.9], [0.35, 1.38], [-0.95, 1.4], [-1.6, 0.93]] },
+    suv: { L: 4.4, W: 1.82, low: [[-2.2, 0.38], [2.2, 0.38], [2.24, 0.74], [2.12, 0.98], [1.25, 1.06], [-2.15, 1.08], [-2.24, 0.72]], cab: [[1.25, 1.06], [0.75, 1.68], [-2.05, 1.7], [-2.15, 1.08]] },
+    hatch: { L: 3.8, W: 1.68, low: [[-1.9, 0.3], [1.9, 0.3], [1.93, 0.62], [1.8, 0.82], [0.95, 0.9], [-1.85, 0.93], [-1.93, 0.6]], cab: [[0.95, 0.9], [0.3, 1.42], [-1.65, 1.44], [-1.85, 0.93]] },
+  }[kind];
+  const ext = (pts, w, bevel) => {
+    const sh = new THREE.Shape(pts.map(([a, b]) => new THREE.Vector2(a, b)));
+    const g = new THREE.ExtrudeGeometry(sh, { depth: w, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 1 });
+    g.translate(0, 0, -w / 2); g.rotateY(-Math.PI / 2); return g.toNonIndexed();
+  };
+  const body = ext(P.low, P.W - 0.12, 0.06);
+  const glass = ext(P.cab, P.W - 0.24, 0.03);
+  // roof panel in body colour
+  const r0 = P.cab[1], r1 = P.cab[2];
+  const roof = new THREE.BoxGeometry(P.W - 0.2, 0.05, Math.abs(r0[0] - r1[0]) + 0.1); roof.translate(0, (r0[1] + r1[1]) / 2 + 0.03, -(r0[0] + r1[0]) / 2);
+  const wheel = new THREE.CylinderGeometry(0.32, 0.32, 0.24, 14); wheel.rotateZ(Math.PI / 2);
+  const wz = P.L / 2 - 0.75;
+  const dark = mergeGeometries([[-1, wz], [1, wz], [-1, -wz], [1, -wz]].map(([sx, z]) => wheel.clone().translate(sx * (P.W / 2 - 0.1), 0.32, z).toNonIndexed())
+    .concat([boxAt(P.W - 0.1, 0.16, 0.1, 0, 0.36, P.L / 2 + 0.02).toNonIndexed(), boxAt(P.W - 0.1, 0.16, 0.1, 0, 0.36, -P.L / 2 - 0.02).toNonIndexed()]));
+  const lights = mergeGeometries([-1, 1].flatMap((sx) => [boxAt(0.36, 0.1, 0.06, sx * (P.W / 2 - 0.3), P.low[2][1] - 0.04, P.L / 2 + 0.03).toNonIndexed()]));
+  return { body: mergeGeometries([body, roof.toNonIndexed()]), glass, dark, lights };
 }
 
 function boxAt(w, h, d, x, y, z) { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); return g; }
