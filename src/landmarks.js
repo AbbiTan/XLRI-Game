@@ -64,13 +64,20 @@ export class Landmarks {
     // left block (guard room, emblem) and right pillar
     box(5, 7, 5, TAN, -6.5, 3.5, 0, g);
     box(1.3, 7.2, 1.3, WHITE, 4.65, 3.6, 0, g);
-    // beam across the road
-    box(9.6, 1.6, 5, CREAM, 0.4, 6.4, 0, g);
+    // beam across the road: light tan stone, like the photos
+    const STONE = mat(0xe6cfa0, { map: TX.photo('Plaster001_Color') });
+    box(9.6, 1.6, 5, STONE, 0.4, 6.4, 0, g);
     box(15, 0.35, 5.4, TAN, -1.8, 7.37, 0, g);
     const ceil = box(8, 0.05, 4.9, mat(0xd8d4cc), 0, 5.58, 0, g); ceil.castShadow = false;
-    // outer and inner text faces
-    const outer = signMat([{ text: 'XLRI   Xavier School of Management', font: '700 92px Georgia,"Times New Roman",serif', color: '#5f6366' }], { bg: '#ecdcbc', w: 2048, h: 180 });
-    plane(9.4, 1.4, outer, 0.4, 6.42, 2.51, g);
+    // outer face: raised brushed-steel XLRI letters, then the name painted in dark grey with a steel rule
+    const STEEL = mat(0xd9dce0, { roughness: 0.3, metalness: 0.85 });
+    const xg = new TextGeometry('XLRI', { font: this.font, size: 0.95, depth: 0.12, curveSegments: 4, bevelEnabled: false });
+    xg.computeBoundingBox(); const xb = xg.boundingBox; xg.translate(-(xb.max.x + xb.min.x) / 2, -(xb.max.y + xb.min.y) / 2, 0);
+    const xl = new THREE.Mesh(xg, STEEL); xl.scale.set(1.15, 1, 1); xl.position.set(-2.35, 6.45, 2.5); xl.castShadow = true; g.add(xl);
+    const { texture: nameTex } = TX.signTexture([{ text: 'Xavier School of Management', font: '600 150px "Segoe UI",Arial,sans-serif', color: '#4a4f57' }], { bg: null, w: 2048, h: 220 });
+    const nameMat = new THREE.MeshStandardMaterial({ map: nameTex, transparent: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 });
+    plane(5.9, 0.64, nameMat, 2.3, 6.6, 2.51, g);
+    box(5.4, 0.05, 0.04, STEEL, 2.35, 6.22, 2.52, g);
     const inner = signMat([{ text: 'NURTURING RESPONSIBLE GLOBAL LEADERS', font: '700 84px "Segoe UI",Arial', color: '#2f3a4d' }], { bg: '#ecdcbc', w: 2048, h: 180 });
     plane(9.4, 1.0, inner, 0.4, 6.42, -2.51, g, Math.PI);
     // emblem panel and guard room glass on the left block's front

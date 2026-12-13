@@ -12,6 +12,8 @@ import { NPCs, bearingToHeading } from './npcs.js';
 import { HUD } from './hud.js';
 import { Audio } from './audio.js';
 import * as TX from './textures.js';
+import { Painterly } from './painterly.js';
+import { Character } from './chars.js';
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -38,12 +40,15 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.aa, powerP
 renderer.setPixelRatio(Math.min(devicePixelRatio, quality.pixel));
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = quality.shadows > 0; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 TX.setAniso(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.1, quality.far + 200);
-addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+const LOOK = Q.get('look') || 'subtle';
+const post = LOOK === 'raw' ? null : new Painterly(renderer, LOOK);
+const draw = () => (post ? post.render(scene, camera) : renderer.render(scene, camera));
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); post?.setSize(); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
 
 const audio = new Audio(); audio.setVolume(settings.volume);
 let world, marks, player, cam, nav, npcs, hud;
@@ -67,6 +72,7 @@ async function load() {
   marks.addStatues(statue);
   nav = new Nav(world);
   npcs = new NPCs(scene, world, nav, quality); npcs.build();
+  world.applyReflections(); // landmarks and vehicles exist now
   player = new Player(scene, world);
   player.onStep = (k) => audio.step(k, world.onRoad(player.pos.x, player.pos.z) ? 'road' : 'grass');
   cam = new ChaseCam(camera, world); cam.sens = 0.0024 * settings.sens; cam.invertY = settings.invertY;
@@ -78,7 +84,7 @@ async function load() {
   renderer.compile(scene, camera);
   renderer.render(scene, camera);
   set(1, 'Ready');
-  window.GAME = { world, player, cam, npcs, nav, hud, marks, scene, renderer, camera, startChapter, game };
+  window.GAME = { THREE, Character, post, world, player, cam, npcs, nav, hud, marks, scene, renderer, camera, startChapter, game };
 }
 
 // ---------------- game state ----------------
@@ -419,7 +425,7 @@ function loop() {
     hud.drawMinimap(player, cam.yaw);
   }
   audio.update(dt, settings.night);
-  renderer.render(scene, camera);
+  draw();
   if (Q.has('fps')) document.title = `${fps.toFixed(0)} fps`;
   if (Q.has('shot') && t > (+Q.get('shot') || 3)) window.DONE = true;
 }

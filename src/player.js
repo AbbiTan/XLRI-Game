@@ -10,22 +10,21 @@ const GRAVITY = 15, JUMP_V = 3.7, RADIUS = 0.33;
 export class Player {
   constructor(scene, world) {
     this.world = world;
-    this.char = new Character('Suit_Female', {
-      height: 1.62,
-      look: { skin: '#a46f4c', hair: '#140e0b', Black: '#383b41', Shirt: '#f1efe9', Belt: '#1a1a1a', Details: '#2a2a2a' },
-    });
+    // AI-generated hero (Canva concept sheet -> Tripo model + rig); she carries her own bag
+    this.char = new Character('Hero_Girl', { height: 1.62 });
     this.root = this.char.root; scene.add(this.root);
     this.pos = new THREE.Vector3(); this.vy = 0; this.y = 0; this.onGround = true;
     this.heading = 0; this.speed = 0; this.walkMode = false; this.locked = false;
     this.landTimer = 0; this.distance = 0; this.jumps = 0;
     this.stepPhase = 0; this.onStep = null;
-    // shoulder bag
+    // (old code-made shoulder bag, only for the placeholder character)
+    this.hasBag = !this.char.clips;
     const leather = new THREE.MeshStandardMaterial({ color: 0x8a4a22, roughness: 0.6 });
     this.bag = new THREE.Group();
     const body = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.26, 0.3), leather); body.castShadow = true; this.bag.add(body);
     const flap = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.1, 0.31), new THREE.MeshStandardMaterial({ color: 0x74391a, roughness: 0.6 })); flap.position.y = 0.09; this.bag.add(flap);
-    this.root.add(this.bag);
-    this.strap = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1, 4), leather); this.root.add(this.strap);
+    this.strap = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1, 4), leather);
+    if (this.hasBag) { this.root.add(this.bag); this.root.add(this.strap); }
     this.char.play('Idle');
     this._v = new THREE.Vector3(); this._q = new THREE.Quaternion();
   }
@@ -87,7 +86,7 @@ export class Player {
     }
     c.update(dt);
     this.mode = mode;
-    this.attachBag();
+    if (this.hasBag) this.attachBag();
   }
 
   attachBag() {

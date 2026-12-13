@@ -110,6 +110,23 @@ export function leafTexture(hue = 0) {
   const t = toTex(c, { repeat: false }); cache.set(key, t); return t;
 }
 
+// Sparse leaf clusters used only for canopy SHADOWS: the gaps let sunflecks through, so the
+// ground under trees gets dappled light (the look of the campus avenues in the clips).
+export function dappleTexture() {
+  if (cache.has('dapple')) return cache.get('dapple');
+  const W = 256, c = canvas(W, W), g = c.getContext('2d');
+  g.clearRect(0, 0, W, W); g.fillStyle = '#000';
+  for (let i = 0; i < 34; i++) {
+    const a = Math.random() * Math.PI * 2, r = Math.pow(Math.random(), 0.7) * W * 0.42;
+    const x = W / 2 + Math.cos(a) * r, y = W / 2 + Math.sin(a) * r, s = 10 + Math.random() * 16;
+    for (let k = 0; k < 9; k++) {
+      g.save(); g.translate(x + (Math.random() - 0.5) * s * 1.6, y + (Math.random() - 0.5) * s * 1.6); g.rotate(Math.random() * Math.PI);
+      g.beginPath(); g.ellipse(0, 0, s * (0.35 + Math.random() * 0.3), s * (0.2 + Math.random() * 0.15), 0, 0, Math.PI * 2); g.fill(); g.restore();
+    }
+  }
+  const t = toTex(c, { repeat: false, srgb: false }); cache.set('dapple', t); return t;
+}
+
 export function frondTexture() {
   if (cache.has('frond')) return cache.get('frond');
   const W = 128, H = 512, c = canvas(W, H), g = c.getContext('2d');

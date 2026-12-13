@@ -59,23 +59,24 @@ export class World {
   buildSky() {
     const sky = new Sky(); sky.scale.setScalar(4000); this.scene.add(sky); this.sky = sky;
     const u = sky.material.uniforms;
-    u.turbidity.value = 9; u.rayleigh.value = 1.3; u.mieCoefficient.value = 0.006; u.mieDirectionalG.value = 0.88;
+    u.turbidity.value = 10; u.rayleigh.value = 2.1; u.mieCoefficient.value = 0.007; u.mieDirectionalG.value = 0.9;
     this.sunDir = new THREE.Vector3();
     // default look: hazy late afternoon (around 4 pm in December, sun low in the south-west)
-    const elev = THREE.MathUtils.degToRad(27), az = THREE.MathUtils.degToRad(-52);
+    const elev = THREE.MathUtils.degToRad(21), az = THREE.MathUtils.degToRad(-60);
     this.sunDir.setFromSphericalCoords(1, Math.PI / 2 - elev, az);
     u.sunPosition.value.copy(this.sunDir);
 
-    this.hemi = new THREE.HemisphereLight(0xd6e2f2, 0x5e5840, 0.85); this.scene.add(this.hemi);
-    const sun = new THREE.DirectionalLight(0xffe0b5, 3.0);
+    this.hemi = new THREE.HemisphereLight(0xc9d5e8, 0x6b5a3e, 0.85); this.scene.add(this.hemi);
+    const sun = new THREE.DirectionalLight(0xffd3a1, 4.0);
     sun.castShadow = this.q.shadows > 0;
     const S = this.q.shadows || 1024;
     sun.shadow.mapSize.set(S, S);
     const ext = this.q.shadowExtent;
     Object.assign(sun.shadow.camera, { left: -ext, right: ext, top: ext, bottom: -ext, near: 1, far: 400 });
+    sun.shadow.camera.updateProjectionMatrix(); // the default +-5 m box would otherwise stay in use
     sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
     this.scene.add(sun); this.scene.add(sun.target); this.sun = sun;
-    this.scene.fog = new THREE.Fog(0xd5d3c8, 70, this.q.far * 0.95);
+    this.scene.fog = new THREE.Fog(0xe2d6bd, 60, this.q.far * 0.95);
     this.updateEnv();
   }
 
@@ -85,10 +86,29 @@ export class World {
     const pm = new THREE.PMREMGenerator(this.renderer);
     const envScene = new THREE.Scene(); const sky = new Sky(); sky.scale.setScalar(1000);
     for (const k in this.sky.material.uniforms) { const v = this.sky.material.uniforms[k].value; sky.material.uniforms[k].value = v?.clone ? v.clone() : v; }
+    // no sun disc in the lighting copy: its huge radiance blurs into an ambient glow
+    // that washes out colours and fills in every shadow
+    if (sky.material.uniforms.showSunDisc) sky.material.uniforms.showSunDisc.value = 0;
     envScene.add(sky);
     if (this.env) this.env.dispose();
     this.env = pm.fromScene(envScene, 0, 1, 2000).texture; pm.dispose();
-    this.scene.environment = this.env; this.scene.environmentIntensity = this.night ? 0.15 : 0.55;
+    // diffuse sky light stays low so sun shadows read; glass and metal get their own,
+    // stronger copy of the sky (scene.environmentIntensity would otherwise override it)
+    this.scene.environment = this.env; this.scene.environmentIntensity = this.night ? 0.15 : 0.1;
+    this.applyReflections();
+  }
+
+  applyReflections() {
+    if (!this.env) return;
+    const k = this.night ? 0.3 : 0.9;
+    this.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+        if (!m || !m.isMeshStandardMaterial || m.metalness < 0.4) continue;
+        if (!m.envMap) m.needsUpdate = true;
+        m.envMap = this.env; m.envMapIntensity = k;
+      }
+    });
   }
 
   // keep the shadow camera centred on the player
@@ -107,9 +127,9 @@ export class World {
       this.sun.intensity = 0.25; this.sun.color.set(0x8aa4ff); this.hemi.intensity = 0.25; this.hemi.color.set(0x6f85b8);
       this.scene.fog.color.set(0x0d1420);
     } else {
-      u.rayleigh.value = 1.3; u.turbidity.value = 9; u.sunPosition.value.copy(this.sunDir);
-      this.sun.intensity = 3.0; this.sun.color.set(0xffe0b5); this.hemi.intensity = 0.85; this.hemi.color.set(0xd6e2f2);
-      this.scene.fog.color.set(0xd5d3c8);
+      u.rayleigh.value = 2.1; u.turbidity.value = 10; u.sunPosition.value.copy(this.sunDir);
+      this.sun.intensity = 4.0; this.sun.color.set(0xffd3a1); this.hemi.intensity = 0.85; this.hemi.color.set(0xc9d5e8);
+      this.scene.fog.color.set(0xe2d6bd);
     }
     for (const m of this.nightMats) m.emissiveIntensity = on ? 1 : 0;
     this.updateEnv();
@@ -119,8 +139,9 @@ export class World {
   buildGround() {
     const size = 1800;
     const g = new THREE.PlaneGeometry(size, size, 1, 1); g.rotateX(-Math.PI / 2);
-    const mat = new THREE.MeshStandardMaterial({ color: 0xbcc28f, map: TX.photo('Grass004_Color'), normalMap: TX.photo('Grass004_NormalGL', { srgb: false }), roughness: 1 });
+    const mat = new THREE.MeshStandardMaterial({ color: 0xcfd296, map: TX.photo('Grass004_Color'), normalMap: TX.photo('Grass004_NormalGL', { srgb: false }), roughness: 1 });
     worldUV(g, 3.2);
+    mat.color.setRGB(1.15, 1.1, 0.6);
     addMacro(mat, 0.028, 0.55);
     const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.position.z = 0; this.group.add(m);
   }
@@ -133,8 +154,9 @@ export class World {
     const rg = [], pg = [];
     roads.forEach((r, i) => rg.push(ribbon(r.xz, r.w, 0.04 + i * 0.0012, 4)));
     paths.forEach((r, i) => pg.push(ribbon(r.xz, r.w, 0.07 + i * 0.001, 2.2)));
-    const asphalt = new THREE.MeshStandardMaterial({ color: 0xbdbdbd, map: TX.photo('Asphalt012_Color'), normalMap: TX.photo('Asphalt012_NormalGL', { srgb: false }), roughnessMap: TX.photo('Asphalt012_Roughness', { srgb: false }), roughness: 1 });
-    addMacro(asphalt, 0.04, 0.25);
+    const asphalt = new THREE.MeshStandardMaterial({ color: 0xffffff, map: TX.photo('Asphalt012_Color'), normalMap: TX.photo('Asphalt012_NormalGL', { srgb: false }), roughnessMap: TX.photo('Asphalt012_Roughness', { srgb: false }), roughness: 1 });
+    asphalt.color.setRGB(2.7, 2.65, 2.55); // the photo texture is very dark; campus roads read light grey
+    addMacro(asphalt, 0.04, 0.25, 0.85); // and its red chips glare once brightened
     const paver = new THREE.MeshStandardMaterial({ color: 0xc6857a, map: TX.photo('PavingStones070_Color'), normalMap: TX.photo('PavingStones070_NormalGL', { srgb: false }), roughness: 0.95 });
     const rm = new THREE.Mesh(mergeGeometries(rg), asphalt); rm.receiveShadow = true; this.group.add(rm);
     const pm = new THREE.Mesh(mergeGeometries(pg), paver); pm.receiveShadow = true; this.group.add(pm);
@@ -186,7 +208,8 @@ export class World {
 
   // ---------- lawns, courts ----------
   buildAreas() {
-    const grass = new THREE.MeshStandardMaterial({ color: 0xb2c77a, map: TX.photo('Grass004_Color'), normalMap: TX.photo('Grass004_NormalGL', { srgb: false }), roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 });
+    const grass = new THREE.MeshStandardMaterial({ color: 0xc9d585, map: TX.photo('Grass004_Color'), normalMap: TX.photo('Grass004_NormalGL', { srgb: false }), roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 });
+    grass.color.setRGB(1.25, 1.2, 0.62);
     addMacro(grass, 0.05, 0.4);
     const dirt = new THREE.MeshStandardMaterial({ color: 0xc8a27a, map: TX.photo('Ground037_Color'), roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 });
     const courtG = new THREE.MeshStandardMaterial({ color: 0x2f7f62, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -1 });
@@ -411,6 +434,8 @@ export class World {
       col.setHSL(R(0.22, 0.29), R(0.35, 0.55), R(0.62, 0.86)); iL.setColorAt(i, col);
     });
     iL.castShadow = iT.castShadow = true; iL.receiveShadow = true;
+    // canopy shadows from a sparse mask -> dappled sunlight on the ground
+    iL.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: TX.dappleTexture(), alphaTest: 0.5, side: THREE.DoubleSide });
     this.group.add(iL, iT);
   }
 
@@ -554,7 +579,7 @@ function worldUV(geo, scale, sides = false) {
 }
 
 // add large-scale brightness variation so tiled textures don't repeat visibly
-function addMacro(mat, freq, amount) {
+function addMacro(mat, freq, amount, desat = 0) {
   const macro = TX.macroNoise();
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uMacro = { value: macro };
@@ -563,9 +588,10 @@ function addMacro(mat, freq, amount) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nuniform sampler2D uMacro;')
       .replace('#include <map_fragment>', `#include <map_fragment>
         float mN = texture2D(uMacro, vWPos.xz * ${freq.toFixed(4)}).r * 0.6 + texture2D(uMacro, vWPos.xz * ${(freq * 0.23).toFixed(4)}).r * 0.4;
-        diffuseColor.rgb *= mix(1.0, 0.55 + mN * 0.9, ${amount.toFixed(2)});`);
+        diffuseColor.rgb *= mix(1.0, 0.55 + mN * 0.9, ${amount.toFixed(2)});
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))) * vec3(1.0, 0.98, 0.95), ${desat.toFixed(2)});`);
   };
-  mat.customProgramCacheKey = () => 'macro' + freq + amount;
+  mat.customProgramCacheKey = () => 'macro' + freq + amount + desat;
 }
 
 function ribbon(xz, w, y, tile) {

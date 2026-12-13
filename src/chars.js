@@ -11,15 +11,27 @@ let clips = [];
 export const MODELS = ['Suit_Female', 'Suit_Male', 'Worker_Male', 'Chef_Male', 'Casual_Male', 'Casual2_Male', 'Casual3_Male',
   'Casual_Female', 'Casual2_Female', 'Casual3_Female', 'Casual_Bald', 'OldClassy_Male', 'Doctor_Female_Young'];
 
+// Hero characters: AI-generated (concept sheet -> Tripo -> auto-rig), carrying their own
+// textures and their own retargeted clips (tools/retarget_mixamo.py).
+export const HEROES = ['Hero_Girl'];
+
 export async function loadCharacters(onProgress = () => {}) {
-  const files = [...MODELS, 'anims']; let done = 0;
+  const files = [...MODELS, ...HEROES, 'anims']; let done = 0;
   await Promise.all(files.map(async (name) => {
     const g = await loader.loadAsync(`assets/characters/${name}.glb`);
     if (name === 'anims') clips = g.animations;
     else {
-      g.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+      const hero = HEROES.includes(name);
+      g.scene.traverse((o) => {
+        if (!o.isMesh) return;
+        o.castShadow = true; o.frustumCulled = false;
+        if (hero) { // AI PBR maps come out glossy; keep the cloth matte for the painted look
+          const m = o.material; m.metalness = 0; m.metalnessMap = null; m.roughnessMap = null; m.roughness = 0.92;
+          m.envMapIntensity = 0.55; m.needsUpdate = true;
+        }
+      });
       const box = new THREE.Box3().setFromObject(g.scene);
-      templates.set(name, { scene: g.scene, height: box.max.y - box.min.y });
+      templates.set(name, { scene: g.scene, height: box.max.y - box.min.y, clips: hero ? g.animations : null, hero });
     }
     onProgress(++done / files.length);
   }));
@@ -78,7 +90,8 @@ export class Character {
     this.mesh.scale.setScalar(H / t.height);
     this.root.add(this.mesh);
     this.root.userData.height = H;
-    recolour(this.mesh, look || randomLook(Math.random, female));
+    this.clips = t.clips;
+    if (!t.hero) recolour(this.mesh, look || randomLook(Math.random, female));
     this.mixer = new THREE.AnimationMixer(this.mesh);
     this.actions = {}; this.current = null; this.currentName = '';
     this.bones = {};
@@ -87,7 +100,7 @@ export class Character {
 
   action(name) {
     if (!this.actions[name]) {
-      const c = clip(name); if (!c) return null;
+      const c = (this.clips && this.clips.find((k) => k.name === name)) || clip(name); if (!c) return null;
       this.actions[name] = this.mixer.clipAction(c);
     }
     return this.actions[name];
