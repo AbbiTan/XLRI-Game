@@ -5,6 +5,7 @@ import { CHAPTERS } from './data/missions.js';
 import { World, W } from './world.js';
 import { Landmarks } from './landmarks.js';
 import { batchStatic } from './batch.js';
+import { Grass } from './grass.js';
 import { loadCharacters, statue } from './chars.js';
 import { Player } from './player.js';
 import { ChaseCam } from './camera.js';
@@ -22,9 +23,9 @@ const IS_TOUCH = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in wi
 
 // ---------------- settings & progress ----------------
 const PRESETS = {
-  low: { npcFar: 60, shadows: 0, shadowExtent: 50, far: 260, trees: 0.45, peds: 10, pixel: 1, aa: false, msaa: 0, ao: false, shafts: false, treeNear: 18, treeMid: 70, treeFar: 140 },
-  medium: { npcFar: 85, shadows: 2048, shadowExtent: 60, far: 380, trees: 0.75, peds: 18, pixel: 1.25, aa: true, msaa: 4, ao: true, shafts: true, shaftSteps: 16, treeNear: 35, treeMid: 110, treeFar: 180 },
-  high: { npcFar: 110, shadows: 4096, shadowExtent: 80, far: 520, trees: 1, peds: 28, pixel: 2, aa: true, msaa: 4, ao: true, shafts: true, shaftSteps: 24, treeNear: 50, treeMid: 140, treeFar: 230 },
+  low: { grass: null, npcFar: 60, shadows: 0, shadowExtent: 50, far: 260, trees: 0.45, peds: 10, pixel: 1, aa: false, msaa: 0, ao: false, shafts: false, treeNear: 18, treeMid: 70, treeFar: 140 },
+  medium: { grass: { near: 12, far: 30, nearDensity: 55, farDensity: 7 }, npcFar: 85, shadows: 2048, shadowExtent: 60, far: 380, trees: 0.75, peds: 18, pixel: 1.25, aa: true, msaa: 4, ao: true, shafts: true, shaftSteps: 16, treeNear: 35, treeMid: 110, treeFar: 180 },
+  high: { grass: { near: 16, far: 40, nearDensity: 70, farDensity: 9 }, npcFar: 110, shadows: 4096, shadowExtent: 80, far: 520, trees: 1, peds: 28, pixel: 2, aa: true, msaa: 4, ao: true, shafts: true, shaftSteps: 24, treeNear: 50, treeMid: 140, treeFar: 230 },
 };
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem('xlri.' + k)) ?? d; } catch { return d; } },
@@ -53,7 +54,7 @@ const draw = () => (post ? post.render(scene, camera) : renderer.render(scene, c
 addEventListener('resize', () => { renderer.setPixelRatio(pixelRatio()); renderer.setSize(innerWidth, innerHeight); post?.setSize(); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
 
 const audio = new Audio(); audio.setVolume(settings.volume);
-let world, marks, player, cam, nav, npcs, hud;
+let world, marks, player, cam, nav, npcs, hud, grass;
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
 // ---------------- loading ----------------
@@ -73,6 +74,7 @@ async function load() {
   // merge everything that never moves (fans and flags animate, so they stay separate)
   const b1 = batchStatic(world.group), b2 = batchStatic(marks.group, { exclude: [...(marks.fans || []), ...(marks.flags || [])] }), b3 = batchStatic(world.flora.group);
   console.info('static batching', b1, b2, b3);
+  grass = new Grass(scene, world, quality);
   set(0.8, 'People…'); await nextFrame();
   while (charFrac < 1) { set(0.8 + charFrac * 0.12, 'People…'); await nextFrame(); }
   await charsP;
@@ -417,6 +419,7 @@ function loop() {
   world.followSun(player.pos);
   world.forest?.update(dt, t, camera.position, camera, world.sunDir);
   world.flora?.update(dt, camera.position);
+  grass?.update(camera);
   if (playing) {
     hud.area(player, dt);
     updateRoute(dt);

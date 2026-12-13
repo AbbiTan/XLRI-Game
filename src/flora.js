@@ -247,6 +247,7 @@ export class Flora {
 
   // raised marigold bed: soil block + low painted border + flowers
   bed(x, z, rotY, len = 5.2, wid = 1.4) {
+    (this.beds ||= []).push({ x, z, rot: rotY, len, wid });
     const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rotY;
     const soil = new THREE.Mesh(new THREE.BoxGeometry(len, 0.18, wid), this.soil); soil.position.y = 0.09; soil.receiveShadow = true; g.add(soil);
     for (const [sx, sz, lx, lz] of [[0, wid / 2, len + 0.16, 0.08], [0, -wid / 2, len + 0.16, 0.08], [len / 2, 0, 0.08, wid], [-len / 2, 0, 0.08, wid]]) {
