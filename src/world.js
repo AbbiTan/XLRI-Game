@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { Forest } from './trees.js';
 import { Flora } from './flora.js';
 import { Vehicles } from './vehicles.js';
+import { facadeShader, tagWalls, FacadeDetail, facadeUniforms } from './facade.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import * as TX from './textures.js';
@@ -129,6 +130,7 @@ export class World {
   }
 
   setNight(on) {
+    facadeUniforms.uNight.value = on ? 1 : 0;
     this.night = on;
     const u = this.sky.material.uniforms;
     if (on) {
@@ -268,19 +270,21 @@ export class World {
       if (!byMat.has(key)) {
         const map = TX.facadeTexture(b.wall, b.trim, { win, style: st.style, glass: st.glass });
         const m = new THREE.MeshStandardMaterial({ map, roughness: 0.88, metalness: 0, emissive: 0xffd9a0, emissiveMap: TX.facadeEmissive(win), emissiveIntensity: 0 });
+        facadeShader(m, { style: st.style || 'band', win, trim: b.trim, glass: st.glass || '#2c3b45' });
         this.nightMats.push(m);
         byMat.set(key, { mat: m, geos: [] });
       }
       return byMat.get(key);
     };
-    this.buildings = [];
+    this.buildings = []; const details = [];
     for (const b of this.data.buildings) {
       const xz = b.pts.map(([e, n]) => W(e, n));
       if (SKIP_BUILD.has(b.id)) continue;
       const floors = b.lv, fh = b.fh, top = Math.min(b.h, floors * fh) || b.h;
       const body = getMat(b);
       const bay = (STYLE[b.id]?.style === 'wide') ? 4.2 : 3.4;
-      body.geos.push(extrudeWalls(xz, 0, top, bay, fh));
+      body.geos.push(tagWalls(extrudeWalls(xz, 0, top, bay, fh), bay, fh));
+      details.push([xz, top, fh, bay, STYLE[b.id]?.style || 'band', b.trim, b.wall, STYLE[b.id]?.win ?? b.win]);
       // parapet + roof
       const pk = b.trim; if (!parapets.has(pk)) parapets.set(pk, []);
       const ph = Math.max(0.6, b.h - top);
@@ -309,6 +313,10 @@ export class World {
     worldUV(par.geometry, 3, true); par.castShadow = true; par.receiveShadow = true; this.group.add(par);
     const roof = new THREE.Mesh(tinted(roofs), new THREE.MeshStandardMaterial({ vertexColors: true, map: TX.photo('Concrete034_Color'), roughness: 0.95 }));
     worldUV(roof.geometry, 6); roof.receiveShadow = true; this.group.add(roof);
+    // sunshades, sills, fins, AC units and pipes: real geometry so the low sun can cast shadows from them
+    const FD = (this.facadeDetail = new FacadeDetail(this.group, this.q));
+    for (const [xz, top, fh, bay, style, trim, wall, win] of details) FD.building(xz, top, fh, bay, style, trim, wall, Collision.inside, win);
+    FD.build();
     this.buildSigns();
   }
 

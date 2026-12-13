@@ -99,6 +99,10 @@ function mergeParts(root) {
   for (const p of parts) p.parent.remove(p);
 }
 
+const ARM_TUCK = -0.16, _fwd = new THREE.Vector3(), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qd = new THREE.Quaternion();
+const RELAX = [['LeftUpLeg', 0.8], ['RightUpLeg', 0.8], ['LeftLeg', 0.85], ['RightLeg', 0.85], ['LeftFoot', 0.7], ['RightFoot', 0.7],
+  ['Hips', 0.5], ['Spine', 0.6], ['Spine1', 0.6], ['Spine2', 0.5], ['Neck', 0.4], ['LeftForeArm', 0.45], ['RightForeArm', 0.45]];
+
 export function randomLook(r = Math.random, female = false) {
   return { skin: pick(SKIN, r), hair: pick(HAIR, r), top: pick(TOPS, r), bottom: pick(BOTTOMS, r), Belt: '#2a1d14', female };
 }
@@ -122,6 +126,31 @@ export class Character {
     this.actions = {}; this.current = null; this.currentName = '';
     this.bones = {};
     this.mesh.traverse((o) => { if (o.isBone) this.bones[o.name] = o; });
+    // bind pose, used to tidy the standing idle (see relaxIdle)
+    this.rest = {}; for (const [n, b] of Object.entries(this.bones)) this.rest[n] = { q: b.quaternion.clone(), p: b.position.clone() };
+  }
+
+  // The library idle is a wide, slightly crouched stance; on a slim figure it reads as hunched.
+  // Pull legs, spine and elbows towards the bind pose (straight legs under the hips, upright back),
+  // scaled by how much the idle clip is currently playing, so walking is never affected.
+  relaxIdle(name = 'Idle') {
+    const a = this.actions[name]; if (!a) return;
+    const w = a.getEffectiveWeight(); if (w < 0.01) return;
+    const bone = (n) => this.bones[n] || this.bones['mixamorig' + n] || this.bones['mixamorig:' + n];
+    for (const [n, k] of RELAX) {
+      const b = bone(n), r = b && this.rest[b.name]; if (!r) continue;
+      b.quaternion.slerp(r.q, k * w);
+    }
+    // tuck the upper arms in a little (rotate about the body's forward axis, in each arm's parent space)
+    this.root.updateMatrixWorld(true);
+    for (const [n, sgn] of [['LeftArm', 1], ['RightArm', -1]]) {
+      const b = bone(n); if (!b || !b.parent) continue;
+      _fwd.set(0, 0, 1).applyQuaternion(this.root.getWorldQuaternion(_qa));
+      b.parent.getWorldQuaternion(_qb).invert(); _fwd.applyQuaternion(_qb).normalize();
+      b.quaternion.premultiply(_qd.setFromAxisAngle(_fwd, sgn * ARM_TUCK * w));
+    }
+    const hips = bone('Hips'), rh = hips && this.rest[hips.name];
+    if (rh) hips.position.y += (rh.p.y - hips.position.y) * 0.85 * w;
   }
 
   action(name) {

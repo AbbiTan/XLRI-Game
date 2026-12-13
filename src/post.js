@@ -270,7 +270,7 @@ export class Post {
       camPos: { value: new THREE.Vector3() }, sunDir: { value: new THREE.Vector3(0, 1, 0) },
       sunCol: { value: new THREE.Vector3(1.0, 0.64, 0.34) }, hazeCol: { value: new THREE.Vector3(0.66, 0.63, 0.6) }, extRGB: { value: new THREE.Vector3(0.85, 0.95, 1.1) },
       aoTint: { value: new THREE.Vector3(0.42, 0.40, 0.48) },
-      fogA: { value: 0.0028 }, fogB: { value: 0.03 }, fogStart: { value: 10 }, mieG: { value: 0.76 }, sunScatter: { value: 0.32 },
+      fogA: { value: 0.0028 }, fogB: { value: 0.03 }, fogStart: { value: 10 }, mieG: { value: 0.76 }, sunScatter: { value: 0.24 },
       aoIntensity: { value: 1.6 }, useAO: { value: this.useAO ? 1 : 0 }, useVol: { value: this.useVol ? 1 : 0 }, skyHaze: { value: 0.35 } });
     this.mDown = M(DOWN_FRAG, { src: { value: null }, texel: { value: new THREE.Vector2() }, karis: { value: 0 } });
     this.mUp = M(UP_FRAG, { src: { value: null }, r: { value: new THREE.Vector2() } }, { blending: THREE.AdditiveBlending, transparent: true });
@@ -278,7 +278,7 @@ export class Post {
     this.mFinal = M(FINAL_FRAG, { tLit: { value: this.lit.texture }, tBloom: { value: this.mips[0].texture }, tDepth: { value: this.scene.depthTexture },
       res: { value: size.clone() }, cNear: cam.cNear, cFar: cam.cFar,
       radius: { value: L.radius }, inkStrength: { value: L.inkStrength }, paperStrength: { value: L.paperStrength }, wobble: { value: L.wobble }, vignette: { value: L.vignette },
-      bloomStrength: { value: 0.045 }, contrast: { value: 1.1 }, sat: { value: 1.12 }, splitAmt: { value: 0.35 },
+      bloomStrength: { value: 0.03 }, contrast: { value: 0.94 }, sat: { value: 1.05 }, splitAmt: { value: 0.25 },
       wb: { value: new THREE.Vector3(1.05, 1.0, 0.92) }, inkColor: { value: new THREE.Color('#2a2630') }, paperColor: { value: new THREE.Color('#fbf3e4') },
       shadowTone: { value: new THREE.Vector3(0.42, 0.5, 0.62) }, highTone: { value: new THREE.Vector3(0.68, 0.56, 0.42) } }, { toneMapped: true });
 
@@ -293,7 +293,7 @@ export class Post {
   setNight(on) {
     const u = this.mLit.uniforms;
     u.hazeCol.value.set(...(on ? [0.03, 0.04, 0.07] : [0.66, 0.63, 0.6]));
-    u.sunScatter.value = on ? 0.0 : 0.32;
+    u.sunScatter.value = on ? 0.0 : 0.24;
     this.mFinal.uniforms.wb.value.set(...(on ? [0.92, 0.97, 1.08] : [1.05, 1.0, 0.92]));
   }
 

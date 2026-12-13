@@ -85,6 +85,7 @@ export class Player {
       c.play(this.idleAnim || 'Idle', { fade: 0.3 });
     }
     c.update(dt);
+    if (c.relaxIdle) c.relaxIdle('Idle');
     this.mode = mode;
     if (this.hasBag) this.attachBag();
   }

@@ -62,10 +62,7 @@ export function facadeTexture(wall, trim, opts = {}) {
     const wx = style === 'wide' ? 22 : 62, ww = style === 'wide' ? W - 44 : 132, wy = 58, wh = 120;
     g.fillStyle = shade(trim, 0.1); g.fillRect(wx - 8, wy - 8, ww + 16, wh + 18);
     g.fillStyle = glass; g.fillRect(wx, wy, ww, wh);
-    // sky reflection
-    const rg = g.createLinearGradient(wx, wy, wx + ww, wy + wh);
-    rg.addColorStop(0, 'rgba(190,215,235,0.55)'); rg.addColorStop(0.45, 'rgba(120,150,170,0.15)'); rg.addColorStop(1, 'rgba(30,40,50,0.2)');
-    g.fillStyle = rg; g.fillRect(wx, wy, ww, wh);
+    // (reflections, recess and the room behind the glass come from the facade shader)
     // mullions
     g.fillStyle = shade(trim, 0.25);
     const n = style === 'wide' ? 4 : 2;
@@ -73,9 +70,7 @@ export function facadeTexture(wall, trim, opts = {}) {
     g.fillRect(wx, wy + wh * 0.38, ww, 4);
     // sill shadow
     g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(wx - 8, wy + wh + 10, ww + 16, 5);
-    if (style !== 'wide' && Math.random() < 1) { // little sunshade
-      g.fillStyle = shade(trim, -0.1); g.fillRect(wx - 12, wy - 18, ww + 24, 10);
-    }
+    // (sunshades are real geometry now: facade.js)
   }
   speckle(g, W, H, 14);
   const t = toTex(c); cache.set(key, t); return t;
