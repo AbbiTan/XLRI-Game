@@ -54,7 +54,7 @@ export class Grass {
     this.mask = buildMask(world);
     const ground = TX.photo('Grass004_Color'), macro = TX.macroNoise();
     this.uniforms = {
-      uCam: { value: new THREE.Vector3() }, uMask: { value: this.mask }, uMaskXf: { value: new THREE.Vector4(X0, Z0, 1 / MW, 1 / MH) },
+      uCam: { value: new THREE.Vector3() }, uPlayer: { value: new THREE.Vector3(1e5, 0, 1e5) }, uMask: { value: this.mask }, uMaskXf: { value: new THREE.Vector4(X0, Z0, 1 / MW, 1 / MH) },
       uGround: { value: ground }, uMacro: { value: macro }, uTime: treeUniforms.uTime, uSunDirV: treeUniforms.uSunDirV, uTransCol: treeUniforms.uTransCol,
     };
     const G = quality.grass;
@@ -80,7 +80,7 @@ export class Grass {
       Object.assign(sh.uniforms, U);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
         attribute vec2 aOff;
-        uniform vec3 uCam; uniform float uS, uTime, uInner, uOuter, uH, uW, uBend;
+        uniform vec3 uCam, uPlayer; uniform float uS, uTime, uInner, uOuter, uH, uW, uBend;
         uniform sampler2D uMask; uniform vec4 uMaskXf;
         varying float vT; varying vec2 vRoot; varying float vLawn; varying float vVar;
         float gh(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -102,6 +102,12 @@ export class Grass {
         float lean = (r3 - 0.35) * 0.55;
         vec2 bendDir = normalize(fwd * lean + vec2(0.8, 0.35) * wind + 1e-4);
         float bendAmt = abs(lean) + wind;
+        // trampled around the player's feet: shorter and pushed outward, so shoes stay visible
+        vec2 away = wp - uPlayer.xz; float pd = length(away);
+        float press = 1.0 - smoothstep(0.22, 0.75, pd);
+        h *= 1.0 - 0.7 * press;
+        bendDir = normalize(mix(bendDir, away / (pd + 1e-3), press));
+        bendAmt = mix(bendAmt, 1.3, press);
         vec3 objectNormal = normalize(vec3(0.0, 1.0, 0.0) * 0.8 + vec3(fwd.x, 0.0, fwd.y) * 0.25 + vec3(dir.x, 0.0, dir.y) * position.x * 0.45);
         vT = t; vRoot = wp; vLawn = mk.g; vVar = r1;`)
         .replace('#include <begin_vertex>', `
@@ -135,8 +141,9 @@ export class Grass {
   }
 
   // centre the field a little ahead of the camera: blades behind it would be wasted
-  update(camera) {
+  update(camera, playerPos) {
     if (!this.uniforms) return;
+    if (playerPos) this.uniforms.uPlayer.value.copy(playerPos);
     const f = this._f || (this._f = new THREE.Vector3());
     camera.getWorldDirection(f); f.y = 0; if (f.lengthSq() < 1e-6) f.set(0, 0, -1); f.normalize();
     this.uniforms.uCam.value.copy(camera.position).addScaledVector(f, this.q.grass.near * 0.45);

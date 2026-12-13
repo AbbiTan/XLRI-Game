@@ -420,7 +420,7 @@ function loop() {
   world.forest?.update(dt, t, camera.position, camera, world.sunDir);
   world.flora?.update(dt, camera.position);
   world.vehicles?.update(dt, camera.position);
-  grass?.update(camera);
+  grass?.update(camera, player?.pos);
   if (playing) {
     hud.area(player, dt);
     updateRoute(dt);

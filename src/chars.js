@@ -100,6 +100,7 @@ function mergeParts(root) {
 }
 
 const ARM_TUCK = -0.16, _fwd = new THREE.Vector3(), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qd = new THREE.Quaternion();
+const _pa = new THREE.Vector3(), _pb = new THREE.Vector3(), _pc = new THREE.Vector3();
 const RELAX = [['LeftUpLeg', 0.8], ['RightUpLeg', 0.8], ['LeftLeg', 0.85], ['RightLeg', 0.85], ['LeftFoot', 0.7], ['RightFoot', 0.7],
   ['Hips', 0.5], ['Spine', 0.6], ['Spine1', 0.6], ['Spine2', 0.5], ['Neck', 0.4], ['LeftForeArm', 0.45], ['RightForeArm', 0.45]];
 
@@ -128,6 +129,7 @@ export class Character {
     this.mesh.traverse((o) => { if (o.isBone) this.bones[o.name] = o; });
     // bind pose, used to tidy the standing idle (see relaxIdle)
     this.rest = {}; for (const [n, b] of Object.entries(this.bones)) this.rest[n] = { q: b.quaternion.clone(), p: b.position.clone() };
+    this.footRest = null; this.measureFeet();
   }
 
   // The library idle is a wide, slightly crouched stance; on a slim figure it reads as hunched.
@@ -151,6 +153,25 @@ export class Character {
     }
     const hips = bone('Hips'), rh = hips && this.rest[hips.name];
     if (rh) hips.position.y += (rh.p.y - hips.position.y) * 0.85 * w;
+    // Straightening the legs moves the feet; pin the lowest ankle back to its bind-pose height above the
+    // ground so she never sinks into (or floats above) the floor while standing.
+    if (hips && hips.parent && this.footRest != null) {
+      this.root.updateMatrixWorld(true);
+      const lf = bone('LeftFoot'), rf = bone('RightFoot'); if (!lf || !rf) return;
+      const low = Math.min(lf.getWorldPosition(_pa).y, rf.getWorldPosition(_pb).y);
+      const dy = (this.root.getWorldPosition(_pc).y + this.footRest - low) * w;
+      if (Math.abs(dy) > 1e-4) {
+        hips.getWorldPosition(_pa); _pa.y += dy; hips.parent.worldToLocal(_pa); hips.position.copy(_pa);
+      }
+    }
+  }
+
+  // ankle height above the character's origin in the bind pose (feet flat on the ground)
+  measureFeet() {
+    const bone = (n) => this.bones[n] || this.bones['mixamorig' + n] || this.bones['mixamorig:' + n];
+    const lf = bone('LeftFoot'), rf = bone('RightFoot'); if (!lf || !rf) return;
+    this.root.updateMatrixWorld(true);
+    this.footRest = Math.min(lf.getWorldPosition(_pa).y, rf.getWorldPosition(_pb).y) - this.root.getWorldPosition(_pc).y;
   }
 
   action(name) {
