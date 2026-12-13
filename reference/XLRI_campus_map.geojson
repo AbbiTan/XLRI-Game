@@ -1,0 +1,5123 @@
+{
+ "type": "FeatureCollection",
+ "name": "XLRI campus reference",
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "circuit_house_security",
+    "name": "Security check (Circuit House Gate)",
+    "kind": "building",
+    "levels": 1,
+    "levels_status": "assumed",
+    "source": "OSM: Security Check",
+    "position_accuracy": "as mapped by user/OSM"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1905648,
+       22.8128361
+      ],
+      [
+       86.1905947,
+       22.8128423
+      ],
+      [
+       86.190598,
+       22.8128096
+      ],
+      [
+       86.1905648,
+       22.8128086
+      ],
+      [
+       86.1905648,
+       22.8128361
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "enright",
+    "name": "Fr Enright Residence (N-S wing)",
+    "kind": "building",
+    "levels": 5,
+    "levels_status": "KML+video",
+    "source": "KML: Fr Enright Residence - 5 floors",
+    "position_accuracy": "as mapped by user/OSM"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1903047,
+       22.813292
+      ],
+      [
+       86.1902884,
+       22.8132641
+      ],
+      [
+       86.1903204,
+       22.8129696
+      ],
+      [
+       86.190279,
+       22.8128824
+      ],
+      [
+       86.1902982,
+       22.8127969
+      ],
+      [
+       86.1904883,
+       22.8128244
+      ],
+      [
+       86.1905224,
+       22.8129435
+      ],
+      [
+       86.1904961,
+       22.813068
+      ],
+      [
+       86.1904291,
+       22.813307
+      ],
+      [
+       86.1903047,
+       22.813292
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "enright_mess",
+    "name": "Fr Enright Residence (mess wing)",
+    "kind": "building",
+    "levels": 5,
+    "levels_status": "video; user confirmed",
+    "source": "KML Neelima polygon, split",
+    "position_accuracy": "split line inferred"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1902972,
+       22.813034
+      ],
+      [
+       86.1900248,
+       22.8129989
+      ],
+      [
+       86.1900248,
+       22.8129649
+      ],
+      [
+       86.1900248,
+       22.8127902
+      ],
+      [
+       86.1902078,
+       22.8128149
+      ],
+      [
+       86.1902636,
+       22.812853
+      ],
+      [
+       86.1903105,
+       22.8129571
+      ],
+      [
+       86.1902972,
+       22.813034
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "nilima",
+    "name": "Nilima Acharjee Residence",
+    "kind": "building",
+    "levels": 3,
+    "levels_status": "user confirmed; video",
+    "source": "KML Neelima polygon, split",
+    "position_accuracy": "split line inferred"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1900248,
+       22.812963
+      ],
+      [
+       86.1898374,
+       22.81293
+      ],
+      [
+       86.1898545,
+       22.8127672
+      ],
+      [
+       86.1900248,
+       22.8127902
+      ],
+      [
+       86.1900248,
+       22.812963
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "mother_teresa",
+    "name": "Mother Teresa Residence",
+    "kind": "building",
+    "levels": 5,
+    "levels_status": "KML+video (KML name is wrong)",
+    "source": "KML: MDP Residence - 5 floors",
+    "position_accuracy": "as mapped by user/OSM"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1896844,
+       22.8129787
+      ],
+      [
+       86.1896684,
+       22.812991
+      ],
+      [
+       86.1895383,
+       22.8129731
+      ],
+      [
+       86.1895448,
+       22.8129375
+      ],
+      [
+       86.1894456,
+       22.8129363
+      ],
+      [
+       86.1894461,
+       22.8129171
+      ],
+      [
+       86.1894086,
+       22.8128988
+      ],
+      [
+       86.1894208,
+       22.812826
+      ],
+      [
+       86.1894437,
+       22.8128081
+      ],
+      [
+       86.1894581,
+       22.8126788
+      ],
+      [
+       86.1897091,
+       22.8127249
+      ],
+      [
+       86.1897131,
+       22.8127767
+      ],
+      [
+       86.1897761,
+       22.8127996
+      ],
+      [
+       86.1898104,
+       22.8128578
+      ],
+      [
+       86.1897942,
+       22.8129487
+      ],
+      [
+       86.1897598,
+       22.8129839
+      ],
+      [
+       86.1896844,
+       22.8129787
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "gymnasium",
+    "name": "S.C. Sarkar Gymnasium & Badminton",
+    "kind": "building",
+    "levels": 3,
+    "levels_status": "KML",
+    "source": "KML: Gymnasium - 3 floors",
+    "position_accuracy": "as mapped by user/OSM"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1891424,
+       22.8127882
+      ],
+      [
+       86.1891601,
+       22.8126281
+      ],
+      [
+       86.1894211,
+       22.8126665
+      ],
+      [
+       86.1894585,
+       22.8126918
+      ],
+      [
+       86.1894488,
+       22.812798
+      ],
+      [
+       86.1894208,
+       22.812826
+      ],
+      [
+       86.1891424,
+       22.8127882
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "st_thomas",
+    "name": "St Thomas Residence",
+    "kind": "building",
+    "levels": 5,
+    "levels_status": "KML+video",
+    "source": "KML: St. Thomas Residence - 5 floors",
+    "position_accuracy": "as mapped by user/OSM"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1890259,
+       22.8130375
+      ],
+      [
+       86.1885496,
+       22.8129772
+      ],
+      [
+       86.1886075,
+       22.8125736
+      ],
+      [
+       86.1890928,
+       22.8126326
+      ],
+      [
+       86.1891038,
+       22.8127112
+      ],
+      [
+       86.189136,
+       22.8127247
+      ],
+      [
+       86.1891362,
+       22.8127738
+      ],
+      [
+       86.1891194,
+       22.8129162
+      ],
+      [
+       86.1890837,
+       22.8129346
+      ],
+      [
+       86.1890681,
+       22.8130373
+      ],
+      [
+       86.1890259,
+       22.8130375
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "lc1",
+    "name": "Learning Centre 1",
+    "kind": "building",
+    "levels": 3,
+    "levels_status": "user confirmed: 3 at the rear (west) only; front and garden wings 2",
+    "source": "KML: Learning Center 1 - 3 floors",
+    "position_accuracy": "as mapped by user/OSM"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1891111,
+       22.8130911
+      ],
+      [
+       86.1893766,
+       22.8131317
+      ],
+      [
+       86.1895845,
+       22.8131727
+      ],
+      [
+       86.1895786,
+       22.8133297
+      ],
+      [
+       86.1896143,
+       22.813391
+      ],
+      [
+       86.1895898,
+       22.8135498
+      ],
+      [
+       86.1895219,
+       22.8135835
+      ],
+      [
+       86.1894831,
+       22.813734
+      ],
+      [
+       86.1891993,
+       22.8137254
+      ],
+      [
+       86.1890321,
+       22.8137065
+      ],
+      [
+       86.1891111,
+       22.8130911
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "admin",
+    "name": "Admin Building (Fr William Tome Administrative Block)",
+    "kind": "building",
+    "levels": 3,
+    "levels_status": "KML+video",
+    "source": "KML: Admin Building - 3 floors",
+    "position_accuracy": "as mapped by user/OSM"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1897852,
+       22.8136217
+      ],
+      [
+       86.189841,
+       22.8134082
+      ],
+      [
+       86.190054,
+       22.813422
+      ],
+      [
+       86.1900658,
+       22.8132872
+      ],
+      [
+       86.1903073,
+       22.8133315
+      ],
+      [
+       86.1902666,
+       22.813471
+      ],
+      [
+       86.1904533,
+       22.8135012
+      ],
+      [
+       86.1904121,
+       22.8136815
+      ],
+      [
+       86.1902835,
+       22.8136688
+      ],
+      [
+       86.1902617,
+       22.8137423
+      ],
+      [
+       86.1901322,
+       22.8137229
+      ],
+      [
+       86.1901405,
+       22.8136739
+      ],
+      [
+       86.1897852,
+       22.8136217
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "tata",
+    "name": "Tata Auditorium",
+    "kind": "building",
+    "levels": 3,
+    "levels_status": "video: 3 visual bands; user: a bit shorter than Enright, about 12-14 m",
+    "source": "OSM: TATA Auditorium",
+    "position_accuracy": "as mapped by user/OSM"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.190937,
+       22.8135101
+      ],
+      [
+       86.1910041,
+       22.8130327
+      ],
+      [
+       86.1914761,
+       22.8130673
+      ],
+      [
+       86.1914144,
+       22.8135942
+      ],
+      [
+       86.190937,
+       22.8135101
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "library",
+    "name": "Library, 3-level block behind the porch (OSM calls this the library)",
+    "kind": "building",
+    "levels": 3,
+    "levels_status": "video v1 1:56; wall length on aerial agrees",
+    "source": "OSM: Jehangir Gandhy Library",
+    "position_accuracy": "as mapped by user/OSM"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1909208,
+       22.8143141
+      ],
+      [
+       86.1909917,
+       22.8140486
+      ],
+      [
+       86.1914145,
+       22.8140802
+      ],
+      [
+       86.1913734,
+       22.8143373
+      ],
+      [
+       86.1909208,
+       22.8143141
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "mdp",
+    "name": "MDP Residence + Reception",
+    "kind": "building",
+    "levels": 2,
+    "levels_status": "road wing 2 (KML+video); east wing 3 (video)",
+    "source": "KML: MDP Residence - 2 floors",
+    "position_accuracy": "as mapped by user/OSM"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1914516,
+       22.8145442
+      ],
+      [
+       86.1915468,
+       22.8139517
+      ],
+      [
+       86.1914473,
+       22.8139327
+      ],
+      [
+       86.1914962,
+       22.8137317
+      ],
+      [
+       86.1919831,
+       22.8137872
+      ],
+      [
+       86.1918861,
+       22.8145863
+      ],
+      [
+       86.1914516,
+       22.8145442
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "scholar_zone",
+    "name": "Scholar Building site",
+    "kind": "zone",
+    "levels": 5,
+    "levels_status": "user confirmed site and 5 levels; polygon is the zone, not the footprint",
+    "source": "KML: Faculty Residence Block 2 - 5 floors",
+    "position_accuracy": "as mapped by user/OSM"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1914158,
+       22.8146646
+      ],
+      [
+       86.1922749,
+       22.8149466
+      ],
+      [
+       86.1922722,
+       22.8150971
+      ],
+      [
+       86.1921942,
+       22.8152583
+      ],
+      [
+       86.191856,
+       22.8157394
+      ],
+      [
+       86.1916969,
+       22.8160479
+      ],
+      [
+       86.1915208,
+       22.8160224
+      ],
+      [
+       86.1913399,
+       22.8155593
+      ],
+      [
+       86.1914158,
+       22.8146646
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "faculty_zone",
+    "name": "Faculty/staff residence strip (zone)",
+    "kind": "zone",
+    "levels": 0,
+    "levels_status": "ZONE, not a footprint: holds many buildings",
+    "source": "KML: Faculty Residence Block - 5 floors",
+    "position_accuracy": "as mapped by user/OSM"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1902233,
+       22.8158412
+      ],
+      [
+       86.1904048,
+       22.8145492
+      ],
+      [
+       86.1905113,
+       22.8144638
+      ],
+      [
+       86.1905909,
+       22.8145861
+      ],
+      [
+       86.1906276,
+       22.8158951
+      ],
+      [
+       86.1905435,
+       22.8171484
+      ],
+      [
+       86.1901432,
+       22.8171116
+      ],
+      [
+       86.1902233,
+       22.8158412
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "dhaba",
+    "name": "XLRI Dhaba / Amul",
+    "kind": "building",
+    "levels": 1,
+    "levels_status": "video",
+    "source": "OSM: XLRI Dhaba",
+    "position_accuracy": "as mapped by user/OSM"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1913373,
+       22.8162206
+      ],
+      [
+       86.1915063,
+       22.8162303
+      ],
+      [
+       86.1915089,
+       22.816156
+      ],
+      [
+       86.1913417,
+       22.8161496
+      ],
+      [
+       86.1913373,
+       22.8162206
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "saligram",
+    "name": "Saligram Store",
+    "kind": "building",
+    "levels": 1,
+    "levels_status": "video",
+    "source": "OSM: Shaligram",
+    "position_accuracy": "as mapped by user/OSM"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1914625,
+       22.8161415
+      ],
+      [
+       86.1915745,
+       22.8161504
+      ],
+      [
+       86.1915824,
+       22.8160939
+      ],
+      [
+       86.1914643,
+       22.8160826
+      ],
+      [
+       86.1914625,
+       22.8161415
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "gmp_g1",
+    "name": "GMP block G1 (OSM A)",
+    "kind": "building",
+    "levels": 5,
+    "levels_status": "video; G1=A inferred",
+    "source": "OSM: A-Block",
+    "position_accuracy": "as mapped by user/OSM"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1913073,
+       22.816469
+      ],
+      [
+       86.1914117,
+       22.816471
+      ],
+      [
+       86.1915273,
+       22.8164719
+      ],
+      [
+       86.1915645,
+       22.8162582
+      ],
+      [
+       86.19144,
+       22.8162496
+      ],
+      [
+       86.1913216,
+       22.8162445
+      ],
+      [
+       86.1913073,
+       22.816469
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "gmp_g2",
+    "name": "GMP block G2 (OSM B)",
+    "kind": "building",
+    "levels": 5,
+    "levels_status": "video; G2=B inferred",
+    "source": "OSM: B-Block",
+    "position_accuracy": "as mapped by user/OSM"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1912714,
+       22.8167078
+      ],
+      [
+       86.1915033,
+       22.8167505
+      ],
+      [
+       86.1915267,
+       22.8165553
+      ],
+      [
+       86.1914062,
+       22.8165504
+      ],
+      [
+       86.1912869,
+       22.8165432
+      ],
+      [
+       86.1912714,
+       22.8167078
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "gmp_g3",
+    "name": "GMP block G3 (OSM C)",
+    "kind": "building",
+    "levels": 5,
+    "levels_status": "video; inferred",
+    "source": "OSM: C-Block",
+    "position_accuracy": "as mapped by user/OSM"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1912181,
+       22.8169225
+      ],
+      [
+       86.1915007,
+       22.8169774
+      ],
+      [
+       86.1915304,
+       22.8167546
+      ],
+      [
+       86.1915033,
+       22.8167505
+      ],
+      [
+       86.1912714,
+       22.8167078
+      ],
+      [
+       86.1912181,
+       22.8169225
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "gmp_g4",
+    "name": "GMP block G4 (OSM D)",
+    "kind": "building",
+    "levels": 5,
+    "levels_status": "video; inferred",
+    "source": "OSM: D-Block",
+    "position_accuracy": "as mapped by user/OSM"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1911884,
+       22.8172036
+      ],
+      [
+       86.1914427,
+       22.8172088
+      ],
+      [
+       86.1914821,
+       22.8169945
+      ],
+      [
+       86.1912292,
+       22.81695
+      ],
+      [
+       86.1911884,
+       22.8172036
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "gmp_mess",
+    "name": "GMP dining hall",
+    "kind": "building",
+    "levels": 1,
+    "levels_status": "video",
+    "source": "OSM: GMP Mess",
+    "position_accuracy": "as mapped by user/OSM"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.191466,
+       22.8165441
+      ],
+      [
+       86.1914704,
+       22.8164828
+      ],
+      [
+       86.1915877,
+       22.8164852
+      ],
+      [
+       86.1915737,
+       22.8165481
+      ],
+      [
+       86.191466,
+       22.8165441
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "saloon",
+    "name": "Gents saloon / Trend'z",
+    "kind": "building",
+    "levels": 1,
+    "levels_status": "video",
+    "source": "OSM: Gents Saloon",
+    "position_accuracy": "as mapped by user/OSM"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1914739,
+       22.8171694
+      ],
+      [
+       86.1914818,
+       22.8170774
+      ],
+      [
+       86.1915334,
+       22.8170677
+      ],
+      [
+       86.1915299,
+       22.8171677
+      ],
+      [
+       86.1914739,
+       22.8171694
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "aziz",
+    "name": "Aziz & Sons",
+    "kind": "building",
+    "levels": 1,
+    "levels_status": "video",
+    "source": "OSM: Aziz Juice Store",
+    "position_accuracy": "as mapped by user/OSM"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1911937,
+       22.8173032
+      ],
+      [
+       86.1912781,
+       22.8173032
+      ],
+      [
+       86.1912792,
+       22.8172343
+      ],
+      [
+       86.1911959,
+       22.8172253
+      ],
+      [
+       86.1911937,
+       22.8173032
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "brubeck",
+    "name": "Brubeck Bakery",
+    "kind": "building",
+    "levels": 1,
+    "levels_status": "video",
+    "source": "OSM: Brubeck",
+    "position_accuracy": "as mapped by user/OSM"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1912857,
+       22.8172862
+      ],
+      [
+       86.1912879,
+       22.8172383
+      ],
+      [
+       86.1913128,
+       22.8172403
+      ],
+      [
+       86.1913106,
+       22.8172852
+      ],
+      [
+       86.1912857,
+       22.8172862
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "fr_tome",
+    "name": "Fr Tome Jesuit Residence",
+    "kind": "building",
+    "levels": 3,
+    "levels_status": "video",
+    "source": "OSM: Fr. Tome",
+    "position_accuracy": "as mapped by user/OSM"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1912052,
+       22.8177584
+      ],
+      [
+       86.1915167,
+       22.8177145
+      ],
+      [
+       86.1914544,
+       22.8173902
+      ],
+      [
+       86.1911759,
+       22.8174206
+      ],
+      [
+       86.1912052,
+       22.8177584
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "ic",
+    "name": "International Centre",
+    "kind": "building",
+    "levels": 7,
+    "levels_status": "video; north wing is 4",
+    "source": "OSM: International Center",
+    "position_accuracy": "as mapped by user/OSM"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1912485,
+       22.8189008
+      ],
+      [
+       86.1911716,
+       22.8186768
+      ],
+      [
+       86.1913651,
+       22.8186174
+      ],
+      [
+       86.1911989,
+       22.817799
+      ],
+      [
+       86.1915238,
+       22.8177624
+      ],
+      [
+       86.1917222,
+       22.8187431
+      ],
+      [
+       86.1912485,
+       22.8189008
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "lc2",
+    "name": "Learning Centre 2",
+    "kind": "building",
+    "levels": 3,
+    "levels_status": "video; plus semi-basement",
+    "source": "OSM: Learning Center 2",
+    "position_accuracy": "as mapped by user/OSM"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1901831,
+       22.8182239
+      ],
+      [
+       86.1908093,
+       22.8181036
+      ],
+      [
+       86.1906751,
+       22.8174577
+      ],
+      [
+       86.1900862,
+       22.8176192
+      ],
+      [
+       86.1901831,
+       22.8182239
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "new_hostel",
+    "name": "New hostel (Fr Abraham Residence)",
+    "kind": "building",
+    "levels": 7,
+    "levels_status": "video; stepped 4/6/7",
+    "source": "OSM: Hostel 2nd Year",
+    "position_accuracy": "as mapped by user/OSM"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1900489,
+       22.8193681
+      ],
+      [
+       86.1904403,
+       22.8192238
+      ],
+      [
+       86.1904828,
+       22.8183879
+      ],
+      [
+       86.1900713,
+       22.8183716
+      ],
+      [
+       86.1900489,
+       22.8193681
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "campus_cafe",
+    "name": "Campus Cafe",
+    "kind": "building",
+    "levels": 1,
+    "levels_status": "video",
+    "source": "OSM: Campus Cafe",
+    "position_accuracy": "as mapped by user/OSM"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1906229,
+       22.8191797
+      ],
+      [
+       86.1905886,
+       22.8191333
+      ],
+      [
+       86.1906549,
+       22.8190997
+      ],
+      [
+       86.1906989,
+       22.8191855
+      ],
+      [
+       86.1906229,
+       22.8191797
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "dadoos",
+    "name": "Dadoo's Canteen",
+    "kind": "building",
+    "levels": 1,
+    "levels_status": "video",
+    "source": "OSM: Dadoos",
+    "position_accuracy": "as mapped by user/OSM"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.190484,
+       22.8192401
+      ],
+      [
+       86.1905906,
+       22.819198
+      ],
+      [
+       86.1905635,
+       22.8191293
+      ],
+      [
+       86.190462,
+       22.8191792
+      ],
+      [
+       86.190484,
+       22.8192401
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "boundary",
+    "name": "Campus boundary",
+    "kind": "boundary",
+    "source": "KML"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1890139,
+       22.8137156
+      ],
+      [
+       86.1890771,
+       22.8131165
+      ],
+      [
+       86.188513,
+       22.8129881
+      ],
+      [
+       86.1885274,
+       22.8127784
+      ],
+      [
+       86.1885633,
+       22.8125391
+      ],
+      [
+       86.1907893,
+       22.8128064
+      ],
+      [
+       86.1907887,
+       22.8124184
+      ],
+      [
+       86.1908767,
+       22.8118731
+      ],
+      [
+       86.1914554,
+       22.8117501
+      ],
+      [
+       86.1922403,
+       22.8121219
+      ],
+      [
+       86.1921112,
+       22.8130425
+      ],
+      [
+       86.192004,
+       22.8138505
+      ],
+      [
+       86.191982,
+       22.8146181
+      ],
+      [
+       86.1918742,
+       22.8147351
+      ],
+      [
+       86.1923509,
+       22.8149479
+      ],
+      [
+       86.1922727,
+       22.8152126
+      ],
+      [
+       86.1920873,
+       22.8154574
+      ],
+      [
+       86.1919343,
+       22.8157394
+      ],
+      [
+       86.1916305,
+       22.8163883
+      ],
+      [
+       86.1915076,
+       22.8169876
+      ],
+      [
+       86.1915486,
+       22.8171937
+      ],
+      [
+       86.1914805,
+       22.8174482
+      ],
+      [
+       86.1917422,
+       22.8186751
+      ],
+      [
+       86.1918724,
+       22.8187893
+      ],
+      [
+       86.1900436,
+       22.8194639
+      ],
+      [
+       86.1899807,
+       22.8194618
+      ],
+      [
+       86.1901246,
+       22.8160226
+      ],
+      [
+       86.1903993,
+       22.8144384
+      ],
+      [
+       86.1902988,
+       22.8144407
+      ],
+      [
+       86.1903239,
+       22.8139678
+      ],
+      [
+       86.1895656,
+       22.8138151
+      ],
+      [
+       86.1895677,
+       22.8137833
+      ],
+      [
+       86.1890139,
+       22.8137156
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "faculty_offices",
+    "name": "Faculty Offices block",
+    "kind": "building",
+    "levels": 2,
+    "levels_status": "video v2 2:36, v3 4:34, v2 9:30: 2 storeys + tall parapet, about 9 m",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-3 m",
+    "trace_quality": "clear",
+    "height_assumed_m": 9
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1907177,
+       22.8138076
+      ],
+      [
+       86.1909808,
+       22.8138392
+      ],
+      [
+       86.1911758,
+       22.8138617
+      ],
+      [
+       86.1911904,
+       22.8137398
+      ],
+      [
+       86.1910832,
+       22.8137218
+      ],
+      [
+       86.1910783,
+       22.8136631
+      ],
+      [
+       86.1908054,
+       22.813636
+      ],
+      [
+       86.1907469,
+       22.8136224
+      ],
+      [
+       86.1907177,
+       22.8138076
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "library_west",
+    "name": "Sir Jehangir Ghandy Library, low west wing (missing from OSM)",
+    "kind": "building",
+    "levels": 1,
+    "levels_status": "video v1 1:56, v3 4:44",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-3 m",
+    "trace_quality": "clear",
+    "height_assumed_m": 5
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1907109,
+       22.8142347
+      ],
+      [
+       86.190935,
+       22.8142663
+      ],
+      [
+       86.1909399,
+       22.8140812
+      ],
+      [
+       86.1907206,
+       22.8140586
+      ],
+      [
+       86.1907109,
+       22.8142347
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "library_passage",
+    "name": "Library porch and covered passage to Faculty Offices",
+    "kind": "building",
+    "levels": 1,
+    "levels_status": "video v3 4:44",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-3 m",
+    "trace_quality": "clear",
+    "height_assumed_m": 4
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.190899,
+       22.8140712
+      ],
+      [
+       86.1909428,
+       22.8140757
+      ],
+      [
+       86.1909769,
+       22.8138681
+      ],
+      [
+       86.1909282,
+       22.8138635
+      ],
+      [
+       86.190899,
+       22.8140712
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "guidera",
+    "name": "Fr Guidera Residence",
+    "kind": "building",
+    "levels": 3,
+    "levels_status": "video",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-3 m",
+    "trace_quality": "clear, one corner under trees",
+    "height_assumed_m": 11
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1916864,
+       22.8131727
+      ],
+      [
+       86.1917546,
+       22.8132089
+      ],
+      [
+       86.1919106,
+       22.8132179
+      ],
+      [
+       86.1919642,
+       22.8131411
+      ],
+      [
+       86.1920568,
+       22.8131411
+      ],
+      [
+       86.1920665,
+       22.8130418
+      ],
+      [
+       86.1920178,
+       22.8130373
+      ],
+      [
+       86.1920178,
+       22.8129741
+      ],
+      [
+       86.1918229,
+       22.8129741
+      ],
+      [
+       86.1918131,
+       22.8130012
+      ],
+      [
+       86.1916962,
+       22.8130057
+      ],
+      [
+       86.1916864,
+       22.8131186
+      ],
+      [
+       86.1916864,
+       22.8131727
+      ]
+     ],
+     [
+      [
+       86.1917644,
+       22.8131231
+      ],
+      [
+       86.1918862,
+       22.8131186
+      ],
+      [
+       86.1919008,
+       22.8130599
+      ],
+      [
+       86.191779,
+       22.8130554
+      ],
+      [
+       86.1917644,
+       22.8131231
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "xceed",
+    "name": "XCEED / MDP Office (Centre for Small Enterprises)",
+    "kind": "building",
+    "levels": 2,
+    "levels_status": "video",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-3 m",
+    "trace_quality": "clear",
+    "height_assumed_m": 8
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1916221,
+       22.8135141
+      ],
+      [
+       86.1917439,
+       22.8135276
+      ],
+      [
+       86.1917488,
+       22.8135592
+      ],
+      [
+       86.1917878,
+       22.8135728
+      ],
+      [
+       86.191934,
+       22.8135637
+      ],
+      [
+       86.1919729,
+       22.8134554
+      ],
+      [
+       86.1919437,
+       22.8134238
+      ],
+      [
+       86.1918268,
+       22.8134147
+      ],
+      [
+       86.1916513,
+       22.8134102
+      ],
+      [
+       86.1916221,
+       22.8135141
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "infirmary",
+    "name": "Infirmary",
+    "kind": "building",
+    "levels": 1,
+    "levels_status": "video",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-3 m",
+    "trace_quality": "clear",
+    "height_assumed_m": 4.5
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1891311,
+       22.8129678
+      ],
+      [
+       86.189214,
+       22.8129678
+      ],
+      [
+       86.1892383,
+       22.8129452
+      ],
+      [
+       86.1892432,
+       22.8129136
+      ],
+      [
+       86.1892237,
+       22.8128775
+      ],
+      [
+       86.1891409,
+       22.8128639
+      ],
+      [
+       86.1891311,
+       22.8129678
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "prayer_hall",
+    "name": "Prayer Hall (annex on the S side of Admin)",
+    "kind": "building",
+    "levels": null,
+    "levels_status": "not seen in any video",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-3 m outline; IDENTITY INFERRED from board number 12",
+    "trace_quality": "outline clear, identity to confirm",
+    "height_assumed_m": 5
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1900774,
+       22.81344
+      ],
+      [
+       86.1902285,
+       22.8134671
+      ],
+      [
+       86.1902528,
+       22.8133678
+      ],
+      [
+       86.1901651,
+       22.8133588
+      ],
+      [
+       86.1901164,
+       22.8133272
+      ],
+      [
+       86.1900579,
+       22.8133226
+      ],
+      [
+       86.1900482,
+       22.8133588
+      ],
+      [
+       86.1900774,
+       22.8133859
+      ],
+      [
+       86.1900774,
+       22.81344
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "bishu_jampot",
+    "name": "Bishu Canteen + Cafe Jampot",
+    "kind": "building",
+    "levels": 1,
+    "levels_status": "video",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-5 m; IDENTITY INFERRED",
+    "trace_quality": "east side hidden by trees; pergola and Nescafe kiosk not visible",
+    "height_assumed_m": 3.5
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1908493,
+       22.8134464
+      ],
+      [
+       86.1909077,
+       22.8134464
+      ],
+      [
+       86.1909272,
+       22.8133425
+      ],
+      [
+       86.1908639,
+       22.813338
+      ],
+      [
+       86.1908493,
+       22.8134464
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "ayyers",
+    "name": "Ayyers (South Indian), 2-storey annex on Tata W side",
+    "kind": "building",
+    "levels": 2,
+    "levels_status": "video",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-5 m; IDENTITY INFERRED",
+    "trace_quality": "west side hidden by trees; fire-pump shed not separable",
+    "height_assumed_m": 7
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1909974,
+       22.8134274
+      ],
+      [
+       86.1910705,
+       22.8134364
+      ],
+      [
+       86.1910851,
+       22.8133416
+      ],
+      [
+       86.191051,
+       22.8133416
+      ],
+      [
+       86.1910364,
+       22.8133687
+      ],
+      [
+       86.1910072,
+       22.8133687
+      ],
+      [
+       86.1909974,
+       22.8134274
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "grove_shed",
+    "name": "Unidentified low roof N of Bishu/Ayyers",
+    "kind": "building",
+    "levels": 1,
+    "levels_status": "assumed",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-3 m",
+    "trace_quality": "clear, identity unknown",
+    "height_assumed_m": 3
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1909165,
+       22.8135204
+      ],
+      [
+       86.1910383,
+       22.8135385
+      ],
+      [
+       86.1910432,
+       22.8135069
+      ],
+      [
+       86.1909263,
+       22.8134933
+      ],
+      [
+       86.1909165,
+       22.8135204
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "ac_plant",
+    "name": "AC plant",
+    "kind": "building",
+    "levels": 1,
+    "levels_status": "video",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-3 m",
+    "trace_quality": "clear; cooling towers on it",
+    "height_assumed_m": 4.5
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1900521,
+       22.8183361
+      ],
+      [
+       86.1902031,
+       22.8183406
+      ],
+      [
+       86.1902129,
+       22.8181374
+      ],
+      [
+       86.190057,
+       22.8181284
+      ],
+      [
+       86.1900521,
+       22.8183361
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "tower1",
+    "name": "Faculty tower 1 (south)",
+    "kind": "building",
+    "levels": 5,
+    "levels_status": "video",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-4 m",
+    "trace_quality": "clear",
+    "height_assumed_m": 17
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1901768,
+       22.8163269
+      ],
+      [
+       86.1902645,
+       22.816345
+      ],
+      [
+       86.1902986,
+       22.8163179
+      ],
+      [
+       86.1903084,
+       22.8162637
+      ],
+      [
+       86.1903376,
+       22.8162637
+      ],
+      [
+       86.1903279,
+       22.8163269
+      ],
+      [
+       86.1904302,
+       22.8163585
+      ],
+      [
+       86.1904643,
+       22.8163359
+      ],
+      [
+       86.1904984,
+       22.8161644
+      ],
+      [
+       86.190362,
+       22.8161373
+      ],
+      [
+       86.1903425,
+       22.8162186
+      ],
+      [
+       86.1903133,
+       22.8162186
+      ],
+      [
+       86.190323,
+       22.8161463
+      ],
+      [
+       86.1901963,
+       22.8161553
+      ],
+      [
+       86.1901768,
+       22.8163269
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "tower2",
+    "name": "Faculty tower 2 (middle)",
+    "kind": "building",
+    "levels": 5,
+    "levels_status": "video",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-4 m",
+    "trace_quality": "clear",
+    "height_assumed_m": 17
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1901476,
+       22.816652
+      ],
+      [
+       86.1902548,
+       22.8166655
+      ],
+      [
+       86.190284,
+       22.816643
+      ],
+      [
+       86.1902938,
+       22.8165752
+      ],
+      [
+       86.190323,
+       22.8165752
+      ],
+      [
+       86.190323,
+       22.816652
+      ],
+      [
+       86.1904497,
+       22.8166701
+      ],
+      [
+       86.1904838,
+       22.8166159
+      ],
+      [
+       86.1904887,
+       22.8164714
+      ],
+      [
+       86.1903522,
+       22.8164488
+      ],
+      [
+       86.1903328,
+       22.8165301
+      ],
+      [
+       86.1903035,
+       22.8165301
+      ],
+      [
+       86.1903133,
+       22.8164353
+      ],
+      [
+       86.190172,
+       22.8164353
+      ],
+      [
+       86.1901476,
+       22.816652
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "tower3",
+    "name": "Faculty tower 3 (north)",
+    "kind": "building",
+    "levels": 5,
+    "levels_status": "video",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-4 m",
+    "trace_quality": "clear",
+    "height_assumed_m": 17
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1901378,
+       22.8169816
+      ],
+      [
+       86.1902645,
+       22.8169861
+      ],
+      [
+       86.190284,
+       22.81695
+      ],
+      [
+       86.1902889,
+       22.8168868
+      ],
+      [
+       86.1903279,
+       22.8168868
+      ],
+      [
+       86.1903181,
+       22.816968
+      ],
+      [
+       86.1904302,
+       22.8169861
+      ],
+      [
+       86.1904692,
+       22.8168868
+      ],
+      [
+       86.1904838,
+       22.8167784
+      ],
+      [
+       86.1903474,
+       22.8167604
+      ],
+      [
+       86.1903279,
+       22.8168507
+      ],
+      [
+       86.1902938,
+       22.8168507
+      ],
+      [
+       86.1903084,
+       22.8167784
+      ],
+      [
+       86.190172,
+       22.8167513
+      ],
+      [
+       86.1901378,
+       22.8169816
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "fac_w1",
+    "name": "Faculty house, west row 1",
+    "kind": "building",
+    "levels": 3,
+    "levels_status": "video, typical 2-3",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-3 m",
+    "trace_quality": "clear",
+    "height_assumed_m": 9
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1903864,
+       22.8147196
+      ],
+      [
+       86.190513,
+       22.8147241
+      ],
+      [
+       86.1905472,
+       22.8146789
+      ],
+      [
+       86.190552,
+       22.8145616
+      ],
+      [
+       86.1904643,
+       22.8145299
+      ],
+      [
+       86.1904156,
+       22.8145209
+      ],
+      [
+       86.1904156,
+       22.8145616
+      ],
+      [
+       86.19044,
+       22.8145796
+      ],
+      [
+       86.1904302,
+       22.8146519
+      ],
+      [
+       86.1904058,
+       22.8146519
+      ],
+      [
+       86.1903864,
+       22.8147196
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "fac_w2",
+    "name": "Faculty house, west row 2",
+    "kind": "building",
+    "levels": 3,
+    "levels_status": "video, typical 2-3",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-4 m",
+    "trace_quality": "partly under trees",
+    "height_assumed_m": 9
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1904156,
+       22.8150943
+      ],
+      [
+       86.1904692,
+       22.8150943
+      ],
+      [
+       86.1904789,
+       22.814995
+      ],
+      [
+       86.1905033,
+       22.8149228
+      ],
+      [
+       86.1904253,
+       22.8149047
+      ],
+      [
+       86.1904205,
+       22.8150221
+      ],
+      [
+       86.1904156,
+       22.8150943
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "fac_w3",
+    "name": "Faculty house, west row 3",
+    "kind": "building",
+    "levels": 3,
+    "levels_status": "video, typical 2-3",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-6 m",
+    "trace_quality": "mostly under trees, outline approximate",
+    "height_assumed_m": 9
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1903961,
+       22.8154013
+      ],
+      [
+       86.1904838,
+       22.8153968
+      ],
+      [
+       86.1904984,
+       22.8153291
+      ],
+      [
+       86.1904838,
+       22.8152207
+      ],
+      [
+       86.1904546,
+       22.8152117
+      ],
+      [
+       86.1903961,
+       22.8152569
+      ],
+      [
+       86.1903766,
+       22.815311
+      ],
+      [
+       86.1903961,
+       22.8154013
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "fac_w4",
+    "name": "Faculty house, west row 4",
+    "kind": "building",
+    "levels": 3,
+    "levels_status": "video, typical 2-3",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-3 m",
+    "trace_quality": "clear",
+    "height_assumed_m": 9
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.190323,
+       22.8157219
+      ],
+      [
+       86.1903961,
+       22.8157264
+      ],
+      [
+       86.1904302,
+       22.8156451
+      ],
+      [
+       86.1904448,
+       22.8155413
+      ],
+      [
+       86.1903425,
+       22.8155278
+      ],
+      [
+       86.1903328,
+       22.8156
+      ],
+      [
+       86.190323,
+       22.8157219
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "fac_m1",
+    "name": "Faculty house, middle 1",
+    "kind": "building",
+    "levels": 3,
+    "levels_status": "video, typical 2-3",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-6 m",
+    "trace_quality": "only a strip visible; true size larger",
+    "height_assumed_m": 9
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.190669,
+       22.8156406
+      ],
+      [
+       86.1907957,
+       22.8156497
+      ],
+      [
+       86.1907908,
+       22.8156
+      ],
+      [
+       86.190669,
+       22.8156
+      ],
+      [
+       86.190669,
+       22.8156406
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "fac_m2",
+    "name": "Faculty house, middle 2",
+    "kind": "building",
+    "levels": 3,
+    "levels_status": "video, typical 2-3",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-6 m",
+    "trace_quality": "only a strip visible; true size larger",
+    "height_assumed_m": 9
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1910149,
+       22.8156632
+      ],
+      [
+       86.191127,
+       22.8156677
+      ],
+      [
+       86.191127,
+       22.8156271
+      ],
+      [
+       86.1910296,
+       22.8156226
+      ],
+      [
+       86.1910149,
+       22.8156632
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "fac_e1",
+    "name": "Faculty house, east row 1",
+    "kind": "building",
+    "levels": 3,
+    "levels_status": "video, typical 2-3",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-3 m",
+    "trace_quality": "clear",
+    "height_assumed_m": 9
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1913804,
+       22.8149092
+      ],
+      [
+       86.1915168,
+       22.8149137
+      ],
+      [
+       86.1915412,
+       22.8148054
+      ],
+      [
+       86.1915461,
+       22.8147151
+      ],
+      [
+       86.1914486,
+       22.8147015
+      ],
+      [
+       86.1914291,
+       22.8147602
+      ],
+      [
+       86.191434,
+       22.8148415
+      ],
+      [
+       86.1913902,
+       22.8148595
+      ],
+      [
+       86.1913804,
+       22.8149092
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "fac_e2",
+    "name": "Faculty house, east row 2",
+    "kind": "building",
+    "levels": 3,
+    "levels_status": "video, typical 2-3",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-3 m",
+    "trace_quality": "clear",
+    "height_assumed_m": 9
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1914291,
+       22.8152207
+      ],
+      [
+       86.1914974,
+       22.8152253
+      ],
+      [
+       86.1915363,
+       22.8151666
+      ],
+      [
+       86.1915461,
+       22.8150582
+      ],
+      [
+       86.1914486,
+       22.8150401
+      ],
+      [
+       86.191434,
+       22.8151124
+      ],
+      [
+       86.1914291,
+       22.8152207
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "fac_e3",
+    "name": "Faculty house, east row 3",
+    "kind": "building",
+    "levels": 3,
+    "levels_status": "video, typical 2-3",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-5 m",
+    "trace_quality": "east half under trees",
+    "height_assumed_m": 9
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1914096,
+       22.8155187
+      ],
+      [
+       86.1914584,
+       22.8155187
+      ],
+      [
+       86.1914779,
+       22.8154284
+      ],
+      [
+       86.1914096,
+       22.8154059
+      ],
+      [
+       86.1913999,
+       22.8154736
+      ],
+      [
+       86.1914096,
+       22.8155187
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "fac_e4",
+    "name": "Faculty house, east row 4",
+    "kind": "building",
+    "levels": 3,
+    "levels_status": "video, typical 2-3",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-4 m",
+    "trace_quality": "west notch may be tree shadow",
+    "height_assumed_m": 9
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1915071,
+       22.8158664
+      ],
+      [
+       86.1915851,
+       22.8158709
+      ],
+      [
+       86.1916143,
+       22.8158348
+      ],
+      [
+       86.1916289,
+       22.8156722
+      ],
+      [
+       86.1914779,
+       22.8156632
+      ],
+      [
+       86.1914779,
+       22.8157084
+      ],
+      [
+       86.1915363,
+       22.8157174
+      ],
+      [
+       86.1915363,
+       22.8158167
+      ],
+      [
+       86.1915071,
+       22.8158664
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "staff1",
+    "name": "Non-teaching staff residence 1",
+    "kind": "building",
+    "levels": null,
+    "levels_status": "not identified in video",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-3 m",
+    "trace_quality": "clear; matched to board by order",
+    "height_assumed_m": 6
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1901866,
+       22.8160371
+      ],
+      [
+       86.1902645,
+       22.8160551
+      ],
+      [
+       86.1902938,
+       22.8159919
+      ],
+      [
+       86.190284,
+       22.8159016
+      ],
+      [
+       86.1902158,
+       22.8158926
+      ],
+      [
+       86.1901963,
+       22.8159558
+      ],
+      [
+       86.1901866,
+       22.8160371
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "staff2",
+    "name": "Non-teaching staff residence 2",
+    "kind": "building",
+    "levels": null,
+    "levels_status": "not identified in video",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-3 m",
+    "trace_quality": "clear; matched to board by order",
+    "height_assumed_m": 6
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1903328,
+       22.8160641
+      ],
+      [
+       86.1904351,
+       22.8160687
+      ],
+      [
+       86.1904351,
+       22.8160009
+      ],
+      [
+       86.1904107,
+       22.8159648
+      ],
+      [
+       86.1903425,
+       22.8159693
+      ],
+      [
+       86.1903328,
+       22.8160641
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "staff3",
+    "name": "Non-teaching staff residence 3",
+    "kind": "building",
+    "levels": null,
+    "levels_status": "not identified in video",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-3 m",
+    "trace_quality": "clear; matched to board by order",
+    "height_assumed_m": 6
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1905033,
+       22.8160416
+      ],
+      [
+       86.190591,
+       22.8160461
+      ],
+      [
+       86.1906154,
+       22.8159919
+      ],
+      [
+       86.1906154,
+       22.8159377
+      ],
+      [
+       86.1905472,
+       22.8158971
+      ],
+      [
+       86.1905179,
+       22.8159197
+      ],
+      [
+       86.1905033,
+       22.8160416
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "lawn_s1",
+    "name": "Building at S end of GMP lawn 1",
+    "kind": "building",
+    "levels": 1,
+    "levels_status": "video",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-4 m",
+    "trace_quality": "partly under trees",
+    "height_assumed_m": 4
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1907479,
+       22.8162249
+      ],
+      [
+       86.1908649,
+       22.8162339
+      ],
+      [
+       86.1908697,
+       22.8161797
+      ],
+      [
+       86.1907577,
+       22.8161617
+      ],
+      [
+       86.1907479,
+       22.8162249
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "lawn_s2",
+    "name": "Building at S end of GMP lawn 2",
+    "kind": "building",
+    "levels": 1,
+    "levels_status": "video",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-3 m",
+    "trace_quality": "clear",
+    "height_assumed_m": 4
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1909721,
+       22.8161301
+      ],
+      [
+       86.1910793,
+       22.8161346
+      ],
+      [
+       86.1910841,
+       22.8160352
+      ],
+      [
+       86.1909916,
+       22.8160172
+      ],
+      [
+       86.1909721,
+       22.8161301
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "lawn_s3",
+    "name": "Small building between the avenues (not on the board)",
+    "kind": "building",
+    "levels": null,
+    "levels_status": "not identified",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-3 m",
+    "trace_quality": "clear, identity unknown",
+    "height_assumed_m": 4
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.190743,
+       22.8160849
+      ],
+      [
+       86.1907869,
+       22.8161075
+      ],
+      [
+       86.1908161,
+       22.8160623
+      ],
+      [
+       86.1908113,
+       22.8159991
+      ],
+      [
+       86.1907479,
+       22.8159991
+      ],
+      [
+       86.190743,
+       22.8160849
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "unlabelled_pair_a",
+    "name": "Small residential-looking block S of LC2, west",
+    "kind": "building",
+    "levels": null,
+    "levels_status": "about 11 m tall from visible wall, so probably 3 levels",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-3 m",
+    "trace_quality": "clear, identity unknown",
+    "height_assumed_m": 11
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1901076,
+       22.8174259
+      ],
+      [
+       86.1901564,
+       22.8174529
+      ],
+      [
+       86.1902636,
+       22.8174439
+      ],
+      [
+       86.1902782,
+       22.8173717
+      ],
+      [
+       86.1901271,
+       22.8173807
+      ],
+      [
+       86.1901076,
+       22.8174259
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "unlabelled_pair_b",
+    "name": "Small residential-looking block S of LC2, east",
+    "kind": "building",
+    "levels": null,
+    "levels_status": "about 14 m tall from visible wall, so probably 4 levels",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-3 m",
+    "trace_quality": "clear, identity unknown",
+    "height_assumed_m": 14
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1902879,
+       22.8174042
+      ],
+      [
+       86.1903464,
+       22.8174177
+      ],
+      [
+       86.1905218,
+       22.8173952
+      ],
+      [
+       86.1905218,
+       22.8173545
+      ],
+      [
+       86.1903074,
+       22.817341
+      ],
+      [
+       86.1902879,
+       22.8174042
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "gate_circuit_house",
+    "name": "Circuit House Gate: portal roof incl. E guard room",
+    "kind": "building",
+    "levels": 1,
+    "levels_status": "video: beam underside about 4-4.5 m",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-3 m",
+    "trace_quality": "W end hidden by trees; OSM security check sits there",
+    "height_assumed_m": 5.5
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1905949,
+       22.8127881
+      ],
+      [
+       86.1907314,
+       22.8128034
+      ],
+      [
+       86.190746,
+       22.8127628
+      ],
+      [
+       86.1906144,
+       22.8127538
+      ],
+      [
+       86.1905949,
+       22.8127881
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "gate_marine_w",
+    "name": "Marine Drive Gate: west guard room",
+    "kind": "building",
+    "levels": 1,
+    "levels_status": "video",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-2 m",
+    "trace_quality": "clear but tiny",
+    "height_assumed_m": 4
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1906436,
+       22.8191596
+      ],
+      [
+       86.19067,
+       22.8191551
+      ],
+      [
+       86.19067,
+       22.8191009
+      ],
+      [
+       86.1906534,
+       22.8191145
+      ],
+      [
+       86.1906436,
+       22.8191596
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "gate_marine_e",
+    "name": "Marine Drive Gate: east guard room and pylon",
+    "kind": "building",
+    "levels": 1,
+    "levels_status": "video",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-2 m",
+    "trace_quality": "clear",
+    "height_assumed_m": 4
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1907723,
+       22.8191163
+      ],
+      [
+       86.1908161,
+       22.8191099
+      ],
+      [
+       86.1908191,
+       22.8190693
+      ],
+      [
+       86.1907703,
+       22.8190567
+      ],
+      [
+       86.1907596,
+       22.8190801
+      ],
+      [
+       86.1907723,
+       22.8191163
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "mdp_road_wing",
+    "name": "MDP Residence, road wing",
+    "kind": "building_part",
+    "part_of": "mdp",
+    "levels": 2,
+    "levels_status": "video",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-3 m"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1915295,
+       22.8144216
+      ],
+      [
+       86.1916075,
+       22.8144306
+      ],
+      [
+       86.1917001,
+       22.8137985
+      ],
+      [
+       86.1916124,
+       22.813785
+      ],
+      [
+       86.1915295,
+       22.8144216
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "mdp_east_wing",
+    "name": "MDP Residence, east wing",
+    "kind": "building_part",
+    "part_of": "mdp",
+    "levels": 3,
+    "levels_status": "video",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-3 m"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1917429,
+       22.8143773
+      ],
+      [
+       86.1918404,
+       22.8143864
+      ],
+      [
+       86.191933,
+       22.8138717
+      ],
+      [
+       86.1918112,
+       22.8138626
+      ],
+      [
+       86.1917429,
+       22.8143773
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "tata_traced",
+    "name": "Tata Auditorium, tighter outline than OSM",
+    "kind": "building_part",
+    "part_of": "tata",
+    "levels": 3,
+    "levels_status": "video",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-3 m"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1911144,
+       22.8134445
+      ],
+      [
+       86.1912313,
+       22.8134762
+      ],
+      [
+       86.191358,
+       22.8134762
+      ],
+      [
+       86.1913824,
+       22.8131917
+      ],
+      [
+       86.1914555,
+       22.8131736
+      ],
+      [
+       86.1914749,
+       22.8131014
+      ],
+      [
+       86.191436,
+       22.8130292
+      ],
+      [
+       86.1911631,
+       22.812993
+      ],
+      [
+       86.1911338,
+       22.8130563
+      ],
+      [
+       86.1911046,
+       22.8130653
+      ],
+      [
+       86.1910997,
+       22.8131285
+      ],
+      [
+       86.1911485,
+       22.8131375
+      ],
+      [
+       86.1911144,
+       22.8134445
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "library_east_traced",
+    "name": "Library 3-level block, tighter outline than OSM",
+    "kind": "building_part",
+    "part_of": "library",
+    "levels": 3,
+    "levels_status": "video",
+    "source": "traced from Esri World Imagery (Vantor WorldView-3, 8 Mar 2022), roof shifted to ground level",
+    "position_accuracy": "+/-3 m"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1909623,
+       22.8141976
+      ],
+      [
+       86.1913229,
+       22.8142428
+      ],
+      [
+       86.1913424,
+       22.8141073
+      ],
+      [
+       86.1913473,
+       22.8140712
+      ],
+      [
+       86.1910257,
+       22.8140306
+      ],
+      [
+       86.1910013,
+       22.813999
+      ],
+      [
+       86.1909672,
+       22.8140803
+      ],
+      [
+       86.1909623,
+       22.8141976
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "scholar",
+    "name": "Scholar Building, main block",
+    "kind": "building",
+    "levels": 5,
+    "levels_status": "user confirmed",
+    "source": "Sentinel-2 (Copernicus) 10 m images: Mar 2022, Nov and Dec 2025, Dec 2026",
+    "position_accuracy": "+/-8 m, shape is a best-fit bar",
+    "trace_quality": "10 m pixels: size and place are right, corners are not"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1916962,
+       22.8149571
+      ],
+      [
+       86.1921815,
+       22.8150961
+      ],
+      [
+       86.1922322,
+       22.8149417
+      ],
+      [
+       86.1917468,
+       22.8148027
+      ],
+      [
+       86.1916962,
+       22.8149571
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "scholar_ext",
+    "name": "Scholar Building, north wing (appeared during 2026)",
+    "kind": "building",
+    "levels": null,
+    "levels_status": "not seen finished",
+    "source": "Sentinel-2 (Copernicus) 10 m images: Mar 2022, Nov and Dec 2025, Dec 2026",
+    "position_accuracy": "+/-10 m, may include paving or site works",
+    "trace_quality": "10 m pixels: size and place are right, corners are not"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1917546,
+       22.815609
+      ],
+      [
+       86.1918521,
+       22.815609
+      ],
+      [
+       86.191969,
+       22.8154736
+      ],
+      [
+       86.1920568,
+       22.8153472
+      ],
+      [
+       86.1921347,
+       22.8152298
+      ],
+      [
+       86.1921542,
+       22.8150898
+      ],
+      [
+       86.1918911,
+       22.8150176
+      ],
+      [
+       86.1918813,
+       22.8151666
+      ],
+      [
+       86.1918618,
+       22.815284
+      ],
+      [
+       86.1917936,
+       22.8154013
+      ],
+      [
+       86.1917546,
+       22.8155097
+      ],
+      [
+       86.1917546,
+       22.815609
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "pond",
+    "name": "Cooling pond + dandelion fountain",
+    "kind": "board_point",
+    "levels": null,
+    "levels_status": "n/a",
+    "source": "campus board v1 25:49",
+    "position_accuracy": "+/-10-15 m"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     86.191771,
+     22.8137398
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "id": "sbi",
+    "name": "State Bank of India branch (outside KML boundary)",
+    "kind": "board_point",
+    "levels": null,
+    "levels_status": "not seen",
+    "source": "campus board v1 25:49",
+    "position_accuracy": "+/-10-15 m"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     86.190938,
+     22.8112274
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Circuit House road (outside gate)",
+    "kind": "road",
+    "width_m": null,
+    "width_note": "not judged",
+    "source": "OpenStreetMap, live Dec 2026",
+    "position_accuracy": "+/-5 m"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      86.1906144,
+      22.8128097
+     ],
+     [
+      86.1906241,
+      22.8127194
+     ],
+     [
+      86.1906924,
+      22.8121596
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Main avenue",
+    "kind": "road",
+    "width_m": 6,
+    "width_note": "asphalt 6; about 14 kerb to kerb with bike strip (3) and car bays (5). video perspective v1 1:18, +/-1",
+    "source": "OpenStreetMap, live Dec 2026",
+    "position_accuracy": "+/-5 m"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      86.1906144,
+      22.8128097
+     ],
+     [
+      86.1905462,
+      22.8133335
+     ],
+     [
+      86.1905169,
+      22.8135953
+     ],
+     [
+      86.1904877,
+      22.8138482
+     ],
+     [
+      86.190478,
+      22.8138933
+     ],
+     [
+      86.1904585,
+      22.8140378
+     ],
+     [
+      86.190439,
+      22.8142094
+     ],
+     [
+      86.1904975,
+      22.8142907
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Library drive loop",
+    "kind": "road",
+    "width_m": 4,
+    "width_note": "estimate from aerial, +/-1",
+    "source": "OpenStreetMap, live Dec 2026",
+    "position_accuracy": "+/-5 m"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      86.1904585,
+      22.8140288
+     ],
+     [
+      86.1908775,
+      22.8140378
+     ],
+     [
+      86.190897,
+      22.8138933
+     ],
+     [
+      86.1906631,
+      22.8138662
+     ],
+     [
+      86.1904877,
+      22.8138482
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Admin-LC1 north road",
+    "kind": "road",
+    "width_m": null,
+    "width_note": "under trees",
+    "source": "OpenStreetMap, live Dec 2026",
+    "position_accuracy": "+/-5 m"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      86.190478,
+      22.8138933
+     ],
+     [
+      86.1896983,
+      22.8138121
+     ],
+     [
+      86.1885483,
+      22.8136856
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Tata south road",
+    "kind": "road",
+    "width_m": 10,
+    "width_note": "forecourt is 12-15 deep in front of Tata. measured on aerial, +/-2",
+    "source": "OpenStreetMap, live Dec 2026",
+    "position_accuracy": "+/-5 m"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      86.1906144,
+      22.8128097
+     ],
+     [
+      86.19155,
+      22.8130355
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "MDP-XCEED road",
+    "kind": "road",
+    "width_m": 5,
+    "width_note": "measured on aerial beside Tata, +/-1",
+    "source": "OpenStreetMap, live Dec 2026",
+    "position_accuracy": "+/-5 m"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      86.19155,
+      22.8130355
+     ],
+     [
+      86.1915013,
+      22.8137308
+     ],
+     [
+      86.1914038,
+      22.8145254
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "West link road",
+    "kind": "road",
+    "width_m": 5.5,
+    "width_note": "video perspective v1 13:36 (5.7-5.9), +/-1",
+    "source": "OpenStreetMap, live Dec 2026",
+    "position_accuracy": "+/-5 m"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      86.1904975,
+      22.8142907
+     ],
+     [
+      86.1905949,
+      22.8145345
+     ],
+     [
+      86.1905559,
+      22.8149137
+     ],
+     [
+      86.1905364,
+      22.8151034
+     ],
+     [
+      86.1905169,
+      22.8153652
+     ],
+     [
+      86.190478,
+      22.8157806
+     ],
+     [
+      86.1905267,
+      22.8158167
+     ],
+     [
+      86.1906144,
+      22.8158528
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "East link road",
+    "kind": "road",
+    "width_m": 5.5,
+    "width_note": "video perspective v2 11:12 and a gap in the trees on the aerial, +/-1.5; flares to about 7-8 at junctions",
+    "source": "OpenStreetMap, live Dec 2026",
+    "position_accuracy": "+/-5 m"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      86.1904975,
+      22.8142907
+     ],
+     [
+      86.1906144,
+      22.8143358
+     ],
+     [
+      86.1914038,
+      22.8145254
+     ],
+     [
+      86.1916182,
+      22.8147241
+     ],
+     [
+      86.191589,
+      22.8151485
+     ],
+     [
+      86.1915792,
+      22.8154284
+     ],
+     [
+      86.19155,
+      22.8155729
+     ],
+     [
+      86.191511,
+      22.8156361
+     ],
+     [
+      86.1914038,
+      22.8156993
+     ],
+     [
+      86.1913453,
+      22.8157535
+     ],
+     [
+      86.1912479,
+      22.8158167
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Cross road S of GMP lawn",
+    "kind": "road",
+    "width_m": null,
+    "width_note": "under trees",
+    "source": "OpenStreetMap, live Dec 2026",
+    "position_accuracy": "+/-5 m"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      86.1906144,
+      22.8158528
+     ],
+     [
+      86.1912479,
+      22.815889
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "West avenue (faculty towers)",
+    "kind": "road",
+    "width_m": 5.5,
+    "width_note": "measured on aerial N 95-130, +/-0.7; mouth flares to 7+",
+    "source": "OpenStreetMap, live Dec 2026",
+    "position_accuracy": "+/-5 m"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      86.1906144,
+      22.8158528
+     ],
+     [
+      86.1906631,
+      22.8159251
+     ],
+     [
+      86.1906144,
+      22.816196
+     ],
+     [
+      86.1906144,
+      22.816494
+     ],
+     [
+      86.1905852,
+      22.8167558
+     ],
+     [
+      86.1905559,
+      22.8171893
+     ],
+     [
+      86.1905462,
+      22.8172796
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Tower lane",
+    "kind": "road",
+    "width_m": null,
+    "width_note": "not judged",
+    "source": "OpenStreetMap, live Dec 2026",
+    "position_accuracy": "+/-5 m"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      86.1905852,
+      22.8167558
+     ],
+     [
+      86.1900686,
+      22.8167468
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "East avenue (GMP blocks)",
+    "kind": "road",
+    "width_m": 7,
+    "width_note": "video perspective v2 13:20 zebra crossing (7.3), +/-1",
+    "source": "OpenStreetMap, live Dec 2026",
+    "position_accuracy": "+/-5 m"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      86.1912479,
+      22.8158167
+     ],
+     [
+      86.1912479,
+      22.815889
+     ],
+     [
+      86.1912381,
+      22.8160334
+     ],
+     [
+      86.1912479,
+      22.8162321
+     ],
+     [
+      86.1912284,
+      22.8164849
+     ],
+     [
+      86.1911991,
+      22.8168371
+     ],
+     [
+      86.1911602,
+      22.8170448
+     ],
+     [
+      86.1911212,
+      22.8171622
+     ],
+     [
+      86.1910335,
+      22.8172435
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Cross road N of GMP lawn",
+    "kind": "road",
+    "width_m": 6,
+    "width_note": "estimate from aerial, +/-1.5",
+    "source": "OpenStreetMap, live Dec 2026",
+    "position_accuracy": "+/-5 m"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      86.1905462,
+      22.8172796
+     ],
+     [
+      86.1907119,
+      22.8173067
+     ],
+     [
+      86.1908873,
+      22.8172705
+     ],
+     [
+      86.1910335,
+      22.8172435
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "East avenue (Xavier's Park to IC)",
+    "kind": "road",
+    "width_m": 6,
+    "width_note": "measured on aerial N 215-250, +/-0.5; plus a 1.5-2 m mosaic pavement on the W side",
+    "source": "centre line from aerial",
+    "position_accuracy": "+/-5 m"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      86.1910335,
+      22.8172435
+     ],
+     [
+      86.1910383,
+      22.8174511
+     ],
+     [
+      86.1910578,
+      22.8175866
+     ],
+     [
+      86.1910822,
+      22.817722
+     ],
+     [
+      86.1911163,
+      22.8179026
+     ],
+     [
+      86.1911602,
+      22.8181464
+     ],
+     [
+      86.1911797,
+      22.8183993
+     ],
+     [
+      86.1911991,
+      22.8185347
+     ],
+     [
+      86.1911602,
+      22.818616
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "West avenue (LC2 side)",
+    "kind": "road",
+    "width_m": 6.5,
+    "width_note": "measured on aerial, tree-side kerb hidden, +/-1",
+    "source": "centre line from aerial",
+    "position_accuracy": "+/-5 m"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      86.1907021,
+      22.8173067
+     ],
+     [
+      86.1907314,
+      22.8175414
+     ],
+     [
+      86.1907801,
+      22.8177672
+     ],
+     [
+      86.1908191,
+      22.8179478
+     ],
+     [
+      86.1908873,
+      22.8181826
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "LC2-hostel road",
+    "kind": "road",
+    "width_m": 7,
+    "width_note": "estimate from aerial, +/-1.5",
+    "source": "OpenStreetMap, live Dec 2026",
+    "position_accuracy": "+/-5 m"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      86.1902246,
+      22.818318
+     ],
+     [
+      86.1904487,
+      22.8182729
+     ],
+     [
+      86.1905169,
+      22.8182548
+     ],
+     [
+      86.1909165,
+      22.8181916
+     ],
+     [
+      86.1911894,
+      22.8181464
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Central park north road",
+    "kind": "road",
+    "width_m": 5,
+    "width_note": "estimate from aerial, +/-1",
+    "source": "OpenStreetMap, live Dec 2026",
+    "position_accuracy": "+/-5 m"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      86.1905754,
+      22.8187515
+     ],
+     [
+      86.1906534,
+      22.8187244
+     ],
+     [
+      86.1910919,
+      22.8186431
+     ],
+     [
+      86.1911602,
+      22.818616
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Marine Drive drive, W lane",
+    "kind": "road",
+    "width_m": null,
+    "width_note": "both lanes together about 10-11 wide. measured on aerial, +/-1",
+    "source": "OpenStreetMap, live Dec 2026",
+    "position_accuracy": "+/-5 m"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      86.1904487,
+      22.8182729
+     ],
+     [
+      86.190478,
+      22.8183903
+     ],
+     [
+      86.1905754,
+      22.8187515
+     ],
+     [
+      86.1906436,
+      22.8189682
+     ],
+     [
+      86.1906826,
+      22.8189953
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Marine Drive drive, E lane",
+    "kind": "road",
+    "width_m": null,
+    "width_note": "see W lane",
+    "source": "OpenStreetMap, live Dec 2026",
+    "position_accuracy": "+/-5 m"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      86.1905169,
+      22.8182548
+     ],
+     [
+      86.1906534,
+      22.8187244
+     ],
+     [
+      86.1907021,
+      22.8189501
+     ],
+     [
+      86.1906826,
+      22.8189953
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Marine Drive Gate approach",
+    "kind": "road",
+    "width_m": 10,
+    "width_note": "opening between gate pylons 9-10; forecourt outside about 28",
+    "source": "OpenStreetMap, live Dec 2026",
+    "position_accuracy": "+/-5 m"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      86.1906826,
+      22.8189953
+     ],
+     [
+      86.1907216,
+      22.8191036
+     ],
+     [
+      86.1908093,
+      22.8193113
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "JLT path E-W",
+    "kind": "path",
+    "width_m": null,
+    "width_note": "footpath",
+    "source": "OpenStreetMap, live Dec 2026",
+    "position_accuracy": "+/-5 m"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      86.1905462,
+      22.8133335
+     ],
+     [
+      86.1902538,
+      22.8132883
+     ],
+     [
+      86.1898737,
+      22.8132522
+     ],
+     [
+      86.189786,
+      22.8132341
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "LC1-Admin path N-S",
+    "kind": "path",
+    "width_m": null,
+    "width_note": "footpath",
+    "source": "OpenStreetMap, live Dec 2026",
+    "position_accuracy": "+/-5 m"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      86.1897081,
+      22.8138121
+     ],
+     [
+      86.189786,
+      22.8132341
+     ],
+     [
+      86.1898153,
+      22.8130174
+     ],
+     [
+      86.1898348,
+      22.8129
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Infirmary drive",
+    "kind": "road",
+    "width_m": 5,
+    "width_note": "measured on aerial, +/-1",
+    "source": "OpenStreetMap, live Dec 2026",
+    "position_accuracy": "+/-5 m"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      86.1898153,
+      22.8130174
+     ],
+     [
+      86.1894352,
+      22.8129723
+     ],
+     [
+      86.1893377,
+      22.8129271
+     ],
+     [
+      86.1892695,
+      22.8129136
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Tata-Faculty Offices lane",
+    "kind": "path",
+    "width_m": 3,
+    "width_note": "paver lane, video perspective, +/-0.7",
+    "source": "OpenStreetMap, live Dec 2026",
+    "position_accuracy": "+/-5 m"
+   },
+   "geometry": {
+    "type": "LineString",
+    "coordinates": [
+     [
+      86.1905169,
+      22.8135953
+     ],
+     [
+      86.1915013,
+      22.8137308
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Futsal turf",
+    "kind": "open_area",
+    "source": "traced from Esri World Imagery, 8 Mar 2022",
+    "position_accuracy": "+/-3 m"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1908483,
+       22.8126472
+      ],
+      [
+       86.1910188,
+       22.8126743
+      ],
+      [
+       86.1910383,
+       22.8123537
+      ],
+      [
+       86.1908629,
+       22.8123402
+      ],
+      [
+       86.1908483,
+       22.8126472
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Tennis enclosure",
+    "kind": "open_area",
+    "source": "traced from Esri World Imagery, 8 Mar 2022",
+    "position_accuracy": "+/-3 m"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1908873,
+       22.8123312
+      ],
+      [
+       86.1910432,
+       22.8123492
+      ],
+      [
+       86.1910871,
+       22.811997
+      ],
+      [
+       86.1909311,
+       22.8119745
+      ],
+      [
+       86.1908873,
+       22.8123312
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Volleyball (earth patch)",
+    "kind": "open_area",
+    "source": "traced from Esri World Imagery, 8 Mar 2022",
+    "position_accuracy": "+/-3 m"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1912576,
+       22.8120693
+      ],
+      [
+       86.1914525,
+       22.8120738
+      ],
+      [
+       86.1914623,
+       22.811997
+      ],
+      [
+       86.1912674,
+       22.8119835
+      ],
+      [
+       86.1912576,
+       22.8120693
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Basketball court S",
+    "kind": "open_area",
+    "source": "traced from Esri World Imagery, 8 Mar 2022",
+    "position_accuracy": "+/-3 m"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1912235,
+       22.8119429
+      ],
+      [
+       86.191511,
+       22.81197
+      ],
+      [
+       86.1915256,
+       22.8118074
+      ],
+      [
+       86.191243,
+       22.8117848
+      ],
+      [
+       86.1912235,
+       22.8119429
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Football pitch (marked lines)",
+    "kind": "open_area",
+    "source": "traced from Esri World Imagery, 8 Mar 2022",
+    "position_accuracy": "+/-3 m"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1910968,
+       22.8126833
+      ],
+      [
+       86.1919349,
+       22.8127104
+      ],
+      [
+       86.1919788,
+       22.812146
+      ],
+      [
+       86.1911504,
+       22.8120964
+      ],
+      [
+       86.1910968,
+       22.8126833
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Football ground (open grass)",
+    "kind": "open_area",
+    "source": "traced from Esri World Imagery, 8 Mar 2022",
+    "position_accuracy": "+/-3 m"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1910432,
+       22.8126924
+      ],
+      [
+       86.191053,
+       22.8127736
+      ],
+      [
+       86.1916669,
+       22.8128188
+      ],
+      [
+       86.1919885,
+       22.8128188
+      ],
+      [
+       86.1921055,
+       22.8126653
+      ],
+      [
+       86.1921737,
+       22.8124395
+      ],
+      [
+       86.1921835,
+       22.8121867
+      ],
+      [
+       86.1919593,
+       22.8121144
+      ],
+      [
+       86.1917644,
+       22.811988
+      ],
+      [
+       86.1916474,
+       22.8118526
+      ],
+      [
+       86.191511,
+       22.8117713
+      ],
+      [
+       86.1912381,
+       22.8117803
+      ],
+      [
+       86.1911017,
+       22.81197
+      ],
+      [
+       86.1910432,
+       22.8126924
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Basketball court N (27)",
+    "kind": "open_area",
+    "source": "traced from Esri World Imagery, 8 Mar 2022",
+    "position_accuracy": "+/-3 m"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1908093,
+       22.8190224
+      ],
+      [
+       86.1911212,
+       22.8189275
+      ],
+      [
+       86.1910724,
+       22.8187921
+      ],
+      [
+       86.1907606,
+       22.8188959
+      ],
+      [
+       86.1908093,
+       22.8190224
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "JLT lawn",
+    "kind": "open_area",
+    "source": "traced from campus board",
+    "position_accuracy": "+/-10-15 m"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1897899,
+       22.8130102
+      ],
+      [
+       86.1898231,
+       22.8132612
+      ],
+      [
+       86.1904107,
+       22.8132775
+      ],
+      [
+       86.1904078,
+       22.812984
+      ],
+      [
+       86.1897899,
+       22.8130102
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "LC1 forecourt garden",
+    "kind": "open_area",
+    "source": "traced from campus board",
+    "position_accuracy": "+/-10-15 m"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1895073,
+       22.8130689
+      ],
+      [
+       86.1895434,
+       22.8135565
+      ],
+      [
+       86.1897217,
+       22.8135538
+      ],
+      [
+       86.1897334,
+       22.813263
+      ],
+      [
+       86.1896574,
+       22.8131059
+      ],
+      [
+       86.1895073,
+       22.8130689
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Link green (old basketball court inside)",
+    "kind": "open_area",
+    "source": "traced from campus board",
+    "position_accuracy": "+/-10-15 m"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1907616,
+       22.8144342
+      ],
+      [
+       86.1907625,
+       22.815963
+      ],
+      [
+       86.1912586,
+       22.8160109
+      ],
+      [
+       86.1914155,
+       22.8156632
+      ],
+      [
+       86.1915841,
+       22.8147385
+      ],
+      [
+       86.1913726,
+       22.8146275
+      ],
+      [
+       86.1907616,
+       22.8144342
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Old basketball/badminton courts (14/28)",
+    "kind": "open_area",
+    "source": "traced from campus board",
+    "position_accuracy": "+/-10-15 m"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1907616,
+       22.8150239
+      ],
+      [
+       86.1907655,
+       22.8153571
+      ],
+      [
+       86.1909409,
+       22.815358
+      ],
+      [
+       86.190937,
+       22.8150239
+      ],
+      [
+       86.1907616,
+       22.8150239
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "GMP Lawns",
+    "kind": "open_area",
+    "source": "traced from campus board",
+    "position_accuracy": "+/-10-15 m"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1909389,
+       22.8160623
+      ],
+      [
+       86.190823,
+       22.8170746
+      ],
+      [
+       86.1909038,
+       22.8172019
+      ],
+      [
+       86.1909838,
+       22.8172037
+      ],
+      [
+       86.1910715,
+       22.8171089
+      ],
+      [
+       86.1911884,
+       22.8160804
+      ],
+      [
+       86.1909389,
+       22.8160623
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Xavier's Park",
+    "kind": "open_area",
+    "source": "traced from campus board",
+    "position_accuracy": "+/-10-15 m"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1907996,
+       22.8173103
+      ],
+      [
+       86.1909682,
+       22.8181762
+      ],
+      [
+       86.1910422,
+       22.8182205
+      ],
+      [
+       86.191128,
+       22.8181817
+      ],
+      [
+       86.1909691,
+       22.8173283
+      ],
+      [
+       86.1907996,
+       22.8173103
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Central park",
+    "kind": "open_area",
+    "source": "traced from campus board",
+    "position_accuracy": "+/-10-15 m"
+   },
+   "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       86.1906397,
+       22.8183578
+      ],
+      [
+       86.1906816,
+       22.818691
+      ],
+      [
+       86.1911972,
+       22.8186575
+      ],
+      [
+       86.1911397,
+       22.8183072
+      ],
+      [
+       86.1906397,
+       22.8183578
+      ]
+     ]
+    ]
+   }
+  }
+ ]
+}

@@ -1,0 +1,341 @@
+<?xml version="1.0" encoding="UTF-8"?><osm version="0.6" generator="Overpass API 0.7.62.4 2390de5a">
+<note>The data included in this document is from www.openstreetmap.org. The data is made available under ODbL.</note>
+<meta osm_base="2026-12-12T17:28:06Z"/>
+
+  <node id="2108418614" lat="22.8130327" lon="86.1910041"/>
+  <node id="2108418617" lat="22.8130673" lon="86.1914761"/>
+  <node id="2108418619" lat="22.8135101" lon="86.1909370"/>
+  <node id="2108418621" lat="22.8135942" lon="86.1914144"/>
+  <node id="9691262711" lat="22.8172036" lon="86.1911884"/>
+  <node id="9691262712" lat="22.8172088" lon="86.1914427"/>
+  <node id="9691262713" lat="22.8169945" lon="86.1914821"/>
+  <node id="9691262714" lat="22.8169500" lon="86.1912292"/>
+  <node id="9691262715" lat="22.8169225" lon="86.1912181"/>
+  <node id="9691262716" lat="22.8169774" lon="86.1915007"/>
+  <node id="9691338517" lat="22.8167546" lon="86.1915304"/>
+  <node id="9691338518" lat="22.8167078" lon="86.1912714"/>
+  <node id="9691338519" lat="22.8167505" lon="86.1915033"/>
+  <node id="9691338520" lat="22.8165553" lon="86.1915267"/>
+  <node id="9691338521" lat="22.8165432" lon="86.1912869"/>
+  <node id="9691338522" lat="22.8162582" lon="86.1915645"/>
+  <node id="9691338523" lat="22.8162445" lon="86.1913216"/>
+  <node id="9691338524" lat="22.8182239" lon="86.1901831"/>
+  <node id="9691338525" lat="22.8181036" lon="86.1908093"/>
+  <node id="9691338526" lat="22.8174577" lon="86.1906751"/>
+  <node id="9691338527" lat="22.8176192" lon="86.1900862"/>
+  <node id="9691338528" lat="22.8193681" lon="86.1900489"/>
+  <node id="9691338529" lat="22.8192238" lon="86.1904403"/>
+  <node id="9691338530" lat="22.8183879" lon="86.1904828"/>
+  <node id="9691338531" lat="22.8183716" lon="86.1900713"/>
+  <node id="9691338536" lat="22.8191797" lon="86.1906229"/>
+  <node id="9691338537" lat="22.8191333" lon="86.1905886"/>
+  <node id="9691338538" lat="22.8190997" lon="86.1906549"/>
+  <node id="9691338539" lat="22.8191855" lon="86.1906989"/>
+  <node id="9691338540" lat="22.8192401" lon="86.1904840"/>
+  <node id="9691338541" lat="22.8191293" lon="86.1905635"/>
+  <node id="9691338542" lat="22.8191792" lon="86.1904620"/>
+  <node id="9691338543" lat="22.8191980" lon="86.1905906"/>
+  <node id="9691338544" lat="22.8189008" lon="86.1912485"/>
+  <node id="9691338545" lat="22.8186768" lon="86.1911716"/>
+  <node id="9691338546" lat="22.8186174" lon="86.1913651"/>
+  <node id="9691338547" lat="22.8177990" lon="86.1911989"/>
+  <node id="9691338548" lat="22.8177624" lon="86.1915238"/>
+  <node id="9691338549" lat="22.8187431" lon="86.1917222"/>
+  <node id="9691340362" lat="22.8136736" lon="86.1890010"/>
+  <node id="9691340363" lat="22.8130627" lon="86.1890741"/>
+  <node id="9691340364" lat="22.8131575" lon="86.1897278"/>
+  <node id="9691340365" lat="22.8137474" lon="86.1896455"/>
+  <node id="9691340366" lat="22.8143141" lon="86.1909208"/>
+  <node id="9691340367" lat="22.8140486" lon="86.1909917"/>
+  <node id="9691340368" lat="22.8140802" lon="86.1914145"/>
+  <node id="9691340369" lat="22.8143373" lon="86.1913734"/>
+  <node id="9691340370" lat="22.8129502" lon="86.1885444"/>
+  <node id="9691340371" lat="22.8129834" lon="86.1890458"/>
+  <node id="9691340372" lat="22.8128063" lon="86.1890908"/>
+  <node id="9691340373" lat="22.8128367" lon="86.1894001"/>
+  <node id="9691340374" lat="22.8129170" lon="86.1893971"/>
+  <node id="9691340375" lat="22.8129474" lon="86.1898114"/>
+  <node id="9691340376" lat="22.8128949" lon="86.1898174"/>
+  <node id="9691340377" lat="22.8129696" lon="86.1903158"/>
+  <node id="9691340378" lat="22.8132491" lon="86.1902678"/>
+  <node id="9691340379" lat="22.8132685" lon="86.1904689"/>
+  <node id="9691340380" lat="22.8127565" lon="86.1905440"/>
+  <node id="9691340381" lat="22.8125434" lon="86.1885954"/>
+  <node id="9691340382" lat="22.8128361" lon="86.1905648"/>
+  <node id="9691340383" lat="22.8128423" lon="86.1905947"/>
+  <node id="9691340384" lat="22.8128096" lon="86.1905980"/>
+  <node id="9691340385" lat="22.8128086" lon="86.1905648"/>
+  <node id="9691356703" lat="22.8177584" lon="86.1912052"/>
+  <node id="9691356704" lat="22.8177145" lon="86.1915167"/>
+  <node id="9691356705" lat="22.8173902" lon="86.1914544"/>
+  <node id="9691356706" lat="22.8174206" lon="86.1911759"/>
+  <node id="9691356707" lat="22.8173032" lon="86.1911937"/>
+  <node id="9691356708" lat="22.8173032" lon="86.1912781"/>
+  <node id="9691356709" lat="22.8172343" lon="86.1912792"/>
+  <node id="9691356710" lat="22.8172253" lon="86.1911959"/>
+  <node id="9691356711" lat="22.8172862" lon="86.1912857"/>
+  <node id="9691356712" lat="22.8172383" lon="86.1912879"/>
+  <node id="9691356713" lat="22.8172403" lon="86.1913128"/>
+  <node id="9691356714" lat="22.8172852" lon="86.1913106"/>
+  <node id="9784514339" lat="22.8165504" lon="86.1914062"/>
+  <node id="9784514340" lat="22.8164690" lon="86.1913073"/>
+  <node id="9784514341" lat="22.8164710" lon="86.1914117"/>
+  <node id="9784514342" lat="22.8164719" lon="86.1915273"/>
+  <node id="9784514343" lat="22.8162496" lon="86.1914400"/>
+  <node id="9784514344" lat="22.8165441" lon="86.1914660"/>
+  <node id="9784514345" lat="22.8164828" lon="86.1914704"/>
+  <node id="9784514346" lat="22.8164852" lon="86.1915877"/>
+  <node id="9784514347" lat="22.8165481" lon="86.1915737"/>
+  <node id="9784514348" lat="22.8162206" lon="86.1913373"/>
+  <node id="9784514349" lat="22.8162303" lon="86.1915063"/>
+  <node id="9784514350" lat="22.8161560" lon="86.1915089"/>
+  <node id="9784514351" lat="22.8161496" lon="86.1913417"/>
+  <node id="9784514352" lat="22.8161415" lon="86.1914625"/>
+  <node id="9784514353" lat="22.8161504" lon="86.1915745"/>
+  <node id="9784514354" lat="22.8160939" lon="86.1915824"/>
+  <node id="9784514355" lat="22.8160826" lon="86.1914643"/>
+  <node id="9784514358" lat="22.8171694" lon="86.1914739"/>
+  <node id="9784514359" lat="22.8170774" lon="86.1914818"/>
+  <node id="9784514360" lat="22.8170677" lon="86.1915334"/>
+  <node id="9784514361" lat="22.8171677" lon="86.1915299"/>
+  <node id="9784572125" lat="22.8136942" lon="86.1897797"/>
+  <node id="9784572126" lat="22.8132679" lon="86.1898263"/>
+  <node id="9784572127" lat="22.8133389" lon="86.1904825"/>
+  <node id="9784572128" lat="22.8137859" lon="86.1904488"/>
+  <node id="9784572129" lat="22.8133092" lon="86.1901517"/>
+  <node id="9784572136" lat="22.8128972" lon="86.1898331"/>
+  <way id="200882187">
+    <nd ref="2108418619"/>
+    <nd ref="2108418614"/>
+    <nd ref="2108418617"/>
+    <nd ref="2108418621"/>
+    <nd ref="2108418619"/>
+    <tag k="building" v="yes"/>
+    <tag k="name" v="TATA Auditorium"/>
+  </way>
+  <way id="1054617815">
+    <nd ref="9691262711"/>
+    <nd ref="9691262712"/>
+    <nd ref="9691262713"/>
+    <nd ref="9691262714"/>
+    <nd ref="9691262711"/>
+    <tag k="building" v="yes"/>
+    <tag k="name" v="D-Block"/>
+    <tag k="tourism" v="hostel"/>
+  </way>
+  <way id="1054617816">
+    <nd ref="9691262715"/>
+    <nd ref="9691262716"/>
+    <nd ref="9691338517"/>
+    <nd ref="9691338519"/>
+    <nd ref="9691338518"/>
+    <nd ref="9691262715"/>
+    <tag k="building" v="yes"/>
+    <tag k="name" v="C-Block"/>
+    <tag k="tourism" v="hostel"/>
+  </way>
+  <way id="1054617817">
+    <nd ref="9691338518"/>
+    <nd ref="9691338519"/>
+    <nd ref="9691338520"/>
+    <nd ref="9784514339"/>
+    <nd ref="9691338521"/>
+    <nd ref="9691338518"/>
+    <tag k="building" v="yes"/>
+    <tag k="name" v="B-Block"/>
+    <tag k="tourism" v="hostel"/>
+  </way>
+  <way id="1054617818">
+    <nd ref="9784514340"/>
+    <nd ref="9784514341"/>
+    <nd ref="9784514342"/>
+    <nd ref="9691338522"/>
+    <nd ref="9784514343"/>
+    <nd ref="9691338523"/>
+    <nd ref="9784514340"/>
+    <tag k="building" v="yes"/>
+    <tag k="name" v="A-Block"/>
+    <tag k="tourism" v="hostel"/>
+  </way>
+  <way id="1054617819">
+    <nd ref="9691338524"/>
+    <nd ref="9691338525"/>
+    <nd ref="9691338526"/>
+    <nd ref="9691338527"/>
+    <nd ref="9691338524"/>
+    <tag k="building" v="yes"/>
+    <tag k="name" v="Learning Center 2"/>
+  </way>
+  <way id="1054617820">
+    <nd ref="9691338528"/>
+    <nd ref="9691338529"/>
+    <nd ref="9691338530"/>
+    <nd ref="9691338531"/>
+    <nd ref="9691338528"/>
+    <tag k="building" v="apartments"/>
+    <tag k="name" v="Hostel 2nd Year"/>
+  </way>
+  <way id="1054617822">
+    <nd ref="9691338536"/>
+    <nd ref="9691338537"/>
+    <nd ref="9691338538"/>
+    <nd ref="9691338539"/>
+    <nd ref="9691338536"/>
+    <tag k="amenity" v="restaurant"/>
+    <tag k="building" v="yes"/>
+    <tag k="name" v="Campus Cafe"/>
+  </way>
+  <way id="1054617823">
+    <nd ref="9691338540"/>
+    <nd ref="9691338543"/>
+    <nd ref="9691338541"/>
+    <nd ref="9691338542"/>
+    <nd ref="9691338540"/>
+    <tag k="amenity" v="restaurant"/>
+    <tag k="building" v="yes"/>
+    <tag k="name" v="Dadoos"/>
+  </way>
+  <way id="1054617824">
+    <nd ref="9691338544"/>
+    <nd ref="9691338545"/>
+    <nd ref="9691338546"/>
+    <nd ref="9691338547"/>
+    <nd ref="9691338548"/>
+    <nd ref="9691338549"/>
+    <nd ref="9691338544"/>
+    <tag k="building" v="yes"/>
+    <tag k="name" v="International Center"/>
+    <tag k="tourism" v="apartment"/>
+  </way>
+  <way id="1054618994">
+    <nd ref="9691340362"/>
+    <nd ref="9691340363"/>
+    <nd ref="9691340364"/>
+    <nd ref="9691340365"/>
+    <nd ref="9691340362"/>
+    <tag k="building" v="school"/>
+    <tag k="name" v="Learning Center 1"/>
+  </way>
+  <way id="1054618995">
+    <nd ref="9691340366"/>
+    <nd ref="9691340367"/>
+    <nd ref="9691340368"/>
+    <nd ref="9691340369"/>
+    <nd ref="9691340366"/>
+    <tag k="amenity" v="library"/>
+    <tag k="building" v="yes"/>
+    <tag k="name" v="Jehangir Gandhy Library"/>
+    <tag k="name:etymology:wikidata" v="Q12428479"/>
+  </way>
+  <way id="1054620073">
+    <nd ref="9691340370"/>
+    <nd ref="9691340371"/>
+    <nd ref="9691340372"/>
+    <nd ref="9691340373"/>
+    <nd ref="9691340374"/>
+    <nd ref="9691340375"/>
+    <nd ref="9691340376"/>
+    <nd ref="9784572136"/>
+    <nd ref="9691340377"/>
+    <nd ref="9691340378"/>
+    <nd ref="9691340379"/>
+    <nd ref="9691340380"/>
+    <nd ref="9691340381"/>
+    <nd ref="9691340370"/>
+    <tag k="building" v="yes"/>
+    <tag k="name" v="Hostel 1st Year"/>
+    <tag k="tourism" v="hostel"/>
+  </way>
+  <way id="1054620074">
+    <nd ref="9691340382"/>
+    <nd ref="9691340383"/>
+    <nd ref="9691340384"/>
+    <nd ref="9691340385"/>
+    <nd ref="9691340382"/>
+    <tag k="building" v="yes"/>
+    <tag k="name" v="Security Check"/>
+    <tag k="office" v="security"/>
+  </way>
+  <way id="1054620650">
+    <nd ref="9691356703"/>
+    <nd ref="9691356704"/>
+    <nd ref="9691356705"/>
+    <nd ref="9691356706"/>
+    <nd ref="9691356703"/>
+    <tag k="building" v="residential"/>
+    <tag k="name" v="Fr. Tome"/>
+  </way>
+  <way id="1054620651">
+    <nd ref="9691356707"/>
+    <nd ref="9691356708"/>
+    <nd ref="9691356709"/>
+    <nd ref="9691356710"/>
+    <nd ref="9691356707"/>
+    <tag k="building" v="yes"/>
+    <tag k="name" v="Aziz Juice Store"/>
+    <tag k="shop" v="convenience"/>
+  </way>
+  <way id="1054620652">
+    <nd ref="9691356711"/>
+    <nd ref="9691356712"/>
+    <nd ref="9691356713"/>
+    <nd ref="9691356714"/>
+    <nd ref="9691356711"/>
+    <tag k="building" v="yes"/>
+    <tag k="name" v="Brubeck"/>
+    <tag k="shop" v="bakery"/>
+  </way>
+  <way id="1065409112">
+    <nd ref="9784514344"/>
+    <nd ref="9784514345"/>
+    <nd ref="9784514346"/>
+    <nd ref="9784514347"/>
+    <nd ref="9784514344"/>
+    <tag k="amenity" v="community_centre"/>
+    <tag k="building" v="yes"/>
+    <tag k="name" v="GMP Mess"/>
+    <tag k="opening_hours" v="Mo-Su 08:00-23:00"/>
+    <tag k="operator" v="Infracomm"/>
+  </way>
+  <way id="1065409113">
+    <nd ref="9784514348"/>
+    <nd ref="9784514349"/>
+    <nd ref="9784514350"/>
+    <nd ref="9784514351"/>
+    <nd ref="9784514348"/>
+    <tag k="amenity" v="restaurant"/>
+    <tag k="building" v="yes"/>
+    <tag k="name" v="XLRI Dhaba"/>
+  </way>
+  <way id="1065409114">
+    <nd ref="9784514352"/>
+    <nd ref="9784514353"/>
+    <nd ref="9784514354"/>
+    <nd ref="9784514355"/>
+    <nd ref="9784514352"/>
+    <tag k="building" v="yes"/>
+    <tag k="name" v="Shaligram"/>
+    <tag k="shop" v="convenience"/>
+  </way>
+  <way id="1065409116">
+    <nd ref="9784514358"/>
+    <nd ref="9784514359"/>
+    <nd ref="9784514360"/>
+    <nd ref="9784514361"/>
+    <nd ref="9784514358"/>
+    <tag k="building" v="yes"/>
+    <tag k="name" v="Gents Saloon"/>
+    <tag k="shop" v="hairdresser"/>
+  </way>
+  <way id="1065416088">
+    <nd ref="9784572125"/>
+    <nd ref="9784572126"/>
+    <nd ref="9784572129"/>
+    <nd ref="9784572127"/>
+    <nd ref="9784572128"/>
+    <nd ref="9784572125"/>
+    <tag k="building" v="yes"/>
+    <tag k="name" v="Admin Building"/>
+  </way>
+
+</osm>
