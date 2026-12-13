@@ -1,0 +1,69 @@
+// All sound is synthesised in the browser (no audio files to download).
+export class Audio {
+  constructor() { this.ctx = null; this.vol = 0.7; this.music = 0.5; }
+
+  init() {
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+    this.ctx = new C();
+    this.master = this.ctx.createGain(); this.master.gain.value = this.vol; this.master.connect(this.ctx.destination);
+    // noise buffer
+    const n = this.ctx.createBuffer(1, this.ctx.sampleRate * 2, this.ctx.sampleRate), d = n.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    this.noise = n;
+    // soft wind / leaves bed
+    const src = this.ctx.createBufferSource(); src.buffer = n; src.loop = true;
+    const f = this.ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420;
+    const g = this.ctx.createGain(); g.gain.value = 0.035;
+    const lfo = this.ctx.createOscillator(), lg = this.ctx.createGain(); lfo.frequency.value = 0.07; lg.gain.value = 0.02; lfo.connect(lg); lg.connect(g.gain); lfo.start();
+    src.connect(f); f.connect(g); g.connect(this.master); src.start();
+    this.amb = g;
+    this.nextBird = 1;
+  }
+
+  setVolume(v) { this.vol = v; if (this.master) this.master.gain.value = v; }
+
+  step(kind = 'Walk', surface = 'road') {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime, s = this.ctx.createBufferSource(); s.buffer = this.noise;
+    const f = this.ctx.createBiquadFilter(); f.type = 'bandpass';
+    f.frequency.value = (surface === 'grass' ? 600 : 1500) * (0.85 + Math.random() * 0.3); f.Q.value = 0.9;
+    const g = this.ctx.createGain(); const v = (kind === 'Sprint' ? 0.32 : kind === 'Jog' ? 0.22 : 0.14) * (surface === 'grass' ? 0.6 : 1);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.006); g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+    s.connect(f); f.connect(g); g.connect(this.master); s.start(t, Math.random() * 1.5, 0.12);
+  }
+
+  bird() {
+    if (!this.ctx) return;
+    const t0 = this.ctx.currentTime; const notes = 2 + Math.floor(Math.random() * 4); const base = 2200 + Math.random() * 1800;
+    for (let i = 0; i < notes; i++) {
+      const t = t0 + i * (0.09 + Math.random() * 0.06);
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type = 'sine';
+      o.frequency.setValueAtTime(base * (1 + Math.random() * 0.2), t); o.frequency.exponentialRampToValueAtTime(base * (0.75 + Math.random() * 0.6), t + 0.07);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.025, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.08);
+      const p = this.ctx.createStereoPanner ? this.ctx.createStereoPanner() : null;
+      if (p) { p.pan.value = Math.random() * 2 - 1; o.connect(g); g.connect(p); p.connect(this.master); } else { o.connect(g); g.connect(this.master); }
+      o.start(t); o.stop(t + 0.1);
+    }
+  }
+
+  tone(freqs, dur = 0.12, type = 'triangle', vol = 0.08, gap = 0.07) {
+    if (!this.ctx) return;
+    const t0 = this.ctx.currentTime;
+    freqs.forEach((fq, i) => {
+      const t = t0 + i * gap, o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type = type; o.frequency.value = fq;
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+      o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.02);
+    });
+  }
+  ui() { this.tone([880], 0.06, 'square', 0.025); }
+  checkpoint() { this.tone([659, 880, 1175], 0.22, 'triangle', 0.07, 0.08); }
+  complete() { this.tone([523, 659, 784, 1046, 1318], 0.6, 'triangle', 0.08, 0.11); this.tone([262, 392], 1.4, 'sine', 0.06, 0.0); }
+  talk() { this.tone([300 + Math.random() * 80], 0.05, 'sine', 0.02); }
+
+  update(dt, night) {
+    if (!this.ctx) return;
+    this.nextBird -= dt;
+    if (this.nextBird <= 0) { if (!night) this.bird(); this.nextBird = 1.5 + Math.random() * 5; }
+  }
+}

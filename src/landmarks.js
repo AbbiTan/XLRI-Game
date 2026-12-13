@@ -1,0 +1,417 @@
+// Hand-built landmarks that make the campus recognisable: the Main Gate, the
+// XLRI letters at the sign plaza, the Admin clock tower, the Tata and LC2 fronts,
+// Bishu's pergola and the Nescafe kiosk. Shapes follow the owner's photos and clips.
+import * as THREE from 'three';
+import { FontLoader } from 'three/addons/loaders/FontLoader.js';
+import { TextGeometry } from 'three/addons/geometries/TextGeometry.js';
+import fontData from '../assets/fonts/xl_font.json';
+import * as TX from './textures.js';
+import { W } from './world.js';
+
+const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, ...o });
+const CREAM = mat(0xeadcbf, { map: TX.photo('Plaster001_Color') });
+const TAN = mat(0xc8a06a, { map: TX.photo('Plaster001_Color') });
+const WHITE = mat(0xf2efe8, { roughness: 0.6 });
+const GRANITE = mat(0x0c0c0d, { roughness: 0.3, metalness: 0.0, envMapIntensity: 0.6 });
+const GREEN_STEEL = mat(0x1f4d33, { roughness: 0.6, metalness: 0.1 });
+const GLASS = mat(0x3d4f5c, { roughness: 0.06, metalness: 0.7 });
+const MARBLE = mat(0xf4f2ee, { roughness: 0.45 });
+
+function box(w, h, d, m, x, y, z, parent) {
+  const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+  b.position.set(x, y, z); b.castShadow = true; b.receiveShadow = true; parent.add(b); return b;
+}
+function cyl(r, h, m, x, y, z, parent, seg = 16) {
+  const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, seg), m);
+  c.position.set(x, y, z); c.castShadow = true; c.receiveShadow = true; parent.add(c); return c;
+}
+function plane(w, h, m, x, y, z, parent, ry = 0) {
+  const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
+  p.position.set(x, y, z); p.rotation.y = ry; parent.add(p); return p;
+}
+function signMat(lines, opts) { const { texture } = TX.signTexture(lines, opts); return new THREE.MeshStandardMaterial({ map: texture, roughness: 0.6 }); }
+
+// a group placed at campus point [e,n], with local +z facing world direction (fx, fz)
+function anchor(parent, e, n, fx, fz) {
+  const g = new THREE.Group(); const [x, z] = W(e, n);
+  g.position.set(x, 0, z); g.rotation.y = Math.atan2(fx, fz); parent.add(g); return g;
+}
+// local box footprint -> world collision polygon
+function solid(world, g, cx, cz, w, d) {
+  g.updateMatrixWorld(true);
+  const pts = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([a, b]) => {
+    const v = new THREE.Vector3(cx + a, 0, cz + b).applyMatrix4(g.matrixWorld); return [v.x, v.z];
+  });
+  world.col.addPolygon(pts);
+}
+
+export class Landmarks {
+  constructor(scene, world) {
+    this.scene = scene; this.world = world; this.data = world.data;
+    this.group = new THREE.Group(); scene.add(this.group);
+    this.flags = [];
+    this.font = new FontLoader().parse(fontData);
+  }
+
+  build() {
+    this.mainGate(); this.marineGate(); this.plaza(); this.clockTower(); this.tataFront(); this.lc2Front();
+    this.bishu(); this.lc1Crest(); this.pools(); this.utilities(); this.pond(); this.tataPots();
+  }
+
+  // ---------------- Main Gate (Circuit House Gate) ----------------
+  mainGate() {
+    const g = anchor(this.group, 22.2, -311.7, 0, 1); // outer face looks south
+    // left block (guard room, emblem) and right pillar
+    box(5, 7, 5, TAN, -6.5, 3.5, 0, g);
+    box(1.3, 7.2, 1.3, WHITE, 4.65, 3.6, 0, g);
+    // beam across the road
+    box(9.6, 1.6, 5, CREAM, 0.4, 6.4, 0, g);
+    box(15, 0.35, 5.4, TAN, -1.8, 7.37, 0, g);
+    const ceil = box(8, 0.05, 4.9, mat(0xd8d4cc), 0, 5.58, 0, g); ceil.castShadow = false;
+    // outer and inner text faces
+    const outer = signMat([{ text: 'XLRI   Xavier School of Management', font: '700 92px Georgia,"Times New Roman",serif', color: '#5f6366' }], { bg: '#ecdcbc', w: 2048, h: 180 });
+    plane(9.4, 1.4, outer, 0.4, 6.42, 2.51, g);
+    const inner = signMat([{ text: 'NURTURING RESPONSIBLE GLOBAL LEADERS', font: '700 84px "Segoe UI",Arial', color: '#2f3a4d' }], { bg: '#ecdcbc', w: 2048, h: 180 });
+    plane(9.4, 1.0, inner, 0.4, 6.42, -2.51, g, Math.PI);
+    // emblem panel and guard room glass on the left block's front
+    plane(3.4, 3.0, new THREE.MeshStandardMaterial({ map: emblemTexture(), roughness: 0.5 }), -6.5, 5.1, 2.51, g);
+    const glass = plane(4.4, 2.6, GLASS, -6.5, 1.6, 2.52, g); glass.receiveShadow = true;
+    box(4.8, 0.12, 1.2, mat(0xe8e6e0), -6.5, 3.1, 3.0, g);
+    // red gates, swung open inward
+    const gm = new THREE.MeshStandardMaterial({ map: gateTexture(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.3 });
+    for (const s of [-1, 1]) {
+      const hinge = new THREE.Group(); hinge.position.set(s * 4, 0, -2.4); hinge.rotation.y = s * -1.35; g.add(hinge);
+      const leaf = plane(3.9, 2.7, gm, s * -1.95, 1.4, 0, hinge); leaf.castShadow = true;
+    }
+    solid(this.world, g, -6.5, 0, 5, 5); solid(this.world, g, 4.65, 0, 1.3, 1.3);
+    // campus board: just inside the gate on the west side (white frame, green map, yellow index)
+    const b = anchor(this.group, 13.5, -303.5, 1, 0.2);
+    box(0.14, 2.6, 0.14, WHITE, -1.9, 1.3, 0, b); box(0.14, 2.6, 0.14, WHITE, 1.9, 1.3, 0, b);
+    box(4, 2, 0.12, new THREE.MeshStandardMaterial({ map: campusBoardTexture(), roughness: 0.6 }), 0, 2.3, 0, b);
+    solid(this.world, b, 0, 0, 4, 0.4);
+  }
+
+  marineGate() {
+    // approach road runs (33,388) -> (42,411); outer face looks along it
+    const g = anchor(this.group, 37, 398.2, 9 / 24.7, -23 / 24.7);
+    for (const s of [-1, 1]) box(1.4, 6, 1.4, CREAM, s * 6.3, 3, 0, g);
+    box(14, 1.2, 1.6, TAN, 0, 6.2, 0, g);
+    const sm = signMat([{ text: 'XLRI  ·  MARINE DRIVE GATE', font: '700 86px "Segoe UI",Arial', color: '#2f3a4d' }], { bg: '#ecdcbc', w: 2048, h: 160 });
+    plane(12.5, 1.0, sm, 0, 6.2, 0.81, g); plane(12.5, 1.0, sm, 0, 6.2, -0.81, g, Math.PI);
+    for (const s of [-1, 1]) solid(this.world, g, s * 6.3, 0, 1.4, 1.4);
+  }
+
+  // ---------------- XLRI sign plaza ----------------
+  plaza() {
+    const [e0, n0] = this.data.landm.xl; const e = e0 + 4, n = n0 + 1; // nudged off the avenue's kerb
+    // letters face the visitor coming up the avenue (towards the plaza stop)
+    const g = anchor(this.group, e, n, -5.5, 6); // facing south-west in world (x-, z+)
+    // paving disc
+    const pav = new THREE.Mesh(new THREE.CircleGeometry(8.5, 48), new THREE.MeshStandardMaterial({ color: 0xd9cbb8, map: TX.photo('PavingStones131_Color'), normalMap: TX.photo('PavingStones131_NormalGL', { srgb: false }), roughness: 0.9 }));
+    pav.geometry.rotateX(-Math.PI / 2); scaleUV(pav.geometry, 6); pav.position.set(0, 0.075, 2.5); pav.receiveShadow = true; g.add(pav);
+    // base and 3D letters
+    box(13, 0.55, 2.4, GRANITE, 0, 0.275, 0, g);
+    const tg = new TextGeometry('XLRI', { font: this.font, size: 2.3, depth: 0.75, curveSegments: 6, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 1 });
+    tg.computeBoundingBox(); const bb = tg.boundingBox;
+    tg.translate(-(bb.max.x + bb.min.x) / 2, 0, -0.375);
+    const letters = new THREE.Mesh(tg, GRANITE); letters.scale.set(1.3, 1, 1); letters.position.set(0, 0.55, 0); letters.castShadow = true; letters.receiveShadow = true; g.add(letters);
+    solid(this.world, g, 0, 0, 13, 2.4);
+    // bust on a black plinth (left of the letters as you face them)
+    box(1.3, 2.3, 1.3, GRANITE, -9.4, 1.15, 0.6, g);
+    const plaque = plane(0.7, 0.9, mat(0x8a7a52, { metalness: 0.6, roughness: 0.4 }), -9.4, 1.3, 1.26, g);
+    void plaque;
+    const bust = makeBust(); bust.position.set(-9.4, 2.3, 0.6); g.add(bust);
+    solid(this.world, g, -9.4, 0.6, 1.3, 1.3);
+    // boards behind
+    const b1 = signMat([{ text: 'XLRI', font: '900 150px Georgia,serif', color: '#1d3f8c' }, { text: 'Xavier School of Management', font: '600 56px Georgia,serif', color: '#1d3f8c' }, { text: 'For the greater good', font: 'italic 500 46px Georgia,serif', color: '#ffffff' }], { bg: '#ffffff', w: 1024, h: 460 });
+    const brd = (x, w, h, m) => { box(0.1, 4.2, 0.1, mat(0x777777, { metalness: 0.6 }), x - w / 2 + 0.2, 2.1, -5, g); box(0.1, 4.2, 0.1, mat(0x777777, { metalness: 0.6 }), x + w / 2 - 0.2, 2.1, -5, g); box(w, h, 0.08, m, x, 4.2 - h / 2 - 0.05, -5, g); };
+    brd(3.2, 4.6, 2.0, b1);
+    const b2 = signMat([{ text: '75', font: '900 200px Georgia,serif', color: '#1d3f8c' }, { text: 'ASPIRE BEYOND', font: '700 60px "Segoe UI",Arial', color: '#1d3f8c' }], { bg: '#ffffff', w: 512, h: 512 });
+    brd(-4.4, 1.8, 1.8, b2);
+    // flags
+    const cols = ['#f5c400', '#d62828', '#9be22d', '#ff8c1a', '#d6248f', '#ffffff', '#f5c400'];
+    this.data.landm.flags.forEach(([fe, fn], i) => this.flag(fe, fn, cols[i % cols.length]));
+  }
+
+  flag(e, n, color) {
+    const [x, z] = W(e, n);
+    cyl(0.045, 5.5, mat(0xc9ccd0, { metalness: 0.7, roughness: 0.35 }), x, 2.75, z, this.group, 8);
+    const geo = new THREE.PlaneGeometry(1.4, 0.9, 10, 4); geo.translate(0.7, 0, 0);
+    const m = color === 'india'
+      ? new THREE.MeshStandardMaterial({ map: indiaFlag(), side: THREE.DoubleSide, roughness: 0.8 })
+      : new THREE.MeshStandardMaterial({ color, side: THREE.DoubleSide, roughness: 0.8 });
+    const f = new THREE.Mesh(geo, m); f.position.set(x, 4.9, z); f.rotation.y = 0.6; f.castShadow = true; this.group.add(f);
+    f.userData.base = geo.attributes.position.array.slice(); f.userData.ph = Math.random() * 6;
+    this.flags.push(f);
+  }
+
+  // ---------------- Admin clock tower ----------------
+  clockTower() {
+    const [e, n] = this.data.landm.clock;
+    const g = anchor(this.group, e, n, 0, 1);
+    const blue = mat(0x8fc3e6, { map: TX.photo('Plaster001_Color') });
+    box(3.4, 16, 3.4, CREAM, 0, 8, 0, g);
+    for (const s of [-1, 1]) { box(0.5, 16, 3.5, blue, s * 1.2, 8, 0, g); }
+    box(4, 3.4, 4, blue, 0, 17.6, 0, g);
+    box(4.4, 0.3, 4.4, CREAM, 0, 19.45, 0, g);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(3.1, 2.2, 4), mat(0x9a4d3a)); roof.rotation.y = Math.PI / 4; roof.position.set(0, 20.7, 0); roof.castShadow = true; g.add(roof);
+    const cm = new THREE.MeshStandardMaterial({ map: clockTexture(), roughness: 0.5 });
+    for (let i = 0; i < 4; i++) { const p = plane(2.6, 2.6, cm, 0, 0, 0, g); const a = (i * Math.PI) / 2; p.position.set(Math.sin(a) * 2.02, 17.6, Math.cos(a) * 2.02); p.rotation.y = a; }
+    solid(this.world, g, 0, 0, 3.4, 3.4);
+  }
+
+  // ---------------- Tata Auditorium south front ----------------
+  tataFront() {
+    // south edge (78,-289) -> (106,-285); outward normal points south
+    const a = [78, -289], b = [106, -285];
+    const mx = (a[0] + b[0]) / 2, mn = (a[1] + b[1]) / 2;
+    const dx = b[0] - a[0], dn = b[1] - a[1], L = Math.hypot(dx, dn);
+    // outward (south) in campus coords is (dn, -dx)/L; world z = -n
+    const g = anchor(this.group, mx, mn, dn / L, dx / L);
+    const steps = mat(0xd9d2c6, { map: TX.photo('Concrete034_Color') });
+    for (let i = 0; i < 3; i++) box(20 - i * 0.6, 0.17, 1.1, steps, 0, 0.085 + i * 0.17, 1.2 - i * 0.9 + 1.1, g);
+    box(19.4, 0.5, 2.0, steps, 0, 0.25, 0.4, g);
+    box(20, 0.45, 6.4, CREAM, 0, 5.2, 3.0, g);
+    for (const s of [-8.5, -3, 3, 8.5]) cyl(0.28, 5, WHITE, s, 2.5, 5.8, g, 12);
+    const sm = signMat([{ text: 'TATA AUDITORIUM - XLRI', font: '800 96px "Segoe UI",Arial', color: '#7a1f1f' }], { bg: '#efe6d2', w: 2048, h: 150 });
+    plane(13, 0.9, sm, 0, 5.2, 6.21, g);
+    for (const s of [-8.5, -3, 3, 8.5]) { g.updateMatrixWorld(true); const v = new THREE.Vector3(s, 0, 5.8).applyMatrix4(g.matrixWorld); this.world.col.addCircle(v.x, v.z, 0.32); }
+  }
+
+  // ---------------- LC2 north front: columns, glass atrium ----------------
+  lc2Front() {
+    const a = [42, 277], b = [-22, 291];
+    const mx = (a[0] + b[0]) / 2, mn = (a[1] + b[1]) / 2, dx = b[0] - a[0], dn = b[1] - a[1], L = Math.hypot(dx, dn);
+    const g = anchor(this.group, mx, mn, dn / L, dx / L);
+    // check the outward side: it must point away from the LC2 centre (5, 249)
+    const cen = W(5, 249); g.updateMatrixWorld(true);
+    const f = new THREE.Vector3(0, 0, 5).applyMatrix4(g.matrixWorld);
+    if (Math.hypot(f.x - cen[0], f.z - cen[1]) < Math.hypot(g.position.x - cen[0], g.position.z - cen[1])) g.rotation.y += Math.PI;
+    const glassM = new THREE.MeshStandardMaterial({ color: 0x9cc3d6, roughness: 0.05, metalness: 0.75 });
+    const atrium = plane(18, 11, glassM, 0, 5.5, 0.2, g); atrium.receiveShadow = true;
+    // mullions
+    for (let x = -9; x <= 9; x += 2.25) box(0.08, 11, 0.12, mat(0xdedede, { metalness: 0.5 }), x, 5.5, 0.25, g);
+    for (let y = 2.75; y < 11; y += 2.75) box(18, 0.08, 0.12, mat(0xdedede, { metalness: 0.5 }), 0, y, 0.25, g);
+    for (const s of [-9, -3, 3, 9]) cyl(0.45, 11.6, WHITE, s, 5.8, 4.2, g, 20);
+    box(22, 1.4, 5.4, WHITE, 0, 12.3, 2.6, g);
+    const sm = signMat([{ text: 'XLRI', font: '900 110px Georgia,serif', color: '#1d3f8c' }, { text: 'LEARNING CENTRE', font: '700 64px "Segoe UI",Arial', color: '#1d3f8c' }], { bg: '#f6f4ee', w: 1024, h: 300 });
+    plane(4.2, 1.25, sm, 0, 12.3, 5.31, g);
+    box(18, 0.5, 2.6, mat(0xd9d2c6, { map: TX.photo('Concrete034_Color') }), 0, 0.25, 1.6, g);
+    g.updateMatrixWorld(true);
+    for (const s of [-9, -3, 3, 9]) { const v = new THREE.Vector3(s, 0, 4.2).applyMatrix4(g.matrixWorld); this.world.col.addCircle(v.x, v.z, 0.5); }
+  }
+
+  // ---------------- Bishu canteen pergola + Nescafe kiosk ----------------
+  bishu() {
+    const [e, n] = this.data.landm.bishuTables;
+    const g = anchor(this.group, e, n, 0, 1);
+    for (const [x, z] of [[-4.5, -3.5], [4.5, -3.5], [4.5, 3.5], [-4.5, 3.5], [0, -3.5], [0, 3.5]]) { box(0.14, 3, 0.14, GREEN_STEEL, x, 1.5, z, g); g.updateMatrixWorld(true); const v = new THREE.Vector3(x, 0, z).applyMatrix4(g.matrixWorld); this.world.col.addCircle(v.x, v.z, 0.15); }
+    for (let z = -3.6; z <= 3.6; z += 0.6) box(9.4, 0.08, 0.18, GREEN_STEEL, 0, 3.05, z, g);
+    for (const x of [-4.5, 0, 4.5]) box(0.16, 0.2, 7.4, GREEN_STEEL, x, 2.95, 0, g);
+    const sheet = plane(9.2, 7.2, mat(0xf0efe9, { side: THREE.DoubleSide }), 0, 2.9, 0, g); sheet.rotation.x = Math.PI / 2;
+    for (const x of [-2.4, 2.4]) { const fan = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.03, 0.12), mat(0x8a8a8a)); fan.position.set(x, 2.6, 0); fan.rotation.y = 0.6; g.add(fan); this.fans = (this.fans || []).concat(fan); }
+    const wood = mat(0x8a6a48, { map: TX.photo('Wood049_Color') });
+    for (const [x, z] of [[-2.4, -1.6], [2.4, -1.6], [-2.4, 1.6], [2.4, 1.6]]) {
+      box(1.6, 0.06, 0.8, wood, x, 0.76, z, g); box(0.08, 0.74, 0.08, wood, x, 0.37, z, g);
+      for (const s of [-1, 1]) { box(1.5, 0.05, 0.3, wood, x, 0.45, z + s * 0.65, g); }
+    }
+    // Nescafe kiosk
+    const [ke, kn] = this.data.landm.nescafe;
+    const k = anchor(this.group, ke - 1.5, kn, -1, 0);
+    box(2.2, 2.3, 1.6, mat(0xb71c1c, { roughness: 0.5 }), 0, 1.15, 0, k);
+    box(2.5, 0.12, 2.0, mat(0x8e1515), 0, 2.36, 0.15, k);
+    const sm = signMat([{ text: 'NESCAFÉ', font: '800 110px Georgia,serif', color: '#ffffff' }], { bg: '#c62828', w: 1024, h: 220 });
+    plane(2.1, 0.45, sm, 0, 2.0, 0.81, k);
+    box(1.8, 0.06, 0.5, mat(0xeeeeee), 0, 1.05, 1.0, k);
+    solid(this.world, k, 0, 0, 2.2, 1.6);
+  }
+
+  // red raised fire pipes, blue cooling drums at the AC plant
+  utilities() {
+    const red = mat(0xb3261e, { roughness: 0.5, metalness: 0.2 });
+    for (const [[e1, n1], [e2, n2]] of this.data.landm.firepipes || []) {
+      const [x1, z1] = W(e1, n1), [x2, z2] = W(e2, n2); const L = Math.hypot(x2 - x1, z2 - z1);
+      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, L, 8), red);
+      pipe.rotation.z = Math.PI / 2; pipe.rotation.y = -Math.atan2(z2 - z1, x2 - x1);
+      pipe.position.set((x1 + x2) / 2, 0.5, (z1 + z2) / 2); pipe.castShadow = true; this.group.add(pipe);
+      for (let t = 0; t <= L; t += 4) box(0.06, 0.45, 0.06, mat(0x555555), x1 + ((x2 - x1) * t) / L, 0.22, z1 + ((z2 - z1) * t) / L, this.group);
+    }
+    const blue = mat(0x1f6fd1, { roughness: 0.5 });
+    for (const [e, n] of this.data.landm.cooling || []) { const [x, z] = W(e, n); cyl(2.1, 4.2, blue, x, 2.1, z, this.group, 24); this.world.col.addCircle(x, z, 2.2); }
+  }
+
+  // XCEED cooling pond with the steel dandelion fountain
+  pond() {
+    const p = this.data.landm.pond; if (!p) return;
+    const g = anchor(this.group, p[0], p[1], 0, 1);
+    const maroon = mat(0x6e2a2a, { map: TX.photo('Plaster001_Color') });
+    box(10, 1, 0.4, maroon, 0, 0.5, 3.8, g); box(10, 1, 0.4, maroon, 0, 0.5, -3.8, g); box(0.4, 1, 8, maroon, 4.8, 0.5, 0, g); box(0.4, 1, 8, maroon, -4.8, 0.5, 0, g);
+    const w = plane(9.4, 7.4, mat(0x3f6b4a, { roughness: 0.08, metalness: 0.5 }), 0, 0.8, 0, g); w.rotation.x = -Math.PI / 2;
+    cyl(0.08, 3, mat(0xc0c4c8, { metalness: 0.9, roughness: 0.3 }), 0, 2.3, 0, g, 8);
+    const ball = new THREE.Group(); ball.position.set(0, 4.2, 0); g.add(ball);
+    const spike = new THREE.CylinderGeometry(0.012, 0.012, 1, 4); spike.translate(0, 0.5, 0);
+    const sm = mat(0xd9dde0, { metalness: 0.9, roughness: 0.25 });
+    for (let i = 0; i < 90; i++) { const sp = new THREE.Mesh(spike, sm); const u = Math.acos(1 - 2 * ((i + 0.5) / 90)), v = i * 2.39996; sp.lookAt(Math.sin(u) * Math.cos(v), Math.cos(u), Math.sin(u) * Math.sin(v)); sp.rotateX(Math.PI / 2); ball.add(sp); }
+    solid(this.world, g, 0, 0, 10, 8);
+  }
+
+  // red pots with clipped shrubs at the Tata steps; the white cat on the steps
+  tataPots() {
+    const pot = mat(0xa8432c, { roughness: 0.8 }), shrub = mat(0x3f7a35, { roughness: 1 });
+    for (const [e, n] of [[80.5, -291.5], [82, -291.7], [102, -288.4], [103.5, -288.2], [79, -291.3], [105, -288]]) {
+      const [x, z] = W(e, n);
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.22, 0.5, 12), pot); p.position.set(x, 0.25, z); p.castShadow = true; this.group.add(p);
+      const s = new THREE.Mesh(new THREE.SphereGeometry(0.42, 12, 10), shrub); s.position.set(x, 0.85, z); s.castShadow = true; this.group.add(s);
+    }
+    const c = this.data.landm.cat;
+    if (c) {
+      const [x, z] = W(90, -287.6); const cat = new THREE.Group(); const fur = mat(0xf2f0ea), patch = mat(0x7d7468);
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), fur); body.scale.set(1, 1.2, 1.5); body.position.y = 0.14; cat.add(body);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), patch); head.position.set(0, 0.32, 0.12); cat.add(head);
+      for (const s of [-1, 1]) { const ear = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.06, 4), patch); ear.position.set(s * 0.045, 0.4, 0.12); cat.add(ear); }
+      const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.02, 0.3, 5), patch); tail.rotation.x = 1.3; tail.position.set(0, 0.06, -0.25); cat.add(tail);
+      cat.position.set(x, 0.51, z); cat.rotation.y = 0.3; this.group.add(cat);
+    }
+  }
+
+  lc1Crest() {
+    const [e, n] = this.data.landm.lc1crest;
+    const g = anchor(this.group, e + 0.3, n, 1, 0);
+    const p = plane(2.4, 2.4, new THREE.MeshStandardMaterial({ map: emblemTexture(), roughness: 0.5 }), 0, 6.5, 0.05, g); void p;
+  }
+
+  pools() {
+    const water = new THREE.MeshStandardMaterial({ color: 0x3f7f95, roughness: 0.05, metalness: 0.6 });
+    for (const [e, n, r] of this.data.landm.pools || []) {
+      const [x, z] = W(e, n);
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(r + 0.3, r + 0.3, 0.45, 32), mat(0xd9d2c6)); rim.position.set(x, 0.22, z); rim.receiveShadow = true; this.group.add(rim);
+      const w = new THREE.Mesh(new THREE.CircleGeometry(r, 32), water); w.rotation.x = -Math.PI / 2; w.position.set(x, 0.46, z); this.group.add(w);
+      this.world.col.addCircle(x, z, r + 0.3);
+    }
+  }
+
+  // White garden statues at the LC1 steps: classical women with flower baskets on their heads.
+  // Painted tribal dancers group by the Admin building (4 dancers, 2 drummers).
+  addStatues(makeCharacter) {
+    (this.data.landm.statues || []).forEach(([e, n], i) => {
+      const [x, z] = W(e, n);
+      box(1.1, 1.2, 1.1, mat(0x6f6f6c, { map: TX.photo('Concrete034_Color') }), x, 0.6, z, this.group);
+      const c = makeCharacter(i ? 'Casual2_Female' : 'Casual_Female', 'Idle', 0.3 + i * 0.6);
+      if (!c) return;
+      c.traverse((o) => { if (o.isMesh) { o.material = MARBLE; o.castShadow = true; } });
+      c.position.set(x, 1.2, z); c.rotation.y = Math.PI / 2;
+      const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.2, 0.22, 14), MARBLE);
+      basket.position.set(x, 1.2 + c.userData.height + 0.08, z); basket.castShadow = true; this.group.add(basket);
+      const fl = new THREE.Mesh(new THREE.SphereGeometry(0.27, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), MARBLE);
+      fl.position.copy(basket.position).y += 0.1; this.group.add(fl);
+      this.group.add(c);
+      this.world.col.addCircle(x, z, 0.8);
+    });
+    const d = this.data.landm.dancers;
+    if (d) {
+      const g = anchor(this.group, d[0], d[1], 0, 1);
+      box(5.2, 0.7, 2.2, mat(0x8c8174, { map: TX.photo('Bricks076A_Color') }), 0, 0.35, 0, g);
+      const sari = [0x2f8f4a, 0xf2f2ea]; const people = [['Casual_Female', -2, 0.3], ['Casual2_Female', -1, -0.2], ['Casual3_Female', 0, 0.3], ['Casual_Female', 1, -0.2], ['Casual_Male', 1.9, 0.5], ['Casual2_Male', -2.0, -0.6]];
+      people.forEach(([m, x, zz], i) => {
+        const c = makeCharacter(m, i < 4 ? 'Dance' : 'Idle', 0.25 * i + 0.1);
+        if (!c) return;
+        const body = new THREE.MeshStandardMaterial({ color: i < 4 ? sari[i % 2] : 0xf4f1e6, roughness: 0.7 });
+        const skin = new THREE.MeshStandardMaterial({ color: 0x6b4630, roughness: 0.7 });
+        c.traverse((o) => { if (o.isMesh) { const n = (o.material?.name || '').toLowerCase(); o.material = n.includes('skin') || n.includes('face') ? skin : body; o.castShadow = true; } });
+        c.position.set(x, 0.7, zz); c.rotation.y = (i % 2 ? 0.4 : -0.4); g.add(c);
+        if (i >= 4) { const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.5, 14), mat(0x8a4b2a)); drum.rotation.z = Math.PI / 2; drum.position.set(x, 0.7 + 0.95, zz + 0.3); g.add(drum); }
+      });
+      solid(this.world, g, 0, 0, 5.2, 2.2);
+    }
+  }
+
+  update(t) {
+    for (const f of this.fans || []) f.rotation.y = t * 9;
+    for (const f of this.flags) {
+      const p = f.geometry.attributes.position, b = f.userData.base;
+      for (let i = 0; i < p.count; i++) {
+        const x = b[i * 3], y = b[i * 3 + 1];
+        p.setZ(i, Math.sin(x * 2.2 - t * 5 + f.userData.ph) * 0.12 * (x / 1.4) + Math.sin(y * 3 + t * 3) * 0.02 * x);
+      }
+      p.needsUpdate = true; f.geometry.computeVertexNormals();
+    }
+  }
+}
+
+// ---------- textures ----------
+function scaleUV(g, s) { const uv = g.attributes.uv, p = g.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i) / s, p.getZ(i) / s); }
+
+function cnv(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }
+function tex(c) { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
+
+function emblemTexture() {
+  const [c, g] = cnv(512, 452);
+  g.fillStyle = '#ecdcbc'; g.fillRect(0, 0, 512, 452);
+  g.fillStyle = '#1f4fa0'; g.fillRect(56, 10, 400, 330);
+  g.strokeStyle = '#c9d6f0'; g.lineWidth = 6; g.strokeRect(70, 24, 372, 302);
+  // stylised cross with rays
+  g.fillStyle = '#e8edf7';
+  g.save(); g.translate(256, 150);
+  for (let i = 0; i < 16; i++) { g.rotate(Math.PI / 8); g.fillRect(-3, 40, 6, 70); }
+  g.restore();
+  g.fillRect(238, 60, 36, 200); g.fillRect(176, 112, 160, 34);
+  g.font = '700 46px Georgia,serif'; g.textAlign = 'center'; g.fillText('1949', 256, 310);
+  g.fillStyle = '#1f3f80'; g.font = '800 40px "Segoe UI",Arial'; g.fillText('EXCELLENCE & INTEGRITY', 256, 400);
+  return tex(c);
+}
+
+function gateTexture() {
+  const [c, g] = cnv(512, 352);
+  g.clearRect(0, 0, 512, 352);
+  g.fillStyle = '#c1121f';
+  g.fillRect(0, 40, 512, 18); g.fillRect(0, 334, 512, 18); g.fillRect(0, 190, 512, 14);
+  g.fillRect(0, 40, 16, 312); g.fillRect(496, 40, 16, 312);
+  g.fillStyle = '#16181c'; g.fillRect(16, 214, 480, 46);
+  for (let x = 30; x < 500; x += 22) {
+    g.fillStyle = '#20232a'; g.fillRect(x, 50, 7, 290);
+    g.fillStyle = '#f2f2f2'; g.beginPath(); g.moveTo(x - 4, 50); g.lineTo(x + 3.5, 18); g.lineTo(x + 11, 50); g.fill();
+  }
+  const t = tex(c); return t;
+}
+
+function clockTexture() {
+  const [c, g] = cnv(256, 256);
+  g.fillStyle = '#f4f1e6'; g.fillRect(0, 0, 256, 256);
+  g.fillStyle = '#ffffff'; g.beginPath(); g.arc(128, 128, 110, 0, 7); g.fill();
+  g.strokeStyle = '#1b1b1b'; g.lineWidth = 8; g.stroke();
+  for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; g.lineWidth = i % 3 ? 4 : 9; g.beginPath(); g.moveTo(128 + Math.sin(a) * 92, 128 - Math.cos(a) * 92); g.lineTo(128 + Math.sin(a) * 104, 128 - Math.cos(a) * 104); g.stroke(); }
+  g.lineCap = 'round'; g.lineWidth = 9; g.beginPath(); g.moveTo(128, 128); g.lineTo(128 + 50, 128 - 22); g.stroke();
+  g.lineWidth = 6; g.beginPath(); g.moveTo(128, 128); g.lineTo(128 - 12, 128 - 82); g.stroke();
+  return tex(c);
+}
+
+function campusBoardTexture() {
+  const [c, g] = cnv(800, 400);
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, 800, 400);
+  g.fillStyle = '#4c8a3c'; g.fillRect(18, 60, 520, 322);
+  g.strokeStyle = '#e9f0d8'; g.lineWidth = 7;
+  g.beginPath(); g.moveTo(270, 382); g.lineTo(250, 260); g.lineTo(235, 130); g.lineTo(220, 60); g.moveTo(250, 260); g.lineTo(120, 250); g.moveTo(240, 180); g.lineTo(420, 175); g.lineTo(440, 330); g.stroke();
+  g.fillStyle = '#d9c38a'; for (const [x, y, w, h] of [[90, 270, 60, 40], [150, 160, 70, 50], [300, 120, 80, 40], [330, 220, 70, 60], [460, 190, 50, 90], [60, 140, 50, 70]]) g.fillRect(x, y, w, h);
+  g.fillStyle = '#f2c200'; g.fillRect(552, 60, 230, 322);
+  g.fillStyle = '#1b1b1b'; g.font = '700 22px Arial';
+  ['1 Admin Block', '2 Learning Centre', '3 Tata Auditorium', '4 Library', '5 Fr Enright Res.', '6 MDP Centre', '7 LC 2', '8 Intl. Centre', '9 New Hostel'].forEach((t, i) => g.fillText(t, 566, 96 + i * 32));
+  g.fillStyle = '#1d3f8c'; g.font = '900 38px Georgia,serif'; g.fillText('XLRI CAMPUS MAP', 22, 44);
+  return tex(c);
+}
+
+function indiaFlag() {
+  const [c, g] = cnv(270, 180);
+  g.fillStyle = '#ff9933'; g.fillRect(0, 0, 270, 60); g.fillStyle = '#ffffff'; g.fillRect(0, 60, 270, 60); g.fillStyle = '#138808'; g.fillRect(0, 120, 270, 60);
+  g.strokeStyle = '#000080'; g.lineWidth = 3; g.beginPath(); g.arc(135, 90, 26, 0, 7); g.stroke();
+  for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; g.beginPath(); g.moveTo(135, 90); g.lineTo(135 + Math.cos(a) * 26, 90 + Math.sin(a) * 26); g.lineWidth = 1.2; g.stroke(); }
+  return tex(c);
+}
+
+function makeBust() {
+  const g = new THREE.Group();
+  const prof = [[0, 0], [0.42, 0], [0.44, 0.08], [0.36, 0.14], [0.4, 0.3], [0.42, 0.5], [0.3, 0.62], [0.12, 0.68], [0.1, 0.78], [0, 0.8]].map(([x, y]) => new THREE.Vector2(x, y));
+  const torso = new THREE.Mesh(new THREE.LatheGeometry(prof, 24), MARBLE); torso.scale.set(1.35, 1, 0.75); g.add(torso);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 20, 16), MARBLE); head.scale.set(0.95, 1.15, 1.05); head.position.y = 0.98; g.add(head);
+  g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  return g;
+}

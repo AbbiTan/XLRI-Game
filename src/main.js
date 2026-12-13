@@ -1,0 +1,440 @@
+// XLRI: Campus Days. Entry point: renderer, loading, menus, story and game loop.
+import * as THREE from 'three';
+import data from './data/campus.json';
+import { CHAPTERS } from './data/missions.js';
+import { World, W } from './world.js';
+import { Landmarks } from './landmarks.js';
+import { loadCharacters, statue } from './chars.js';
+import { Player } from './player.js';
+import { ChaseCam } from './camera.js';
+import { Nav } from './nav.js';
+import { NPCs, bearingToHeading } from './npcs.js';
+import { HUD } from './hud.js';
+import { Audio } from './audio.js';
+import * as TX from './textures.js';
+
+const $ = (id) => document.getElementById(id);
+const Q = new URLSearchParams(location.search);
+const IS_TOUCH = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
+
+// ---------------- settings & progress ----------------
+const PRESETS = {
+  low: { shadows: 0, shadowExtent: 50, far: 260, trees: 0.45, peds: 10, pixel: 1, aa: false },
+  medium: { shadows: 2048, shadowExtent: 60, far: 380, trees: 0.75, peds: 18, pixel: 1.25, aa: true },
+  high: { shadows: 4096, shadowExtent: 80, far: 520, trees: 1, peds: 28, pixel: 2, aa: true },
+};
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem('xlri.' + k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('xlri.' + k, JSON.stringify(v)); } catch { /* private mode */ } },
+};
+const settings = Object.assign({ quality: IS_TOUCH ? 'low' : 'medium', volume: 0.7, sens: 1, invertY: false, night: false }, store.get('settings', {}));
+if (Q.get('q')) settings.quality = Q.get('q');
+const progress = Object.assign({ unlocked: 1, done: {}, best: {} }, store.get('progress', {}));
+const quality = PRESETS[settings.quality] || PRESETS.medium;
+
+// ---------------- renderer ----------------
+const canvas = $('game');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.aa, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, quality.pixel));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.92;
+renderer.shadowMap.enabled = quality.shadows > 0; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+TX.setAniso(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.1, quality.far + 200);
+addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+
+const audio = new Audio(); audio.setVolume(settings.volume);
+let world, marks, player, cam, nav, npcs, hud;
+const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
+
+// ---------------- loading ----------------
+async function load() {
+  const bar = $('loadbar'), txt = $('loadtext');
+  const set = (f, t) => { bar.style.width = `${Math.round(f * 100)}%`; if (t) txt.textContent = t; };
+  const charsP = loadCharacters((f) => { charFrac = f; });
+  let charFrac = 0;
+  world = new World(scene, data, quality, renderer);
+  const steps = [['Sky', 'buildSky'], ['Ground', 'buildGround'], ['Roads', 'buildRoads'], ['Lawns', 'buildAreas'], ['Buildings', 'buildBuildings'],
+    ['Boundary wall', 'buildBoundary'], ['Trees', 'buildTrees'], ['Lamps and benches', 'buildProps'], ['Parked vehicles', 'buildVehicles']];
+  for (let i = 0; i < steps.length; i++) { set(i / (steps.length + 4), `Building the campus: ${steps[i][0].toLowerCase()}…`); await nextFrame(); world[steps[i][1]](); }
+  set(0.72, 'Landmarks…'); await nextFrame();
+  marks = new Landmarks(scene, world); marks.build();
+  set(0.8, 'People…'); await nextFrame();
+  while (charFrac < 1) { set(0.8 + charFrac * 0.12, 'People…'); await nextFrame(); }
+  await charsP;
+  marks.addStatues(statue);
+  nav = new Nav(world);
+  npcs = new NPCs(scene, world, nav, quality); npcs.build();
+  player = new Player(scene, world);
+  player.onStep = (k) => audio.step(k, world.onRoad(player.pos.x, player.pos.z) ? 'road' : 'grass');
+  cam = new ChaseCam(camera, world); cam.sens = 0.0024 * settings.sens; cam.invertY = settings.invertY;
+  hud = new HUD(world);
+  if (settings.night) world.setNight(true);
+  set(0.96, 'Warming up the GPU…'); await nextFrame();
+  const s = CHAPTERS[0].start; const [sx, sz] = W(...s.at);
+  player.place(sx, sz, s.heading); cam.snapBehind(player); cam.update(0.016, player); world.followSun(player.pos);
+  renderer.compile(scene, camera);
+  renderer.render(scene, camera);
+  set(1, 'Ready');
+  window.GAME = { world, player, cam, npcs, nav, hud, marks, scene, renderer, camera, startChapter, game };
+}
+
+// ---------------- game state ----------------
+const game = { state: 'loading', chapter: -1, stop: 0, free: false, t0: 0, dist0: 0, jumps0: 0, busy: false, replay: null };
+const keys = new Set();
+let mouseLocked = false;
+
+function show(id, on) { $(id).classList.toggle('hidden', !on); }
+function fade(on) { $('fade').classList.toggle('on', on); return new Promise((r) => setTimeout(r, 480)); }
+
+function toTitle() {
+  game.state = 'title'; show('hud', false); show('pause', false); show('panel', false); show('touch', false); show('title', true);
+  const v = $('titlevideo'); if (!v.src) v.src = 'assets/clips/c1_03_xlri_sign_plaza.mp4'; v.play().catch(() => {});
+  document.exitPointerLock?.();
+}
+
+function enterPlay() {
+  $('titlevideo').pause();
+  show('title', false); show('panel', false); show('pause', false); show('hud', true); show('touch', IS_TOUCH);
+  game.state = 'play';
+  audio.init();
+}
+
+async function startChapter(ci, opts = {}) {
+  await fade(true);
+  const ch = CHAPTERS[ci];
+  game.chapter = ci; game.stop = opts.stop || 0; game.free = false;
+  npcs.clearStory(); for (const st of ch.stops) npcs.addStory(st);
+  const [sx, sz] = W(...ch.start.at);
+  player.place(sx, sz, ch.start.heading); player.locked = false; cam.snapBehind(player);
+  game.t0 = performance.now(); game.dist0 = player.distance; game.jumps0 = player.jumps;
+  enterPlay();
+  await fade(false);
+  hud.chapter(`Chapter ${ci + 1} · ${ch.title}`, `0 / ${ch.stops.length}`);
+  hud.banner(ch.title, ch.objective, `Chapter ${ci + 1}`, 3800);
+  setTimeout(() => setStopObjective(), 2200);
+}
+
+function startFree() {
+  game.free = true; game.chapter = -1;
+  npcs.clearStory();
+  hud.chapter('Free roam', ''); hud.setRoute(null); hud.setBlip(null);
+  hud.blips = CHAPTERS.flatMap((c) => c.stops.map((s) => { const [x, z] = W(...s.at); return { x, z, color: '#7cc6ff', stop: s }; }));
+  enterPlay();
+  hud.objective('Explore the campus. Blue dots on the map are places from the videos: walk up to one and press <em>E</em> to watch it.');
+}
+
+function currentStop() { return game.chapter >= 0 ? CHAPTERS[game.chapter].stops[game.stop] : null; }
+
+function setStopObjective() {
+  const st = currentStop(); if (!st) return;
+  const [x, z] = W(...st.at);
+  hud.setBlip(x, z); routeTimer = 0;
+  hud.objective(`Go to <em>${st.name}</em>`);
+  hud.chapter(`Chapter ${game.chapter + 1} · ${CHAPTERS[game.chapter].title}`, `${game.stop} / ${CHAPTERS[game.chapter].stops.length}`);
+}
+
+let routeTimer = 0;
+function updateRoute(dt) {
+  routeTimer -= dt; if (routeTimer > 0) return; routeTimer = 0.8;
+  const st = currentStop(); if (!st || game.free) { hud.setRoute(null); return; }
+  const [x, z] = W(...st.at);
+  hud.setRoute(nav.route(player.pos.x, player.pos.z, x, z));
+}
+
+// arrival at a stop: greet, cutscene, dialogue
+async function arrive(st) {
+  game.busy = true; player.locked = true; hud.setRoute(null); hud.prompt(null);
+  audio.checkpoint();
+  const sNpc = npcs.story.find((s) => s.stop === st);
+  if (sNpc) {
+    // face each other
+    player.heading = Math.atan2(sNpc.x - player.pos.x, sNpc.z - player.pos.z);
+    const greet = st.npc.greet || (st.npc.anim === 'Wave' ? 'Wave' : null);
+    if (greet) { sNpc.c.play(greet, { once: true, fade: 0.2 }); if (greet === 'Handshake') { player.lockAnim = true; player.char.play('Handshake', { once: true, fade: 0.2 }); } else player.char.play('Wave', { once: true, fade: 0.2 }); player.lockAnim = true; await wait(1700); }
+    player.lockAnim = false;
+  }
+  if (st.clip) await cutscene(st.clip, st.name, st.sub);
+  if (st.dialogue) await dialogue(st.dialogue, sNpc);
+  if (sNpc) sNpc.c.play(sNpc.anim === 'Wave' ? 'Idle' : sNpc.anim, { fade: 0.4 });
+  player.locked = false; game.busy = false;
+}
+
+async function reachStop() {
+  const ch = CHAPTERS[game.chapter], st = currentStop();
+  await arrive(st);
+  game.stop++;
+  hud.chapter(`Chapter ${game.chapter + 1} · ${ch.title}`, `${game.stop} / ${ch.stops.length}`);
+  if (game.stop >= ch.stops.length) return chapterComplete();
+  setStopObjective();
+}
+
+function chapterComplete() {
+  const ch = CHAPTERS[game.chapter];
+  const secs = Math.round((performance.now() - game.t0) / 1000), dist = Math.round(player.distance - game.dist0);
+  progress.done[ch.id] = true; progress.unlocked = Math.max(progress.unlocked, Math.min(CHAPTERS.length, game.chapter + 2));
+  const best = progress.best[ch.id]; if (!best || secs < best) progress.best[ch.id] = secs;
+  store.set('progress', progress);
+  audio.complete(); hud.setBlip(null); hud.setRoute(null);
+  hud.banner('Chapter complete', ch.outro, `Time ${fmt(secs)} &nbsp;·&nbsp; Walked ${dist} m &nbsp;·&nbsp; Jumps ${player.jumps - game.jumps0}`, 6500);
+  const next = game.chapter + 1;
+  setTimeout(() => {
+    if (game.state !== 'play') return;
+    if (next < CHAPTERS.length) panel(`<h2>${ch.title}: done</h2><p>${ch.outro}</p><div class="menu">
+      <button data-go="next" class="primary">Next: ${CHAPTERS[next].title}</button><button data-go="free">Keep exploring (free roam)</button><button data-go="title">Title screen</button></div>`, { next });
+    else panel(`<h2>The end</h2><p>You walked the whole campus, gate to river and back. Free roam is open, and every clip can be replayed from the map spots.</p><div class="menu">
+      <button data-go="free" class="primary">Free roam</button><button data-go="title">Title screen</button></div>`);
+  }, 6800);
+  game.chapter = -1;
+}
+const fmt = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// letterboxed clip from the owner's videos
+function cutscene(clipName, title, sub) {
+  return new Promise(async (resolve) => {
+    const v = $('cutvideo');
+    game.state = 'cutscene'; document.exitPointerLock?.();
+    await fade(true);
+    show('hud', false); show('touch', false); show('cutscene', true);
+    $('cut-caption').querySelector('.c1').textContent = sub || 'XLRI Jamshedpur';
+    $('cut-caption').querySelector('.c2').textContent = title || '';
+    v.src = `assets/clips/${clipName}.mp4`; v.currentTime = 0;
+    let done = false;
+    const end = async () => {
+      if (done) return; done = true; removeEventListener('keydown', onKey); v.removeEventListener('ended', end); $('cutscene').removeEventListener('pointerdown', end);
+      await fade(true); v.pause(); show('cutscene', false); show('hud', true); show('touch', IS_TOUCH); game.state = 'play';
+      await fade(false); resolve();
+    };
+    const onKey = (e) => { if (e.code === 'Space' || e.code === 'Escape' || e.code === 'Enter' || e.code === 'KeyE') end(); };
+    v.addEventListener('ended', end); addEventListener('keydown', onKey); $('cutscene').addEventListener('pointerdown', end);
+    v.play().catch(() => setTimeout(end, 300));
+    await fade(false);
+    setTimeout(end, 12000); // safety
+  });
+}
+
+function dialogue(lines, sNpc) {
+  return new Promise((resolve) => {
+    let i = -1, timer = null;
+    const next = () => {
+      clearTimeout(timer); i++;
+      if (i >= lines.length) { removeEventListener('keydown', onKey); removeEventListener('pointerdown', onPtr); hud.subtitle(null); hud.prompt(null); resolve(); return; }
+      const [sp, text] = lines[i];
+      hud.subtitle(sp, text); audio.talk();
+      if (sNpc) sNpc.c.play(sp === 'You' ? 'Idle' : 'Talk', { fade: 0.3 });
+      player.char.play(sp === 'You' ? 'Talk' : 'Idle', { fade: 0.3 }); player.lockAnim = true;
+      hud.prompt(`<kbd>${IS_TOUCH ? 'TAP' : 'E'}</kbd> continue`);
+      timer = setTimeout(next, 2500 + text.length * 45);
+    };
+    const onKey = (e) => { if (['KeyE', 'Space', 'Enter'].includes(e.code)) next(); };
+    const onPtr = (e) => { if (!e.target.closest('#tbtns,#stick')) next(); };
+    addEventListener('keydown', onKey); setTimeout(() => addEventListener('pointerdown', onPtr), 200);
+    next();
+  }).then(() => { player.lockAnim = false; });
+}
+
+// ---------------- panels ----------------
+function panel(html, ctx = {}) {
+  const box = $('panelbox'); box.innerHTML = html; show('panel', true); document.exitPointerLock?.();
+  const prev = game.state; game.state = game.state === 'title' ? 'title' : 'panel';
+  box.onclick = (e) => {
+    const b = e.target.closest('[data-go],[data-ch]'); if (!b) return; audio.ui();
+    const go = b.dataset.go;
+    if (b.dataset.ch) { show('panel', false); show('title', false); startChapter(+b.dataset.ch); return; }
+    if (go === 'back') { show('panel', false); game.state = prev === 'panel' ? 'play' : prev; if (game.state === 'paused') show('pause', true); if (game.state === 'play') { show('hud', true); } return; }
+    if (go === 'next') { show('panel', false); startChapter(ctx.next); return; }
+    if (go === 'free') { show('panel', false); show('title', false); startFree(); return; }
+    if (go === 'title') { show('panel', false); toTitle(); return; }
+  };
+  box.onchange = (e) => {
+    const el = e.target; const k = el.dataset.set; if (!k) return;
+    if (k === 'quality') { settings.quality = el.value; store.set('settings', settings); box.querySelector('.note').textContent = 'Reloading to apply…'; setTimeout(() => location.reload(), 400); return; }
+    if (k === 'volume') { settings.volume = +el.value; audio.setVolume(settings.volume); }
+    if (k === 'sens') { settings.sens = +el.value; cam.sens = 0.0024 * settings.sens; }
+    if (k === 'invertY') { settings.invertY = el.checked; cam.invertY = el.checked; }
+    if (k === 'night') { settings.night = el.value === 'night'; world.setNight(settings.night); }
+    store.set('settings', settings);
+  };
+  box.oninput = box.onchange;
+}
+
+function chaptersPanel() {
+  const items = CHAPTERS.map((c, i) => {
+    const locked = i + 1 > progress.unlocked && !Q.has('unlock');
+    const best = progress.best[c.id] ? ` · best ${fmt(progress.best[c.id])}` : '';
+    return `<div class="chap ${locked ? 'locked' : ''}" data-ch="${i}"><img src="assets/clips/${c.poster}.jpg" alt=""><div><div class="n">Chapter ${i + 1}${progress.done[c.id] ? ' · done' : ''}${best}</div><div class="t">${c.title}</div><div class="d">${locked ? 'Finish the previous chapter to unlock.' : c.blurb}</div></div></div>`;
+  }).join('');
+  panel(`<h2>Chapters</h2>${items}<div class="menu"><button data-go="free">Free roam</button><button data-go="back" class="back">Back</button></div>`);
+}
+
+function controlsPanel() {
+  const rows = IS_TOUCH
+    ? [['Move', 'Left stick'], ['Look', 'Drag on the right side'], ['Run', 'RUN button (hold)'], ['Jump', 'JUMP'], ['Talk / watch', 'E'], ['Menu', '☰']]
+    : [['Move', 'W A S D or arrow keys'], ['Look', 'Mouse (click the game first)'], ['Sprint', 'Hold Shift'], ['Walk / jog', 'C toggles walking'], ['Jump', 'Space'], ['Talk / watch / skip', 'E'], ['Map', 'M'], ['Pause', 'Esc']];
+  panel(`<h2>Controls</h2>${rows.map(([a, b]) => `<div class="row"><b>${a}</b><span>${b}</span></div>`).join('')}<div class="menu"><button data-go="back" class="back">Back</button></div>`);
+}
+
+function settingsPanel() {
+  const opt = (v, l, cur) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${l}</option>`;
+  panel(`<h2>Settings</h2>
+    <div class="row"><b>Graphics</b><select data-set="quality">${opt('low', 'Low (laptops, phones)', settings.quality)}${opt('medium', 'Medium', settings.quality)}${opt('high', 'High (gaming PC)', settings.quality)}</select></div>
+    <div class="row"><b>Time of day</b><select data-set="night">${opt('day', 'Late afternoon', settings.night ? 'night' : 'day')}${opt('night', 'Night', settings.night ? 'night' : 'day')}</select></div>
+    <div class="row"><b>Volume</b><input type="range" min="0" max="1" step="0.05" value="${settings.volume}" data-set="volume"></div>
+    <div class="row"><b>Mouse sensitivity</b><input type="range" min="0.3" max="2.5" step="0.1" value="${settings.sens}" data-set="sens"></div>
+    <div class="row"><b>Invert look up/down</b><input type="checkbox" ${settings.invertY ? 'checked' : ''} data-set="invertY"></div>
+    <p class="note" style="opacity:.7;font-size:13px">Changing graphics reloads the page.</p>
+    <div class="menu"><button data-go="back" class="back">Back</button></div>`);
+}
+
+function pause(on) {
+  if (on && game.state === 'play') { game.state = 'paused'; show('pause', true); document.exitPointerLock?.(); }
+  else if (!on && game.state === 'paused') { game.state = 'play'; show('pause', false); }
+}
+
+function openMap(on) {
+  if (on && (game.state === 'play' || game.state === 'paused')) { game.mapFrom = game.state; game.state = 'map'; show('pause', false); show('bigmap', true); hud.openBig(player); document.exitPointerLock?.(); }
+  else if (!on && game.state === 'map') { show('bigmap', false); hud.big.open = false; game.state = game.mapFrom === 'paused' ? 'paused' : 'play'; if (game.state === 'paused') show('pause', true); }
+}
+
+// ---------------- input ----------------
+addEventListener('keydown', (e) => {
+  if (e.repeat && e.code !== 'KeyW') { keys.add(e.code); return; }
+  keys.add(e.code);
+  if (e.code === 'Escape' || e.code === 'KeyP') { if (game.state === 'map') openMap(false); else if (game.state === 'play') pause(true); else if (game.state === 'paused') pause(false); }
+  if (e.code === 'KeyM') { if (game.state === 'map') openMap(false); else openMap(true); }
+  if (e.code === 'KeyC' && game.state === 'play') { player.walkMode = !player.walkMode; hud.prompt(player.walkMode ? 'Walking' : 'Jogging'); setTimeout(() => hud.prompt(null), 900); }
+  if (e.code === 'KeyE' && game.state === 'play' && !game.busy && game.replay) { const st = game.replay; game.replay = null; arrive(st); }
+  if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code) && game.state === 'play') e.preventDefault();
+});
+addEventListener('keyup', (e) => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
+canvas.addEventListener('click', () => { if (game.state === 'play' && !IS_TOUCH) canvas.requestPointerLock?.(); audio.init(); });
+document.addEventListener('pointerlockchange', () => {
+  const was = mouseLocked; mouseLocked = document.pointerLockElement === canvas;
+  show('clickhint', !mouseLocked && !IS_TOUCH);
+  if (was && !mouseLocked && game.state === 'play') pause(true);
+});
+addEventListener('mousemove', (e) => { if (mouseLocked && game.state === 'play') cam.look(e.movementX, e.movementY); });
+// mouse drag look without pointer lock as a fallback
+let dragLook = null;
+canvas.addEventListener('mousedown', (e) => { if (!mouseLocked) dragLook = [e.clientX, e.clientY]; });
+addEventListener('mouseup', () => { dragLook = null; });
+addEventListener('mousemove', (e) => { if (dragLook && !mouseLocked && game.state === 'play') { cam.look(e.clientX - dragLook[0], e.clientY - dragLook[1]); dragLook = [e.clientX, e.clientY]; } });
+
+// touch: stick + look + buttons
+const touch = { mx: 0, my: 0, sprint: false, jump: false, stickId: null, lookId: null, lx: 0, ly: 0 };
+if (IS_TOUCH) {
+  document.body.classList.add('touch');
+  const stick = $('stick'), knob = $('knob');
+  stick.addEventListener('pointerdown', (e) => { touch.stickId = e.pointerId; stick.setPointerCapture(e.pointerId); moveStick(e); });
+  stick.addEventListener('pointermove', (e) => { if (e.pointerId === touch.stickId) moveStick(e); });
+  const endStick = (e) => { if (e.pointerId !== touch.stickId) return; touch.stickId = null; touch.mx = touch.my = 0; knob.style.transform = ''; };
+  stick.addEventListener('pointerup', endStick); stick.addEventListener('pointercancel', endStick);
+  function moveStick(e) {
+    const r = stick.getBoundingClientRect(); let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+    const m = r.width / 2, d = Math.hypot(dx, dy); if (d > m) { dx *= m / d; dy *= m / d; }
+    touch.mx = dx / m; touch.my = dy / m; knob.style.transform = `translate(${dx}px,${dy}px)`;
+  }
+  canvas.addEventListener('pointerdown', (e) => { if (e.clientX > innerWidth * 0.35) { touch.lookId = e.pointerId; touch.lx = e.clientX; touch.ly = e.clientY; } });
+  canvas.addEventListener('pointermove', (e) => { if (e.pointerId === touch.lookId && game.state === 'play') { cam.look((e.clientX - touch.lx) * 1.6, (e.clientY - touch.ly) * 1.6); touch.lx = e.clientX; touch.ly = e.clientY; } });
+  canvas.addEventListener('pointerup', (e) => { if (e.pointerId === touch.lookId) touch.lookId = null; });
+  const btn = (id, down, up) => { const b = $(id); b.addEventListener('pointerdown', (e) => { e.preventDefault(); down(); }); if (up) { b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); } };
+  btn('t-jump', () => { touch.jump = true; });
+  btn('t-sprint', () => { touch.sprint = true; }, () => { touch.sprint = false; });
+  btn('t-act', () => { if (game.state === 'play' && !game.busy && game.replay) { const st = game.replay; game.replay = null; arrive(st); } else dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' })); });
+  btn('t-menu', () => { if (game.state === 'play') pause(true); });
+}
+
+// menus
+$('titlemenu').addEventListener('click', (e) => {
+  const a = e.target.closest('button')?.dataset.act; if (!a) return; audio.init(); audio.ui();
+  if (a === 'play') { const ci = Math.min(progress.unlocked - 1, CHAPTERS.length - 1); show('title', false); startChapter(progress.done[CHAPTERS[ci].id] ? 0 : ci); }
+  if (a === 'chapters') chaptersPanel();
+  if (a === 'free') { show('title', false); startFree(); }
+  if (a === 'controls') controlsPanel();
+  if (a === 'settings') settingsPanel();
+});
+$('pausemenu').addEventListener('click', (e) => {
+  const a = e.target.closest('button')?.dataset.act; if (!a) return; audio.ui();
+  if (a === 'resume') pause(false);
+  if (a === 'map') openMap(true);
+  if (a === 'chapters') { show('pause', false); game.state = 'paused'; chaptersPanel(); }
+  if (a === 'controls') { show('pause', false); controlsPanel(); }
+  if (a === 'settings') { show('pause', false); settingsPanel(); }
+  if (a === 'quit') { show('pause', false); toTitle(); }
+});
+
+// ---------------- loop ----------------
+const clock = new THREE.Clock();
+let frames = 0, fpsT = 0, fps = 60;
+function loop() {
+  requestAnimationFrame(loop);
+  const dt = Math.min(0.05, clock.getDelta());
+  frames++; fpsT += dt; if (fpsT > 1) { fps = frames / fpsT; frames = 0; fpsT = 0; }
+  if (!player) return;
+  const t = clock.elapsedTime;
+  const playing = game.state === 'play';
+  // input -> world move direction relative to the camera
+  let fx = 0, sx = 0;
+  if (playing && !game.busy) {
+    if (keys.has('KeyW') || keys.has('ArrowUp')) fx += 1;
+    if (keys.has('KeyS') || keys.has('ArrowDown')) fx -= 1;
+    if (keys.has('KeyD') || keys.has('ArrowRight')) sx += 1;
+    if (keys.has('KeyA') || keys.has('ArrowLeft')) sx -= 1;
+    if (IS_TOUCH && (touch.mx || touch.my)) { fx = -touch.my; sx = touch.mx; }
+  }
+  const [cfx, cfz] = cam.forward(); const rx = -cfz, rz = cfx;
+  const input = {
+    mx: cfx * fx + rx * sx, mz: cfz * fx + rz * sx,
+    sprint: keys.has('ShiftLeft') || keys.has('ShiftRight') || touch.sprint,
+    jump: playing && (keys.has('Space') || touch.jump),
+  };
+  touch.jump = false;
+  if (Math.hypot(input.mx, input.mz) > 1) { const l = Math.hypot(input.mx, input.mz); input.mx /= l; input.mz /= l; }
+  if (game.state === 'play' || game.state === 'cutscene' || game.state === 'title') {
+    player.update(dt, input);
+    npcs.update(dt, player, camera);
+  }
+  marks.update(t);
+  cam.update(dt, player);
+  world.followSun(player.pos);
+  if (playing) {
+    hud.area(player, dt);
+    updateRoute(dt);
+    // mission trigger
+    const st = currentStop();
+    if (st && !game.busy && !game.free) {
+      const [x, z] = W(...st.at);
+      if (Math.hypot(player.pos.x - x, player.pos.z - z) < st.r) reachStop();
+    }
+    // replay spots in free roam
+    if (game.free && !game.busy) {
+      let near = null;
+      for (const b of hud.blips) if (Math.hypot(player.pos.x - b.x, player.pos.z - b.z) < (b.stop.r || 5)) near = b.stop;
+      if (near !== game.replay) { game.replay = near; hud.prompt(near ? `<kbd>E</kbd> Watch: ${near.name}` : null); }
+    }
+    hud.drawMinimap(player, cam.yaw);
+  }
+  audio.update(dt, settings.night);
+  renderer.render(scene, camera);
+  if (Q.has('fps')) document.title = `${fps.toFixed(0)} fps`;
+  if (Q.has('shot') && t > (+Q.get('shot') || 3)) window.DONE = true;
+}
+
+load().then(() => {
+  game.state = 'title';
+  show('loading', false);
+  requestAnimationFrame(loop);
+  // test hooks: ?play=1 starts chapter 1, ?free=1 free roam, ?at=E,N&b=bearing teleports
+  if (Q.has('play')) { startChapter(+Q.get('play') - 1 || 0).then(() => teleport()); }
+  else if (Q.has('free')) { startFree(); teleport(); }
+  else toTitle();
+  function teleport() {
+    if (!Q.get('at')) return; const [e, n] = Q.get('at').split(',').map(Number); const [x, z] = W(e, n);
+    player.place(x, z, +(Q.get('b') || 0)); cam.snapBehind(player); if (Q.get('yaw')) cam.yaw += +Q.get('yaw');
+  }
+}).catch((e) => { console.error(e); $('loadtext').textContent = 'Could not load: ' + e.message; });
+void bearingToHeading;

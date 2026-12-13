@@ -1,0 +1,159 @@
+// Story characters, walking pedestrians and groups of students around campus.
+import * as THREE from 'three';
+import { Character, randomLook } from './chars.js';
+import { W } from './world.js';
+
+export const bearingToHeading = (deg) => Math.PI - THREE.MathUtils.degToRad(deg);
+
+const STUDENT_M = ['Casual_Male', 'Casual2_Male', 'Casual3_Male', 'Casual_Bald'];
+const STUDENT_F = ['Casual_Female', 'Casual2_Female', 'Casual3_Female'];
+const ANY = [...STUDENT_M, ...STUDENT_F, ...STUDENT_M, ...STUDENT_F, 'Suit_Male', 'OldClassy_Male', 'Doctor_Female_Young'];
+const rnd = (a) => a[Math.floor(Math.random() * a.length)];
+const GUARD_LOOK = { skin: '#7a4b31', Shirt: '#2c3440', Vest: '#232a33', Pants: '#232a33', Hat: '#1d2129' };
+
+// Gathering spots from the owner's notes on the campus vlogs: [E, N, count, kind]
+const GROUPS = [
+  [-88, -236, 3, 'talk'], [-72, -250, 3, 'talk'], [-66, -225, 2, 'talk'], // LC1 steps and garden
+  [10, 292, 4, 'talk'], [18, 288, 3, 'talk'], [36, 280, 3, 'talk'],          // LC2 forecourt, kerb
+  [47.5, -253.5, 2, 'talk'],                          // Bishu / Nescafe
+  [55, 115, 2, 'talk'], [62, 150, 1, 'talk'],                                 // GMP lawns
+  [86, 338, 2, 'talk'], [80, 345, 2, 'talk'],                                // IC steps / forecourt
+  [-28, -232, 2, 'talk'],                                                    // Admin corridor
+  [108, -350, 3, 'cricket'], [114, -346, 2, 'cricket'],                      // practice on the ground
+  [13, -296, 2, 'talk'], [9, -210, 2, 'talk'],                               // main avenue
+];
+
+export class NPCs {
+  constructor(scene, world, nav, quality) {
+    this.scene = scene; this.world = world; this.nav = nav; this.q = quality;
+    this.story = []; this.peds = []; this.groups = [];
+    this.cam = null; this._v = new THREE.Vector3();
+  }
+
+  build() {
+    // gate guards in dark uniform
+    for (const [e, n, b] of [[17.2, -307.5, 90], [28.5, -306.5, 270], [31, 392, 200]]) {
+      const c = new Character('Worker_Male', { look: GUARD_LOOK });
+      const [x, z] = W(e, n); c.root.position.set(x, 0, z); c.root.rotation.y = bearingToHeading(b);
+      c.play('Idle'); c.mixer.setTime(Math.random() * 3); this.scene.add(c.root);
+      this.groups.push({ c, x, z, kind: 'guard' }); this.world.col.addCircle(x, z, 0.35);
+    }
+    for (const [e, n, cnt, kind] of GROUPS) {
+      const [cx, cz] = W(e, n);
+      for (let i = 0; i < cnt; i++) {
+        const a = (i / cnt) * Math.PI * 2 + Math.random() * 0.4, r = cnt === 1 ? 0 : 0.75 + Math.random() * 0.2;
+        const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
+        const c = new Character(kind === 'cricket' ? rnd(STUDENT_M) : rnd(ANY));
+        c.root.position.set(x, kind === 'sit' ? 0 : 0, z);
+        c.root.rotation.y = Math.atan2(cx - x, cz - z) + (cnt === 1 ? Math.random() * 6 : 0);
+        const anim = kind === 'sit' ? (i % 2 ? 'SitTalk' : 'SitIdle') : kind === 'cricket' ? (i % 3 === 0 ? 'PickUp' : 'Idle') : (i % 2 ? 'Talk' : 'Idle');
+        c.play(anim); c.mixer.setTime(Math.random() * 4);
+        if (kind === 'sit') c.root.position.y = -0.02;
+        this.scene.add(c.root); this.groups.push({ c, x, z, kind });
+        if (kind !== 'sit') this.world.col.addCircle(x, z, 0.3);
+      }
+    }
+    // people seated at Bishu's tables (pergola centred on landm.bishuTables)
+    const [be, bn] = this.world.data.landm.bishuTables;
+    const seats = [[-2.4, -1.6, 1], [-2.0, -1.6, -1], [2.4, 1.6, 1], [2.8, 1.6, -1], [-2.4, 1.6, -1], [2.4, -1.6, 1]];
+    for (const [lx, lz, side] of seats) {
+      const x = be + lx, z = -bn + lz + side * 0.62;
+      const c = new Character(rnd(ANY));
+      c.root.position.set(x, 0.0, z); c.root.rotation.y = side > 0 ? Math.PI : 0;
+      c.play(Math.random() < 0.5 ? 'SitTalk' : 'SitIdle'); c.mixer.setTime(Math.random() * 4);
+      this.scene.add(c.root); this.groups.push({ c, x, z, kind: 'sit' });
+    }
+    const N = this.q.peds;
+    for (let i = 0; i < N; i++) this.spawnPed(null, true);
+  }
+
+  // story NPC for a mission stop
+  addStory(stop) {
+    const npc = stop.npc; if (!npc) return null;
+    const look = npc.role === 'guard' ? GUARD_LOOK : npc.role === 'professor' ? { skin: '#8d5a3b', hair: '#3b3b3b', Black: '#2b3346', Shirt: '#e8eef5' } : null;
+    const c = new Character(npc.model, look ? { look } : {});
+    const [x, z] = W(...npc.at);
+    c.root.position.set(x, 0, z); c.root.rotation.y = bearingToHeading(npc.face || 0);
+    c.play(npc.anim || 'Idle'); this.scene.add(c.root);
+    const s = { c, x, z, stop, base: c.root.rotation.y, anim: npc.anim || 'Idle' };
+    this.story.push(s); this.world.col.addCircle(x, z, 0.35);
+    return s;
+  }
+
+  clearStory() { for (const s of this.story) this.scene.remove(s.c.root); this.story = []; }
+
+  spawnPed(near, initial = false) {
+    const nodes = this.nav.nodes; let id = -1;
+    for (let tries = 0; tries < 30 && id < 0; tries++) {
+      const k = Math.floor(Math.random() * nodes.length); const n = nodes[k];
+      if (near) {
+        const d = Math.hypot(n.x - near.x, n.z - near.z);
+        if (d < 45 || d > 110) continue;
+      }
+      if (!this.world.insideCampus(n.x, n.z, 1)) continue;
+      id = k;
+    }
+    if (id < 0) return;
+    const n = nodes[id];
+    const pair = Math.random() < 0.45;
+    const members = [];
+    for (let m = 0; m < (pair ? 2 : 1); m++) {
+      const c = new Character(rnd(ANY), { look: randomLook() });
+      c.play('Walk', { speed: 0.95 }); c.mixer.setTime(Math.random());
+      this.scene.add(c.root); members.push(c);
+    }
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const p = { members, from: id, to: rnd(n.edges.length ? n.edges : [id]), t: Math.random(), speed: 1.15 + Math.random() * 0.35, side, lane: Math.max(0.6, n.w / 2 - 0.8 - Math.random() * 0.6), wait: 0 };
+    if (initial) p.t = Math.random();
+    this.peds.push(p);
+  }
+
+  update(dt, player, camera) {
+    const px = player.pos.x, pz = player.pos.z;
+    const nodes = this.nav.nodes;
+    // pedestrians walk the road graph, keeping to one side of the road
+    for (let i = this.peds.length - 1; i >= 0; i--) {
+      const p = this.peds[i];
+      const a = nodes[p.from], b = nodes[p.to];
+      const L = Math.max(0.01, Math.hypot(b.x - a.x, b.z - a.z));
+      const lead = p.members[0];
+      const dPlayer = Math.hypot(lead.root.position.x - px, lead.root.position.z - pz);
+      // step aside for the player
+      let slow = 1; if (dPlayer < 1.6) slow = 0.3;
+      p.t += (p.speed * slow * dt) / L;
+      if (p.t >= 1) {
+        p.t = 0; const prev = p.from; p.from = p.to;
+        const opts = nodes[p.from].edges.filter((e) => e !== prev);
+        p.to = opts.length ? rnd(opts) : prev;
+      }
+      const a2 = nodes[p.from], b2 = nodes[p.to];
+      const dx = b2.x - a2.x, dz = b2.z - a2.z, l2 = Math.hypot(dx, dz) || 1;
+      const nx = -dz / l2, nz = dx / l2, hd = Math.atan2(dx, dz);
+      p.members.forEach((c, m) => {
+        const off = p.side * (p.lane + m * 0.75);
+        const x = a2.x + dx * p.t + nx * off, z = a2.z + dz * p.t + nz * off;
+        c.root.position.set(x, 0, z);
+        let d = hd - c.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
+        c.root.rotation.y += d * Math.min(1, dt * 6);
+        const dist = Math.hypot(x - px, z - pz);
+        c.root.visible = dist < this.q.far * 0.6;
+        if (dist < 70) c.update(dt); else if (dist < 140) c.update(dt * (Math.random() < 0.25 ? 4 : 0));
+      });
+      if (dPlayer > 160) { p.members.forEach((c) => this.scene.remove(c.root)); this.peds.splice(i, 1); this.spawnPed(player.pos); }
+    }
+    for (const g of this.groups) {
+      const d = Math.hypot(g.x - px, g.z - pz);
+      g.c.root.visible = d < this.q.far * 0.55;
+      if (d < 60) g.c.update(dt);
+    }
+    // story NPCs turn to face the player when near
+    for (const s of this.story) {
+      const d = Math.hypot(s.x - px, s.z - pz);
+      const want = d < 7 ? Math.atan2(px - s.x, pz - s.z) : s.base;
+      let dd = want - s.c.root.rotation.y; dd = Math.atan2(Math.sin(dd), Math.cos(dd));
+      s.c.root.rotation.y += dd * Math.min(1, dt * 4);
+      if (d < 90) s.c.update(dt);
+    }
+    void camera;
+  }
+}

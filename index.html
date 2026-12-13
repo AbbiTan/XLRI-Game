@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>XLRI: Campus Days</title>
+<link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<!-- loading -->
+<div id="loading" class="screen">
+  <div class="load-box">
+    <div class="brand">XLRI <span>Campus Days</span></div>
+    <div class="bar"><div id="loadbar"></div></div>
+    <div id="loadtext">Loading the campus…</div>
+  </div>
+</div>
+
+<!-- title -->
+<div id="title" class="screen hidden">
+  <video id="titlevideo" muted loop playsinline preload="auto"></video>
+  <div class="title-shade"></div>
+  <div class="title-box">
+    <div class="brand big">XLRI <span>Campus Days</span></div>
+    <div class="tag">A walk through XLRI Jamshedpur</div>
+    <div class="menu" id="titlemenu">
+      <button data-act="play" class="primary">Start story</button>
+      <button data-act="chapters">Chapters</button>
+      <button data-act="free">Free roam</button>
+      <button data-act="controls">Controls</button>
+      <button data-act="settings">Settings</button>
+    </div>
+  </div>
+</div>
+
+<!-- generic panel (chapters / controls / settings) -->
+<div id="panel" class="screen hidden"><div class="panel-box" id="panelbox"></div></div>
+
+<!-- pause -->
+<div id="pause" class="screen hidden">
+  <div class="panel-box">
+    <h2>Paused</h2>
+    <div class="menu" id="pausemenu">
+      <button data-act="resume" class="primary">Resume</button>
+      <button data-act="map">Map</button>
+      <button data-act="chapters">Chapters</button>
+      <button data-act="controls">Controls</button>
+      <button data-act="settings">Settings</button>
+      <button data-act="quit">Quit to title</button>
+    </div>
+  </div>
+</div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="minimap-wrap"><canvas id="minimap" width="220" height="220"></canvas><div id="mm-n">N</div></div>
+  <div id="topright">
+    <div id="chapter-label"></div>
+    <div id="objective-count"></div>
+  </div>
+  <div id="objective"></div>
+  <div id="area"><div class="area-name"></div><div class="area-sub">XLRI JAMSHEDPUR</div></div>
+  <div id="subtitle"></div>
+  <div id="prompt"></div>
+  <div id="banner"><div class="b-title"></div><div class="b-sub"></div><div class="b-stats"></div></div>
+  <div id="clickhint">Click to look around · Esc for menu</div>
+</div>
+
+<!-- full map -->
+<div id="bigmap" class="screen hidden"><canvas id="bigmapcanvas"></canvas><div class="bigmap-hint">M or Esc to close · scroll to zoom · drag to pan</div></div>
+
+<!-- cutscene -->
+<div id="cutscene" class="hidden">
+  <div class="bars top"></div><div class="bars bottom"></div>
+  <video id="cutvideo" muted playsinline preload="auto"></video>
+  <div id="cut-caption"><div class="c1"></div><div class="c2"></div></div>
+  <div id="cut-skip">Space / tap to skip</div>
+</div>
+
+<!-- touch controls -->
+<div id="touch" class="hidden">
+  <div id="stick"><div id="knob"></div></div>
+  <div id="tbtns">
+    <button id="t-jump">JUMP</button>
+    <button id="t-sprint">RUN</button>
+    <button id="t-act">E</button>
+    <button id="t-menu">☰</button>
+  </div>
+</div>
+
+<div id="fade"></div>
+<script src="dist/game.js"></script>
+</body>
+</html>
