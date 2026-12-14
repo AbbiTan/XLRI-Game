@@ -70,6 +70,14 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); if (!
     check('arriving at the first stop triggers it', s2.busy || s2.stop > 0 || s2.state === 'cutscene', `state ${s2.state}, busy ${s2.busy}, stop ${s2.stop}`);
   }
 
+  // 5. walkers: navmesh crowd is live, people actually move, nobody walks into a building
+  await X(() => { __XLRI__.hold(true); __XLRI__.free(); __XLRI__.view('avenue'); __XLRI__.advance(1); });
+  const w0 = await X(() => __XLRI__.walkers());
+  const w1 = await X(() => { __XLRI__.advance(6); return __XLRI__.walkers(); });
+  let moved = 0; for (let i = 0; i < Math.min(w0.at.length, w1.at.length); i++) if (Math.hypot(w0.at[i][0] - w1.at[i][0], w0.at[i][1] - w1.at[i][1]) > 2) moved++;
+  check('walkers use the navmesh and move', w1.navmesh && w1.count >= 8 && moved >= w1.count * 0.5, `${w1.count} walkers, ${moved} moved >2 m in 6 s`);
+  check('no walker inside a building', w1.inBuilding === 0, `${w1.inBuilding} inside`);
+
   check('no console or page errors', errs.length === 0, errs.slice(0, 5).join(' | '));
   fs.writeFileSync(`${OUT}/report.json`, JSON.stringify({ quality: q, when: new Date().toISOString(), worst, results, errors: errs }, null, 2));
   console.log(failed ? `${failed} check(s) failed` : 'all checks passed');

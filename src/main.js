@@ -12,6 +12,7 @@ import { Player } from './player.js';
 import { ChaseCam } from './camera.js';
 import { Nav } from './nav.js';
 import { NPCs, bearingToHeading, GROUPS as NPC_SPOTS } from './npcs.js';
+import { CampusCrowd } from './crowd.js';
 import { HUD } from './hud.js';
 import { Audio } from './audio.js';
 import * as TX from './textures.js';
@@ -25,8 +26,8 @@ const IS_TOUCH = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in wi
 // ---------------- settings & progress ----------------
 const PRESETS = {
   low: { grass: null, npcFar: 60, shadows: 0, shadowExtent: 50, far: 260, trees: 0.45, peds: 10, pixel: 1, aa: false, msaa: 0, ao: false, shafts: false, treeNear: 18, treeMid: 70, treeFar: 140 },
-  medium: { grass: { near: 12, far: 30, nearDensity: 55, farDensity: 7 }, npcFar: 85, shadows: 2048, shadowExtent: 60, far: 380, trees: 0.75, peds: 18, pixel: 1.25, aa: true, msaa: 4, ao: true, shafts: true, shaftSteps: 16, treeNear: 35, treeMid: 110, treeFar: 180 },
-  high: { grass: { near: 16, far: 40, nearDensity: 70, farDensity: 9 }, npcFar: 110, shadows: 4096, shadowExtent: 80, far: 520, trees: 1, peds: 28, pixel: 2, aa: true, msaa: 4, ao: true, shafts: true, shaftSteps: 24, treeNear: 50, treeMid: 140, treeFar: 230 },
+  medium: { grass: { near: 12, far: 30, nearDensity: 55, farDensity: 7 }, npcFar: 85, shadows: 2048, shadowExtent: 60, far: 380, trees: 0.75, peds: 24, pixel: 1.25, aa: true, msaa: 4, ao: true, shafts: true, shaftSteps: 16, treeNear: 35, treeMid: 110, treeFar: 180 },
+  high: { grass: { near: 16, far: 40, nearDensity: 70, farDensity: 9 }, npcFar: 110, shadows: 4096, shadowExtent: 80, far: 520, trees: 1, peds: 40, pixel: 2, aa: true, msaa: 4, ao: true, shafts: true, shaftSteps: 24, treeNear: 50, treeMid: 140, treeFar: 230 },
 };
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem('xlri.' + k)) ?? d; } catch { return d; } },
@@ -48,7 +49,21 @@ const quality = PRESETS[settings.quality] || PRESETS.medium;
 // ---------------- renderer ----------------
 const canvas = $('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.aa, powerPreference: 'high-performance' });
-const pixelRatio = () => Math.min(devicePixelRatio, quality.pixel, Math.max(1, 1920 / innerWidth));
+const pixelRatio = () => Math.min(devicePixelRatio, quality.pixel, Math.max(1, 1920 / innerWidth)) * resScale;
+// Dynamic resolution: hold ~60 fps by trimming the render size in small steps (never below 65%),
+// and grow it back when there is headroom. Off for automated runs (?seed) and with ?dynres=0.
+let resScale = 1, resT = 0, resFrames = 0;
+const DYNRES = !Q.has('seed') && Q.get('dynres') !== '0';
+function dynamicResolution(dt) {
+  if (!DYNRES) return;
+  resT += dt; resFrames++;
+  if (resT < 1.5) return;
+  const f = resFrames / resT; resT = 0; resFrames = 0;
+  const prev = resScale;
+  if (f < 54) resScale = Math.max(0.65, resScale * (f < 40 ? 0.85 : 0.93));
+  else if (f > 59 && resScale < 1) resScale = Math.min(1, resScale * 1.05);
+  if (resScale !== prev) { renderer.setPixelRatio(pixelRatio()); renderer.setSize(innerWidth, innerHeight); post?.setSize(); }
+}
 renderer.setPixelRatio(pixelRatio());
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -91,7 +106,9 @@ async function load() {
   await charsP;
   marks.addStatues(statue);
   nav = new Nav(world);
-  npcs = new NPCs(scene, world, nav, quality); npcs.build();
+  npcs = new NPCs(scene, world, nav, quality);
+  try { npcs.crowd = await CampusCrowd.create(world, quality.peds * 2 + 4); } catch (e) { console.warn('navmesh unavailable, walkers use the road graph', e); }
+  npcs.build();
   world.applyReflections(); // landmarks and vehicles exist now
   player = new Player(scene, world);
   player.onStep = (k) => audio.step(k, world.onRoad(player.pos.x, player.pos.z) ? 'road' : 'grass');
@@ -410,6 +427,7 @@ function loop() {
   frames++; fpsT += dt; if (fpsT > 1) { fps = frames / fpsT; frames = 0; fpsT = 0; }
   if (!player || held) return; // held: the test API drives time itself (see __XLRI__.advance)
   step(dt); render();
+  if (game.state === 'play') dynamicResolution(dt);
 }
 function render() { renderer.info.reset(); draw(); }
 // one simulation step; the real-time loop and the test API both call this
@@ -484,7 +502,7 @@ window.__XLRI__ = {
       at: [+player.pos.x.toFixed(2), +(-player.pos.z).toFixed(2)], bearing: +b.toFixed(1), anim: player.char.currentName,
       speed: +player.speed.toFixed(2), distance: +player.distance.toFixed(1), quality: settings.quality, fps: +fps.toFixed(1), t: +simT.toFixed(2) };
   },
-  stats() { const i = renderer.info; return { calls: i.render.calls, tris: i.render.triangles, geometries: i.memory.geometries, textures: i.memory.textures, programs: i.programs?.length ?? 0 }; },
+  stats() { const i = renderer.info; return { resScale: +resScale.toFixed(2), calls: i.render.calls, tris: i.render.triangles, geometries: i.memory.geometries, textures: i.memory.textures, programs: i.programs?.length ?? 0 }; },
   teleport(e, n, bearing = 0) { const [x, z] = W(e, n); player.place(x, z, bearing); cam.snapBehind(player); cam.update(0.016, player); },
   view(name) { const v = VIEWS[name]; if (!v) throw new Error('no view ' + name); this.teleport(...v); return v; },
   camera(o = {}) { if (o.yaw != null) cam.yaw += o.yaw; if (o.pitch != null) cam.pitch = o.pitch; if (o.dist != null) cam.dist = cam.curDist = o.dist; cam.idle = -100; },
@@ -495,6 +513,10 @@ window.__XLRI__ = {
   chapter(i = 0) { return startChapter(i); },
   free() { startFree(); },
   save: () => JSON.parse(JSON.stringify(progress)),
+  walkers() { // navmesh pedestrians: positions, and how many ended up inside a building footprint
+    const w = npcs.peds.flatMap((p) => (p.crowd ? p.members.map((m) => m.c.root.position) : []));
+    return { navmesh: !!npcs.crowd, count: w.length, inBuilding: w.filter((q) => world.inBuilding(q.x, q.z, 0)).length, at: w.map((q) => [+q.x.toFixed(1), +q.z.toFixed(1)]) };
+  },
   collisionDump: () => world.col.dump(world.col.staticCount),
   objective() { const st = currentStop(); return st ? { name: st.name, at: st.at, r: st.r } : null; },
   feet() { // lowest ankle height above the ground (m): catches sinking or floating feet

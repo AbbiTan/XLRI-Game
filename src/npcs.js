@@ -28,6 +28,7 @@ export class NPCs {
     this.scene = scene; this.world = world; this.nav = nav; this.q = quality;
     this.story = []; this.peds = []; this.groups = [];
     this.cam = null; this._v = new THREE.Vector3();
+    this.crowd = null; // CampusCrowd (Recast/Detour), set by main.js when the navmesh loads
   }
 
   build() {
@@ -82,7 +83,82 @@ export class NPCs {
 
   clearStory() { for (const s of this.story) this.scene.remove(s.c.root); this.story = []; }
 
+  // ---- walkers on the navmesh (preferred) ----
+  pickGoal(from) {
+    const nodes = this.nav.nodes;
+    for (let k = 0; k < 10; k++) {
+      let gx, gz; const r = Math.random();
+      if (r < 0.6) { const n = nodes[Math.floor(Math.random() * nodes.length)]; const o = (Math.random() < 0.5 ? -1 : 1) * Math.max(0.6, n.w / 2 - 0.9); gx = n.x + o * 0.7; gz = n.z + o * 0.7; }
+      else if (r < 0.85) { const g = GROUPS[Math.floor(Math.random() * GROUPS.length)]; const [x, z] = W(g[0], g[1]); const a = Math.random() * 6.28; gx = x + Math.cos(a) * 2.6; gz = z + Math.sin(a) * 2.6; }
+      else { gx = from.x + (Math.random() - 0.5) * 140; gz = from.z + (Math.random() - 0.5) * 140; }
+      const d = Math.hypot(gx - from.x, gz - from.z);
+      if (d < 25 || d > 240 || !this.world.insideCampus(gx, gz, 2)) continue;
+      const t = this.crowd.reachable(from, gx, gz); if (t) return t;
+    }
+    return null;
+  }
+
+  spawnWalker(near) {
+    const nodes = this.nav.nodes; let at = null;
+    for (let tries = 0; tries < 40 && !at; tries++) {
+      const n = nodes[Math.floor(Math.random() * nodes.length)];
+      if (near) { const d = Math.hypot(n.x - near.x, n.z - near.z); if (d < 45 || d > 110) continue; }
+      if (!this.world.insideCampus(n.x, n.z, 2)) continue;
+      const o = (Math.random() < 0.5 ? -1 : 1) * Math.max(0.6, n.w / 2 - 0.9) * 0.7;
+      at = this.crowd.snap(n.x + o, n.z + o);
+    }
+    if (!at) return;
+    const goal = this.pickGoal(at); if (!goal) return;
+    const speed = 1.1 + Math.random() * 0.4, members = [];
+    for (let m = 0; m < (Math.random() < 0.45 ? 2 : 1); m++) {
+      const agent = this.crowd.add(at.x + m * 0.7, at.z, speed + (m ? 0.05 : 0)); if (!agent) continue;
+      agent.requestMoveTarget(goal);
+      const c = new Character(rnd(ANY), { look: randomLook() });
+      c.play('Walk', { speed: 0.95 }); c.mixer.setTime(Math.random());
+      c.root.position.set(at.x, 0, at.z); this.scene.add(c.root);
+      members.push({ c, agent, still: 0 });
+    }
+    if (members.length) this.peds.push({ crowd: true, members, goal, wait: 0 });
+  }
+
+  retarget(p) {
+    const lead = p.members[0].agent.position();
+    const goal = this.pickGoal(lead); if (!goal) return false;
+    p.goal = goal; for (const m of p.members) { m.agent.requestMoveTarget(goal); m.still = 0; }
+    return true;
+  }
+
+  updateWalkers(dt, px, pz) {
+    this.crowd.update(dt, px, pz);
+    for (let i = this.peds.length - 1; i >= 0; i--) {
+      const p = this.peds[i]; if (!p.crowd) continue;
+      const lp = p.members[0].agent.position();
+      if (p.wait > 0) { p.wait -= dt; if (p.wait <= 0) this.retarget(p); }
+      else if (Math.hypot(lp.x - p.goal.x, lp.z - p.goal.z) < 1.8) {
+        if (Math.random() < 0.4) { p.wait = 2 + Math.random() * 5; for (const m of p.members) m.agent.requestMoveVelocity({ x: 0, y: 0, z: 0 }); }
+        else this.retarget(p);
+      }
+      for (const m of p.members) {
+        const pos = m.agent.position(), v = m.agent.velocity(), sp = Math.hypot(v.x, v.z), c = m.c;
+        c.root.position.set(pos.x, 0, pos.z);
+        if (sp > 0.12) { let d = Math.atan2(v.x, v.z) - c.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); c.root.rotation.y += d * Math.min(1, dt * 5); }
+        if (sp > 0.25) c.play('Walk', { speed: Math.min(1.35, Math.max(0.6, sp / 1.35)), fade: 0.35 });
+        else c.play('Idle', { fade: 0.45 });
+        // stuck (blocked doorway, crowd jam): give up on this goal
+        if (p.wait <= 0 && sp < 0.08) { m.still += dt; if (m.still > 5) this.retarget(p); } else m.still = 0;
+        const dist = Math.hypot(pos.x - px, pos.z - pz);
+        this.vis(c, dist);
+        if (dist < 70) c.update(dt); else if (dist < 140) c.update(dt * (Math.random() < 0.25 ? 4 : 0));
+      }
+      if (Math.hypot(lp.x - px, lp.z - pz) > 170) {
+        for (const m of p.members) { this.scene.remove(m.c.root); this.crowd.remove(m.agent); }
+        this.peds.splice(i, 1); this.spawnWalker({ x: px, z: pz });
+      }
+    }
+  }
+
   spawnPed(near, initial = false) {
+    if (this.crowd) return this.spawnWalker(near);
     const nodes = this.nav.nodes; let id = -1;
     for (let tries = 0; tries < 30 && id < 0; tries++) {
       const k = Math.floor(Math.random() * nodes.length); const n = nodes[k];
@@ -118,9 +194,10 @@ export class NPCs {
   update(dt, player, camera) {
     const px = player.pos.x, pz = player.pos.z;
     const nodes = this.nav.nodes;
-    // pedestrians walk the road graph, keeping to one side of the road
+    if (this.crowd) this.updateWalkers(dt, px, pz);
+    // fallback: pedestrians walk the road graph, keeping to one side of the road
     for (let i = this.peds.length - 1; i >= 0; i--) {
-      const p = this.peds[i];
+      const p = this.peds[i]; if (p.crowd) continue;
       const a = nodes[p.from], b = nodes[p.to];
       const L = Math.max(0.01, Math.hypot(b.x - a.x, b.z - a.z));
       const lead = p.members[0];
