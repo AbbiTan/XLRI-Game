@@ -90,6 +90,19 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); if (!
   await p.keyboard.press('KeyE'); for (let i = 0; i < 5; i++) { await p.waitForTimeout(400); await X(() => __XLRI__.advance(0.3)); }
   await p.waitForTimeout(800); const b2 = await X(() => __XLRI__.advance(0.2));
   check('sits on a Bishu bench with chai', b1.anim === 'SitTea' && b2.anim === 'Idle' && !b2.busy, `${b1.anim}, then ${b2.anim}`);
+  // hostel room scenes: the night in (sit beside Abhinav, the intro lines start) and the party (dance), then out
+  await X(() => __XLRI__.hall(true, 'hostel')); await p.waitForFunction(() => __XLRI__.hallState().inside, null, { timeout: 30000 });
+  await X(() => __XLRI__.roomMode('chill')); await p.waitForTimeout(300);
+  await X(() => { __XLRI__.hallTeleport(-0.6, -0.95, 270); __XLRI__.advance(0.2); __XLRI__.sit(); });
+  for (let i = 0; i < 16; i++) await X(() => __XLRI__.advance(0.25));
+  const hs1 = await X(() => ({ s: __XLRI__.hallState(), chat: __XLRI__.chat(), anim: __XLRI__.state().anim }));
+  await X(() => __XLRI__.roomMode('party')); await p.waitForTimeout(300);
+  await X(() => { __XLRI__.dance(true); for (let i = 0; i < 4; i++) __XLRI__.advance(0.25); });
+  const hs2 = await X(() => __XLRI__.state());
+  await X(() => __XLRI__.hall(false)); await p.waitForFunction(() => !__XLRI__.hallState().inside, null, { timeout: 30000 }); await p.waitForTimeout(500);
+  const hs3 = await X(() => __XLRI__.advance(0.2));
+  check('hostel scenes: night in with Abhinav, party, leave', hs1.s.seated && !!hs1.chat && hs2.anim === 'Dance' && hs3.state === 'play' && !hs3.busy,
+    `seated ${hs1.anim}, line "${hs1.chat?.line?.[1] || ''}", party anim ${hs2.anim}`);
   await p.keyboard.press('Escape'); await p.waitForTimeout(300);
   const paused = (await X(() => __XLRI__.state())).state;
   check('Esc pauses', paused === 'paused', paused);

@@ -496,6 +496,8 @@ async function leaveHall() {
   game.busy = true; player.locked = true; hud.prompt(null);
   await fade(true);
   if (player.seat) standUp(true);
+  if (player.dancing) stopDance();
+  stopChat(); if (hall.mode && hall.mode !== 'solo') { hall.setMode('solo', player); audio.party?.(false); }
   scene.add(player.root);
   player.col = world.col; player.groundAt = world.stepAt; player.floor = 0; cam.col = world.col; cam.groundAt = world.stepAt; cam.ceilAt = null;
   activeScene = scene; inside = false; hallNear = null;
@@ -556,6 +558,7 @@ function updateSeat(dt) {
       seatAnim = { mode: 'settle', t: 0, seat: s.seat, from: player.seatLift };
       const [ox, oz] = rot(s.seat.heading, 0, -0.01); player.pos.set(s.seat.x - ox, 0, s.seat.z - oz);
       player.char.play(s.seat.clip, { fade: 0.3 }); player.holdProp(s.seat.clip === 'SitTea' ? 'chai' : s.seat.prop); game.busy = false;
+      if (inside && s.seat.scene && !s.seat.introDone) { const L = hall.lines?.('intro', s.seat); if (L) { s.seat.introDone = true; startChat(L, { view: hall.introView?.(s.seat), seat: s.seat }); } }
       hud.prompt(`<kbd>${IS_TOUCH ? 'ACT' : 'E'}</kbd> stand up &nbsp; <kbd>${IS_TOUCH ? 'PHONE' : 'Q'}</kbd> phone &nbsp; mouse to look around`); setTimeout(() => { if (player.seat && !game.busy) hud.prompt(null); }, 4500);
     }
   } else if (s.mode === 'settle' || s.mode === 'unclap') { // ease the lift across the cross-fade into the seated clip
@@ -569,6 +572,58 @@ function updateSeat(dt) {
     if (s.t >= 4.2) { player.char.play(s.seat.clip, { fade: 0.4 }); seatAnim = { mode: 'unclap', t: 0, seat: s.seat, from: player.seatLift }; }
   }
 }
+// ---------------- indoor scenes: lines that play out while she carries on, dancing, switching a room's scene ----------------
+// chat: [[speaker, text], ...] shown one after another on simulation time; view: a camera shot held while they play
+let chat = null, chatWait = 8, chatAmb = 0;
+function startChat(lines, { view = null, seat = null, ambient = false } = {}) {
+  stopChat();
+  chat = { lines, i: -1, t: 0, seat, ambient };
+  if (view && seat && player.seat === seat) { chat.back = cam.cine; cam.cine = { ...view, free: true }; }
+}
+function stopChat() {
+  if (!chat) return;
+  if (chat.cur) hall?.speak?.(chat.cur, false);
+  if (chat.back && player.seat === chat.seat && !player.phoneOn) { cam.cine = chat.back; cam.cine.started = false; }
+  chat = null; hud.subtitle(null); chatWait = 7 + Math.random() * 5;
+}
+function updateChat(dt) {
+  if (!inside || !hall?.lines) { if (chat) stopChat(); return; }
+  if (!chat) {
+    const amb = hall.lines('ambient'); if (!amb?.length) return;
+    chatWait -= dt; if (chatWait > 0) return;
+    // two or three lines at a time, carrying on where the last ones stopped
+    const n = 2 + (Math.random() < 0.4 ? 1 : 0), pick = []; for (let k = 0; k < n; k++) pick.push(amb[(chatAmb + k) % amb.length]);
+    chatAmb = (chatAmb + n) % amb.length; startChat(pick, { ambient: true }); return;
+  }
+  chat.t -= dt; if (chat.t > 0) return;
+  if (chat.cur) hall.speak?.(chat.cur, false);
+  chat.i++;
+  if (chat.i >= chat.lines.length) return stopChat();
+  const [sp, text] = chat.lines[chat.i]; chat.cur = sp; chat.t = 2.4 + text.length * 0.05;
+  hud.subtitle(sp, text); audio.talk(); hall.speak?.(sp, true);
+}
+function startDance() {
+  player.dancing = true; player.locked = true; player.lockAnim = true; player.char.play('Dance', { fade: 0.3 }); hallNear = null;
+}
+function stopDance() {
+  if (!player.dancing) return;
+  player.dancing = false; player.locked = false; player.lockAnim = false; player.char.play('Idle', { fade: 0.3 }); hallNear = null;
+}
+const SCENE_TITLES = { chill: ['Night in with Abhinav', 'A series on the laptop, smokes and gossip. Sit on the bed beside him (E).'], party: ['Room party, MDP', 'The gang is here. E to dance; the speaker by the bed ends it.'], solo: ['Your room, MDP Residence', 'Back to normal. The laptop and the speaker start a scene again.'] };
+async function switchMode(m) {
+  if (!hall.setMode || game.busy) return;
+  game.busy = true; player.locked = true; hud.prompt(null); hallNear = null;
+  await fade(true);
+  stopChat(); if (player.dancing) stopDance(); if (player.seat) standUp(true);
+  const e = hall.setMode(m, player); player.col = hall.col;
+  player.place(e.x, e.z, e.bearing); cam.snapBehind(player); cam.update(0.016, player);
+  audio.party?.(m === 'party'); chatWait = m === 'party' ? 2 : 6; chatAmb = 0;
+  renderer.compile(hall.scene, camera);
+  player.locked = false; game.busy = false;
+  await fade(false);
+  const [title, sub] = SCENE_TITLES[m]; hud.banner(title, sub, '', 3600);
+}
+
 // Bishu: the benches either side of each table (the pergola's frame is centred on landm.bishuTables)
 let benches = [], nearBench = null;
 function buildBenches() {
@@ -611,6 +666,9 @@ function hallAction() {
   if (player.seat) { if (seatAnim && seatAnim.mode !== 'down' && seatAnim.mode !== 'up') seatAnim = null; return standUp(); }
   const ld = hall.levelDoorAt?.(player.pos.x, player.pos.z); if (ld) return changeLevel(ld);
   if (hall.level !== 'balcony' && Math.hypot(player.pos.x - hall.door.x, player.pos.z - hall.door.z) < 1.7) return leaveHall();
+  if (player.dancing) return stopDance();
+  const act = hall.actionAt?.(player.pos.x, player.pos.z);
+  if (act) return act.dance ? startDance() : switchMode(act.mode);
   const s = hall.nearestSeat(player.pos.x, player.pos.z); if (s) sitDown(s);
 }
 // task stops (chapter 4): done once she has settled into the right kind of seat
@@ -768,11 +826,12 @@ function step(dt) {
     side?.update(dt, player, { inside, busy: game.busy && !player.seat });
     coop.update(dt, player, inside ? curDoor?.key || 'inside' : 'campus', activeScene);
     if (!inside) { npcs.update(dt, player, camera); meeting?.update(dt); }
-    else if (hall.update(dt, player.pos) === 'applause') {
+    else if (hall.update(dt, player.pos, player) === 'applause') {
       audio.applause(4);
       if (player.seat && !game.busy && !seatAnim) { player.char.play('SitClap', { fade: 0.35 }); seatAnim = { mode: 'clap', t: 0, seat: player.seat, from: player.seatLift }; }
     }
-    updateSeat(dt);
+    updateSeat(dt); updateChat(dt);
+    if (player.dancing && Math.hypot(input.mx, input.mz) > 0.1) stopDance();
   }
   // she glances where the camera looks (or at whatever a scene points her to), less so when running
   {
@@ -798,6 +857,8 @@ function step(dt) {
       const ld = hall.levelDoorAt?.(player.pos.x, player.pos.z);
       if (ld) p = 'seat:' + ld.label;
       else if (hall.level !== 'balcony' && Math.hypot(player.pos.x - hall.door.x, player.pos.z - hall.door.z) < 1.7) p = 'exit';
+      else if (player.dancing) p = 'seat:stop dancing';
+      else if (hall.actionAt?.(player.pos.x, player.pos.z)) p = 'seat:' + hall.actionAt(player.pos.x, player.pos.z).label;
       else if ((nearSeat = hall.nearestSeat(player.pos.x, player.pos.z))) p = 'seat:' + (nearSeat.label || 'sit down');
     }
     taskCheck();
@@ -887,6 +948,9 @@ window.__XLRI__ = {
   hallState() { return { inside, level: hall?.level, place: seatPlace(), seatAnim: seatAnim?.mode || null, task: currentStop()?.task?.sit || null, seated: !!player.seat, near: hallNear, phase: hall?.phase, people: hall?.people.length, seats: hall?.seats.length, floor: +player.floor.toFixed(2), y: +player.y.toFixed(2) }; },
   hallTeleport(x, z, bearing = 0) { player.place(x, z, bearing); cam.snapBehind(player); cam.update(0.016, player); },
   phone() { togglePhone(); return player.phoneOn; },
+  roomMode(m) { return switchMode(m); },
+  dance(on = true) { if (on) startDance(); else stopDance(); return !!player.dancing; },
+  chat() { return chat ? { line: chat.lines[chat.i], i: chat.i, n: chat.lines.length } : null; },
   hallApplause() { if (hall) hall.next = hall.t; },
   sit() { if (!inside) return false; const s = hall.nearestSeat(player.pos.x, player.pos.z, 3); if (s) sitDown(s); return !!s; },
   stand() { standUp(); },

@@ -82,6 +82,36 @@ export class Audio {
     }
   }
 
+  // party music: a 120 bpm loop (kick, clap, hats, a bassline and chord stabs), scheduled a little ahead
+  party(on) {
+    if (!this.ctx) return;
+    if (!on) { clearInterval(this.partyTimer); this.partyTimer = null; if (this.partyOut) { this.partyOut.gain.setTargetAtTime(0, this.ctx.currentTime, 0.2); const o = this.partyOut; setTimeout(() => o.disconnect(), 1500); this.partyOut = null; } return; }
+    if (this.partyTimer) return;
+    const C = this.ctx, out = C.createGain(); out.gain.value = 0.55; out.connect(this.master); this.partyOut = out;
+    const lp = C.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600; lp.connect(out);   // muffled a little, as through a cheap speaker
+    const step = 60 / 120 / 4; let n = 0, next = C.currentTime + 0.1;
+    const BASS = [55, 0, 55, 65.4, 0, 55, 73.4, 0, 49, 0, 49, 58.3, 0, 49, 65.4, 0], CH = [[220, 277, 330], [196, 247, 294]];
+    const hit = (t, freq, dur, type, vol, dest = lp, slide = 0) => {
+      const o = C.createOscillator(), g = C.createGain(); o.type = type; o.frequency.setValueAtTime(freq, t); if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + dur);
+      g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur); o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + 0.02);
+    };
+    const noise = (t, dur, f0, vol, type = 'highpass') => {
+      const s = C.createBufferSource(); s.buffer = this.noise; const f = C.createBiquadFilter(); f.type = type; f.frequency.value = f0;
+      const g = C.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur); s.connect(f); f.connect(g); g.connect(lp); s.start(t, Math.random(), dur + 0.02);
+    };
+    this.partyTimer = setInterval(() => {
+      while (next < C.currentTime + 0.12) {
+        const k = n % 16, bar = Math.floor(n / 16) % 2;
+        if (k % 4 === 0) hit(next, 150, 0.28, 'sine', 0.9, lp, 45);
+        if (k === 4 || k === 12) noise(next, 0.16, 1200, 0.35, 'bandpass');
+        if (k % 2 === 1) noise(next, 0.04, 7000, 0.12);
+        if (BASS[k]) hit(next, BASS[k] * (bar ? 0.89 : 1), step * 1.6, 'sawtooth', 0.22);
+        if (k === 2 || k === 10) for (const f of CH[bar]) hit(next, f, 0.18, 'square', 0.035);
+        next += step; n++;
+      }
+    }, 25);
+  }
+
   update(dt, night) {
     if (!this.ctx) return;
     this.nextBird -= dt;

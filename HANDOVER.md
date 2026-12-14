@@ -186,13 +186,18 @@ Sources are in `assets/source/{characters,hero_base,mocap}`.
     - Side stairs at x ±(10.6..12.6). Exit door at `HALL_DOOR {x:0, z:BACK−0.9}`.
     - **Only one floor so far** (the user wants a balcony; see section 9).
   - **`classroom.js`**: LC2.
-    - 4 tiers, 60 seats with SitWrite, desks with name cards, whiteboards, projector screen, and a professor (OldClassy_Male) playing Talk.
+    - 4 tiers, 60 seats with SitWrite, desks with name cards, whiteboards, projector screen.
+    - **Class scene:** Abhinav sits in row 1 at x 0; the seat on his left (x −0.9, `scene:'class'`, label "sit beside Abhinav") is kept for her. The professor (OldClassy_Male) runs `plan` (lectern → class → right board, writing the next line of `wbLines` as he goes, redrawn on a canvas → class). `lines('intro'|'ambient')`, `speak()`, `introView()` (two-shot across the desk); seated beside him she looks at the professor (`player.lookTarget`).
     - Door at `{x:7.9, z:BACK−0.8}`.
   - **`hostel.js`**: her room.
     - HX 1.9, ZW −2.6, ZD 2.6, CEIL 3.1.
     - Bed seat with LieRead plus a book prop (`direct:true`); desk seat with SitWrite.
-    - Freestanding wardrobe in the left back corner, shelf, posters, rotating fan, barred window.
-    - **The user wants this moved to MDP Residence, with a built-in almirah and a wall counter-desk; see section 9.**
+    - In MDP, built-in almirah, counter desk, shelf, posters, fan, barred window.
+    - **Three scenes, `setMode('solo'|'chill'|'party', player)`**, started from objects in the room (`actionAt`): her laptop at the desk end starts the night in; the speaker by the bed starts or ends the party. Each mode has its own Collision (`this.cols`) and lights (night window, tube off).
+      - chill: stool + laptop playing `ShowScreen`, Abhinav on the bed smoking (`Smoker`), her seat beside him (`scene:'chill'`); seated she watches the screen and smokes too. Intro lines, then ambient ones.
+      - party: five friends dancing, two on the bed talking, Abhinav dancing, `PartyLights` (orbiting coloured lamps, mirror ball, fairy lights), cans and a pizza box, `audio.party(true)` (a synthesised 120 bpm loop). E on the floor: dance (`startDance`/`stopDance` in main.js; moving stops it).
+  - **`scenes.js`**: `Smoke` (CPU point particles with a soft-disc shader), `Smoker` (cigarette on the right hand; every `every` s two-bone IK brings the hand to the mouth, the ember brightens, an exhale follows), `ShowScreen` (canvas "series" with subtitles and the red N), `PartyLights`.
+  - **Indoor lines (main.js):** `startChat(lines, {view, seat})` / `updateChat(dt)` on simulation time. When she settles into a seat with `seat.scene`, `hall.lines('intro')` plays once with `hall.introView(seat)` held as the camera; afterwards `hall.lines('ambient')` plays two or three lines every 7–12 s. `hall.speak(name, on)` lets a speaker switch to SitTalk.
 - **Collision** (`collision.js`): segments, circles and polygons on a grid.
   - **Gotcha:** the camera's `firstHit` only tests segments that belong to polygons. Walls that should block the camera must be `addPolygon(pts, {solid:false})`; `addWall` or `addSegment` are ignored by the camera.
   - Each interior has `col` (player) and `camCol` (camera).
@@ -227,7 +232,7 @@ Sources are in `assets/source/{characters,hero_base,mocap}`.
 
 ## 6. Test API (`window.__XLRI__`), used by the tests
 
-`state()`, `stats()`, `teleport(E,N,bearing)`, `view(name)` (gate/avenue/avenueBack/lc1/admin/bishu/lc2/lawn), `camera({yaw,pitch,dist})`, `input({mx,mz,sprint,jump})`, `hold(on)`, `advance(sec,input)`, `night(on)`, `chapter(i, stop)`, `meeting()`, `free()`, `hall(on,key)` (key tata|lc|hostel), `doors()`, `hallState()`, `hallTeleport(x,z,bearing)` (interior-local), `hallApplause()`, `sit()`, `stand()`, `benches()`, `bike(on)`, `probe(E,N)`, `bikes()`, `clipPose(name)`, `walkers()`, `collisionDump()`, `objective()`, `feet()`, `save()`.
+`state()`, `stats()`, `teleport(E,N,bearing)`, `view(name)` (gate/avenue/avenueBack/lc1/admin/bishu/lc2/lawn), `camera({yaw,pitch,dist})`, `input({mx,mz,sprint,jump})`, `hold(on)`, `advance(sec,input)`, `night(on)`, `chapter(i, stop)`, `meeting()`, `free()`, `hall(on,key)` (key tata|lc|hostel), `doors()`, `hallState()`, `hallTeleport(x,z,bearing)` (interior-local), `hallApplause()`, `sit()`, `stand()`, `benches()`, `roomMode(m)` (hostel scene), `dance(on)`, `chat()` (current line), `phone()`, `coop(o)`, `bike(on)`, `probe(E,N)`, `bikes()`, `clipPose(name)`, `walkers()`, `collisionDump()`, `objective()`, `feet()`, `save()`.
 
 Useful positions:
 - Tata door (E, N) = (92.23, −288.58); out point (92.71, −291.95), bearing 172.
@@ -391,10 +396,7 @@ The user sent 16 annotated screenshots and said more are coming. **Refer to the 
 
 **Note from the user's first screenshot:** "Forma", an open-source Rust 3D modelling engine for AI agents (MCP + CLI, exports GLB, GPL-3.0). This is a possible tool for generating watertight props such as stands, counters and railings. Evaluate it only if there is a real advantage; the code-built geometry already works fine. It is GPL, which is fine for the generated asset files.
 
-**User report of 14 Dec (late):** fixed in the batch above. Still to do from that message: three new scenes
-- a class in LC (Reet beside Abhinav, other students, professor lecturing)
-- MDP hostel room chill: Reet and Abhinav on the bed watching Netflix on a laptop, chatting, smoking
-- a hostel room party with friends (music, lights, dancing)
+**User report of 14 Dec (late):** fixed in the batch above, and the three scenes it asked for are built (class with Abhinav, night in with Netflix and smoking, room party); see `classroom.js`, `hostel.js`, `scenes.js` in section 5.
 
 ## 10. Pitfalls and lessons learned
 

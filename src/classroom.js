@@ -1,6 +1,8 @@
 // A case-discussion classroom in the Learning Centre: four tiers of long desks with name cards facing a
 // lecture floor, a whiteboard and a projector screen, a professor mid-session and students in their seats.
 // Same interface as the auditorium (hall.js), so main.js swaps it in the same way.
+// The scene: Abhinav has kept her a seat in the second row; the professor moves between the lectern, the
+// class and the whiteboard (and writes the session's frame up as he goes), and the class plays out in lines.
 // Room frame: x across, z from the front wall (-z) to the back wall with the door (+z), y up, metres.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -44,7 +46,7 @@ export class Classroom {
     this.groundAt = classGround;
     this.door = { x: 7.9, z: BACK - 0.8 };                 // stand here (inside) to leave
     this.entry = { x: 7.9, z: BACK - 2.0, bearing: 0 };
-    this.title = 'Classroom, Learning Centre'; this.sub = 'A session is on. Take any free seat, or press E at the door to leave.';
+    this.title = 'Classroom, Learning Centre'; this.sub = 'Class is on. Abhinav kept you a seat in the second row, middle. Or press E at the door to leave.';
     this.exitLabel = 'leave the classroom';
     this.seats = []; this.people = []; this.t = 0;
     this.build();
@@ -106,6 +108,11 @@ export class Classroom {
     // wood dado round the room
     add(worldUV(mergeGeometries([boxAt(0.04, 1.0, BACK - FRONT, -HW + 0.02, 0.5, (BACK + FRONT) / 2), boxAt(2 * HW, 1.0, 0.04, 0, 0.5, FRONT + 0.02)]), 0.6), M.panel, false);
 
+    // the right-hand board: the professor writes on it during the session (redrawn as he writes)
+    this.wbc = document.createElement('canvas'); this.wbc.width = 1024; this.wbc.height = 320;
+    this.wbTex = new THREE.CanvasTexture(this.wbc); this.wbTex.colorSpace = THREE.SRGBColorSpace; this.wbTex.anisotropy = 8;
+    this.wbLines = ['S: who buys? (segments)', 'T: which ones do we serve?', 'P: why us, every single day', 'Bishu Da = cheap + quick + near LC'];
+    this.wbDone = 0; this.wbProg = 0; this.drawBoard();
     // front: whiteboards either side, projector screen in the middle, lectern, a table
     for (const x of [-5.6, 5.6]) { add(boxAt(4.2, 1.3, 0.04, x, 1.75, FRONT + 0.04), M.board); add(boxAt(4.3, 0.05, 0.1, x, 1.07, FRONT + 0.08), M.metal); }
     const wb = TX.signTexture([
@@ -114,6 +121,7 @@ export class Classroom {
       { text: 'Case: a chai brand goes national', font: '500 40px "Comic Sans MS","Segoe Print",cursive', color: '#1b1b1f' },
     ], { bg: null, w: 1024, h: 320 }).texture;
     const wbt = add(new THREE.PlaneGeometry(4.0, 1.25), new THREE.MeshStandardMaterial({ map: wb, transparent: true, roughness: 0.3 }), false); wbt.position.set(-5.6, 1.75, FRONT + 0.065);
+    const wbr = add(new THREE.PlaneGeometry(4.0, 1.25), new THREE.MeshStandardMaterial({ map: this.wbTex, transparent: true, roughness: 0.3 }), false); wbr.position.set(5.6, 1.75, FRONT + 0.065);
     const scr = TX.signTexture([
       { text: 'XLRI', font: '900 120px Georgia,serif', color: '#1d3f8c' },
       { text: 'PGDM · Marketing Management I', font: '700 52px "Segoe UI",Arial', color: '#1b1b1f' },
@@ -147,10 +155,28 @@ export class Classroom {
     this.col.addCircle(3.0, -4.8, 0.5); this.col.addPolygon([[-3.4, -5.0], [-1.6, -5.0], [-1.6, -4.2], [-3.4, -4.2]]);
   }
 
+  drawBoard() {
+    const g = this.wbc.getContext('2d'); g.clearRect(0, 0, 1024, 320);
+    g.font = '600 50px "Comic Sans MS","Segoe Print",cursive'; g.textBaseline = 'top';
+    const cols = ['#1d3f8c', '#1d3f8c', '#1d3f8c', '#b3261e'];
+    for (let i = 0; i <= Math.min(this.wbDone, this.wbLines.length - 1); i++) {
+      g.save();
+      if (i === this.wbDone) { g.beginPath(); g.rect(0, 0, 40 + 960 * this.wbProg, 320); g.clip(); }
+      g.fillStyle = cols[i]; g.fillText(this.wbLines[i], 40, 20 + i * 74); g.restore();
+    }
+    this.wbTex.needsUpdate = true;
+  }
+
   populate(n = 34) {
     const S = this.scene, pick = (a) => a[Math.floor(Math.random() * a.length)];
     const cards = [];
-    const free = [...this.seats];
+    // Abhinav, second row, middle; the seat on his left is kept for her
+    const ab = this.seats.find((q) => q.row === 1 && Math.abs(q.x) < 0.05), mine = this.seats.find((q) => q.row === 1 && Math.abs(q.x + 0.9) < 0.05);
+    ab.taken = true; Object.assign(mine, { label: 'sit beside Abhinav', scene: 'class' });
+    this.abhinav = new Character('Hero_Arjun', { height: 1.76 }); this.abhinav.root.position.set(ab.x, ab.y + 0.02, ab.z); this.abhinav.root.rotation.y = Math.PI; S.add(this.abhinav.root);
+    this.abhinav.play('SitIdle'); this.people.push(this.abhinav); this.abSeat = ab; this.mySeat = mine;
+    const bag = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.03, 0.22), new THREE.MeshStandardMaterial({ color: 0x2b4a7a, roughness: 0.8 })); bag.position.set(ab.x + 0.05, ab.y + 0.795, ab.z - 0.8); S.add(bag);   // his notebook
+    const free = this.seats.filter((q) => q !== mine && !q.taken);
     for (let i = 0; i < n && free.length; i++) {
       const s = free.splice(Math.floor(Math.random() * free.length), 1)[0]; s.taken = true;
       const c = new Character(pick(STUDENTS)); c.root.position.set(s.x, s.y + 0.04, s.z); c.root.rotation.y = Math.PI; S.add(c.root);
@@ -167,6 +193,51 @@ export class Classroom {
     // the professor at the lectern, mid-sentence
     this.prof = new Character('OldClassy_Male'); this.prof.root.position.set(2.2, 0, -5.0); this.prof.root.rotation.y = -0.35; S.add(this.prof.root); this.prof.play('Talk');
     this.people.push(this.prof);
+    // his session: talk at the lectern, come forward to the class, write the next line on the board, back to the class
+    this.plan = [{ x: 2.2, z: -5.0, face: -0.35, act: 'Talk', dur: 9 }, { x: 0.4, z: -3.9, face: 0, act: 'Talk', dur: 11 },
+      { x: 4.4, z: -6.4, face: Math.PI, act: 'Interact', dur: 7, write: true }, { x: -0.6, z: -4.1, face: 0.15, act: 'Talk', dur: 10 }];
+    this.pi = 0; this.pt = 0; this.pwalk = false;
+  }
+  updateProf(dt) {
+    const p = this.prof, st = this.plan[this.pi], q = p.root.position;
+    if (this.pwalk) {
+      const dx = st.x - q.x, dz = st.z - q.z, d = Math.hypot(dx, dz);
+      if (d < 0.05) { this.pwalk = false; this.pt = 0; p.play(st.act, { fade: 0.4 }); return; }
+      const v = Math.min(d, dt * 1.05); q.x += dx / d * v; q.z += dz / d * v;
+      let h = Math.atan2(dx, dz) - p.root.rotation.y; h = Math.atan2(Math.sin(h), Math.cos(h)); p.root.rotation.y += h * Math.min(1, dt * 6);
+      return;
+    }
+    let h = st.face - p.root.rotation.y; h = Math.atan2(Math.sin(h), Math.cos(h)); p.root.rotation.y += h * Math.min(1, dt * 4);
+    this.pt += dt;
+    if (st.write && this.wbDone < this.wbLines.length) {   // the line appears as he writes it
+      this.wbProg = Math.min(1, Math.max(0, (this.pt - 0.8) / (st.dur - 1.6))); this.wbAcc = (this.wbAcc || 0) + dt;
+      if (this.wbAcc > 0.1) { this.wbAcc = 0; this.drawBoard(); }
+    }
+    if (this.pt >= st.dur) {
+      if (st.write && this.wbDone < this.wbLines.length) { this.wbProg = 1; this.drawBoard(); this.wbDone++; this.wbProg = 0; }
+      this.pi = (this.pi + 1) % this.plan.length; this.pwalk = true; p.play('Walk', { fade: 0.35, speed: 0.85 });
+    }
+  }
+  // the scene's lines: once she sits beside Abhinav (intro), then the lecture going on (ambient)
+  lines(kind) {
+    const beside = this.player?.seat === this.mySeat;
+    if (kind === 'intro') return [
+      ['Abhinav', '(whispers) You made it. He has not taken attendance yet.'], ['You', '(whispers) Phew. What did I miss?'], ['Abhinav', '(whispers) STP. Ten minutes on segmentation.'],
+      ['Professor', 'Ah, Ms. Reet. Since you have just joined us: who buys chai at Bishu Da?'], ['You', 'Students between classes, sir. Cheap, quick, two minutes from LC.'],
+      ['Professor', 'Exactly. That is a segment. Everyone, write that down.'], ['Abhinav', '(whispers) Nice save. Bishu after this?'], ['You', '(whispers) Obviously.']];
+    const L = [['Professor', 'A market is not everyone. It is the people you choose to serve.'], ['Professor', 'Segment, target, position. In that order, always.'],
+      ['Professor', 'Why would a student walk past three stalls to reach one? Think about it.'], ['Professor', 'Price is a signal. Ten rupees says something forty rupees does not.'],
+      ['Abhinav', '(whispers) Is this coming in the quiz?'], ['You', '(whispers) Everything comes in the quiz.'],
+      ['Professor', 'Read the case tonight. Cold calls start Monday.'], ['Professor', 'Positioning is a promise you can keep every single day.']];
+    return beside ? L : L.filter(([sp]) => sp === 'Professor');
+  }
+  speak(name, on) {
+    if (name === 'Abhinav') this.abhinav.play(on ? 'SitTalk' : 'SitIdle', { fade: 0.35 });
+  }
+  // while the intro plays: the two of them from the front, across the desk
+  introView(seat) {
+    if (seat.scene !== 'class') return null;
+    return { pos: new THREE.Vector3(seat.x - 1.25, seat.y + 1.6, seat.z - 1.65), at: new THREE.Vector3(seat.x + 0.45, seat.y + 0.95, seat.z), k: 2.4 };
   }
 
   seatView(seat) { return { pos: new THREE.Vector3(seat.x + 0.55, seat.y + 1.9, seat.z + 1.5), at: new THREE.Vector3(seat.x * 0.3, 1.8, FRONT), k: 2.2 }; }
@@ -178,5 +249,9 @@ export class Classroom {
     return best;
   }
   aisleBeside(seat) { return { x: seat.x, z: seat.z + 0.35 }; }   // step back from the desk into the row
-  update(dt) { this.t += dt; for (const c of this.people) c.update(dt); return null; }
+  update(dt, near, player) {
+    this.t += dt; this.player = player; if (this.prof) this.updateProf(dt);
+    // beside Abhinav she follows the professor round the room
+    if (player && this.prof) { const on = player.seat === this.mySeat && !player.phoneOn; this.profHead ||= new THREE.Vector3();
+      if (on) { player.lookTarget = this.profHead.copy(this.prof.root.position).setY(1.55); this.looking = true; } else if (this.looking) { if (player.lookTarget === this.profHead) player.lookTarget = null; this.looking = false; } } for (const c of this.people) c.update(dt); return null; }
 }
