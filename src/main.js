@@ -418,7 +418,7 @@ function controlsPanel() {
 function settingsPanel() {
   const opt = (v, l, cur) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${l}</option>`;
   panel(`<h2>Settings</h2>
-    <div class="row"><b>Graphics</b><select data-set="quality">${opt('low', 'Low (laptops, phones)', settings.quality)}${opt('medium', 'Medium', settings.quality)}${opt('high', 'High (gaming PC)', settings.quality)}${opt('ultra', 'Ultra (fast PC or Mac)', settings.quality)}</select></div>
+    <div class="row"><b>Graphics</b><select data-set="quality">${opt('low', 'Low (laptops, phones)', settings.quality)}${opt('medium', 'Medium', settings.quality)}${opt('high', 'High (gaming PC)', settings.quality)}${opt('ultra', 'Ultra (desktop graphics card)', settings.quality)}</select></div>
     <div class="row"><b>Time of day</b><select data-set="night">${opt('day', 'Late afternoon', settings.night ? 'night' : 'day')}${opt('night', 'Night', settings.night ? 'night' : 'day')}</select></div>
     <div class="row"><b>Volume</b><input type="range" min="0" max="1" step="0.05" value="${settings.volume}" data-set="volume"></div>
     <div class="row"><b>Mouse sensitivity</b><input type="range" min="0.3" max="2.5" step="0.1" value="${settings.sens}" data-set="sens"></div>
