@@ -140,10 +140,17 @@ const WIND = /* glsl */`
 `;
 export const treeUniforms = { uTime: { value: 0 }, uSunDirV: { value: new THREE.Vector3(0, 1, 0) }, uTransCol: { value: new THREE.Color(0xffc37a).multiplyScalar(1.1) } };
 
-export function windify(mat, flutter, translucent) {
+// near: leaves and bark close to the camera dissolve (screen-door dither, gone inside 1.2 m, solid past 3.5 m), so a
+// camera pushed into a canopy or behind a trunk still sees her. Colour materials only: the shadow pass keeps them whole.
+const NEAR_FADE = `
+  { float camD = length(vViewPosition), fk = clamp((camD - 1.2) / 2.3, 0.0, 1.0);
+    float dz = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    if (fk < 1.0 && dz > fk) discard; }`;
+export function windify(mat, flutter, translucent, near = false) {
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, treeUniforms);
     sh.vertexShader = 'uniform float uTime;\n' + (flutter ? '#define LEAF_FLUTTER\n' : '') + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + WIND);
+    if (near) sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\n' + NEAR_FADE);
     if (translucent) {
       sh.fragmentShader = 'uniform vec3 uSunDirV;\nuniform vec3 uTransCol;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `
         { // light through the leaves when looking towards the sun
@@ -153,7 +160,7 @@ export function windify(mat, flutter, translucent) {
         #include <opaque_fragment>`);
     }
   };
-  mat.customProgramCacheKey = () => 'tree' + (flutter ? 'f' : '') + (translucent ? 't' : '');
+  mat.customProgramCacheKey = () => 'tree' + (flutter ? 'f' : '') + (translucent ? 't' : '') + (near ? 'n' : '');
   return mat;
 }
 
@@ -172,8 +179,8 @@ export class Forest {
     for (const [name, sp] of Object.entries(SPECIES)) {
       const leafMap = tex(sp.leaf);
       const barkMap = tex(`${sp.bark}_color_1k.jpg`, true, [1, 4]), barkN = tex(`${sp.bark}_normal_1k.jpg`, false, [1, 4]);
-      const mLeaf = windify(new THREE.MeshStandardMaterial({ map: leafMap, color: sp.leafTint, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.8, alphaToCoverage: true }), true, true);
-      const mBark = windify(new THREE.MeshStandardMaterial({ map: barkMap, normalMap: barkN, color: sp.barkTint, roughness: 1 }), false, false);
+      const mLeaf = windify(new THREE.MeshStandardMaterial({ map: leafMap, color: sp.leafTint, vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.8, alphaToCoverage: true }), true, true, true);
+      const mBark = windify(new THREE.MeshStandardMaterial({ map: barkMap, normalMap: barkN, color: sp.barkTint, roughness: 1 }), false, false, true);
       const dLeaf = windify(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: leafMap, alphaTest: 0.5, side: THREE.DoubleSide }), false, false);
       const dBark = windify(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), false, false);
       for (let v = 0; v < VARIANTS; v++) {
