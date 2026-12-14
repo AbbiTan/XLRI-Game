@@ -131,7 +131,7 @@ Sources are in `assets/source/{characters,hero_base,mocap}`.
 ## 5. Code map (`src/`)
 
 - **`main.js`** (about 800 lines): the orchestrator.
-  - Settings and `PRESETS` (low/medium/high: grass, shadows, trees, pedestrians, MSAA, AO, sun shafts…).
+  - Settings and `PRESETS` (low/medium/high/ultra: grass, shadows, trees, pedestrians, MSAA, AO, sun shafts…). Ultra (`?q=ultra`) is PC/Mac-first: 8192 shadow map over 110 m, grass to 58 m, trees full detail to 75 m, 56 walkers; shadow size and MSAA are clamped to the GPU limits.
   - `load()` builds everything; `step(dt)` is the simulation; `render()`; input; touch; panels and menus.
   - Chapters: `startChapter`, `currentStop`, `arrive`, `reachStop` (guarded by `reaching`), `chapterComplete`, `cutscene` (video clips), `dialogue`.
   - Night: `setNight`, `toggleNight`.
