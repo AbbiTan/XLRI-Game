@@ -107,6 +107,7 @@ export class Landmarks {
     const n0 = this.group.children.length;
     this.entrances(); this.gateDesk(); this.libraryCorridor(); this.anniversaryWall(); this.gymStair();
     flatten(this.group.children.slice(n0));
+    this.placeProps();
     this.bodhiPlatform();
     packSigns();
   }
@@ -165,7 +166,8 @@ export class Landmarks {
     const B = Object.fromEntries(this.data.buildings.map((b) => [b.id, b.pts]));
     const face = (id, i, j = i + 1) => [B[id][i], B[id][j % B[id].length]];
     // MDP Residence: the white MDP RECEPTION porch spans the road; it is also the way up to her room
-    const rec = this.entrance(...face('mdp_road_wing', 3, 0), 0.55, { kind: 'porch', w: 2.6, pw: 6.5, depth: 15.4, landing: 3.2, h: 4.6, cols: 2, sign: 'MDP RECEPTION', signFg: '#8a2a3a', signBg: '#ffffff' });
+    const A = this.anchors = {};
+    const rec = A.mdp = this.entrance(...face('mdp_road_wing', 3, 0), 0.55, { kind: 'porch', w: 2.6, pw: 6.5, depth: 15.4, landing: 3.2, h: 4.6, cols: 2, sign: 'MDP RECEPTION', signFg: '#8a2a3a', signBg: '#ffffff' });
     { // columns on the far side of the road too, and the name on both sides for traffic
       for (const sx of [-1, 1]) signPlane(6, 0.36, [{ text: 'MDP RECEPTION', font: '800 84px "Segoe UI",Arial', color: '#8a2a3a' }], { bg: '#ffffff', w: 2048, h: 180 }, sx * 3.46, 4.6, 8, rec, sx * Math.PI / 2);
       for (const x of [-2.9, 2.9]) { cyl(0.18, 4.4, WHITE, x, 2.2, 7.0, rec, 14); }
@@ -177,17 +179,17 @@ export class Landmarks {
     // old campus
     this.entrance(...face('orient_medical', 3, 0), 0.5, { kind: 'door', w: 1.8, sign: 'ORIENT MEDICAL & COSMETICS', signBg: '#c62828', signFg: '#ffffff' });
     this.entrance(...face('orient_medical', 0, 1), 0.55, { kind: 'window', w: 2.2, sign: 'THYROCARE', signBg: '#2e7d32', signFg: '#ffffff', awning: 0x2e7d32 });
-    this.entrance([-11.6, -264.0], [-10.7, -283.6], 0.99, { kind: 'porch', w: 2.6, pw: 5.6, depth: 3.6, h: 3.6, sign: 'FR ENRIGHT RESIDENCE', signFg: '#7a1f1f' });
-    this.entrance(...face('nilima', 3, 0), 0.5, { kind: 'porch', w: 2.2, pw: 5, depth: 3, h: 3.4, sign: 'NILIMA ACHARJEE RESIDENCE', signFg: '#7a1f1f' });
+    A.enright = this.entrance([-11.6, -264.0], [-10.7, -283.6], 0.99, { kind: 'porch', w: 2.6, pw: 5.6, depth: 3.6, h: 3.6, sign: 'FR ENRIGHT RESIDENCE', signFg: '#7a1f1f' });
+    A.nilima = this.entrance(...face('nilima', 3, 0), 0.5, { kind: 'porch', w: 2.2, pw: 5, depth: 3, h: 3.4, sign: 'NILIMA ACHARJEE RESIDENCE', signFg: '#7a1f1f' });
     this.entrance(...face('infirmary', 0, 1), 0.3, { kind: 'porch', w: 2.4, pw: 5, depth: 3.4, h: 3.5, sign: 'INFIRMARY', signFg: '#b3261e', signBg: '#ffffff' });
-    this.entrance([-129.7, -313.0], [-131.4, -297.2], 0.47, { kind: 'grand', w: 3.0, pw: 8, depth: 5, h: 6.4, sign: 'ST. THOMAS RESIDENCE', signFg: '#1d3f8c' });
+    A.thomas = this.entrance([-129.7, -313.0], [-131.4, -297.2], 0.47, { kind: 'grand', w: 3.0, pw: 8, depth: 5, h: 6.4, sign: 'ST. THOMAS RESIDENCE', signFg: '#1d3f8c' });
     this.entrance(...face('gymnasium', 4, 5), 0.38, { kind: 'porch', w: 2.8, pw: 5.6, depth: 3, h: 3.6, sign: 'BADMINTON COURTS', signFg: '#1d3f8c', signBg: '#ffffff' });
     // LC1: the grand front between the two statues, and the covered back path from the hostel road
-    this.entrance([-80.6, -244.6], [-83.1, -227.1], 0.14, { kind: 'grand', w: 3.2, pw: 6.6, depth: 4.6, h: 6.0, cols: 4, sign: 'LEARNING CENTRE 1', signFg: '#2f3a4d', signBg: '#ecebe6' });
+    A.lc1 = this.entrance([-80.6, -244.6], [-83.1, -227.1], 0.14, { kind: 'grand', w: 3.2, pw: 6.6, depth: 4.6, h: 6.0, cols: 4, sign: 'LEARNING CENTRE 1', signFg: '#2f3a4d', signBg: '#ecebe6' });
     this.coveredWalk([-95, -289.0], [-95, -271.6], 3.0);
     this.entrance([-105.0, -273.4], [-83.7, -268.8], 0.47, { kind: 'door', w: 2.4 });
     // eateries: order at the windows
-    this.entrance(...face('bishu', 3, 0), 0.5, { kind: 'window', w: 2.6, sign: 'BISHU DA', signBg: '#b3261e', signFg: '#ffffff', awning: 0x2f5d3a });
+    A.bishu = this.entrance(...face('bishu', 3, 0), 0.5, { kind: 'window', w: 2.6, sign: 'BISHU DA', signBg: '#b3261e', signFg: '#ffffff', awning: 0x2f5d3a });
     this.entrance(...face('jampot', 3, 0), 0.5, { kind: 'window', w: 2.4, sign: 'CAFE JAMPOT', signBg: '#141414', signFg: '#f5c400', awning: 0x3a2a1a });
     this.entrance(...face('ayyers', 2, 3), 0.5, { kind: 'porch', w: 2.4, pw: 5, depth: 2.6, h: 3.4, roofMat: 0x1f5fbf, sign: "AIYER'S CAFE", signBg: '#1f5fbf', signFg: '#ffffff' });
     this.cycleStand(17.0, -220.5, 0, 9);     // cycles and bikes by the Faculty Offices road, opposite Aiyer's
@@ -458,6 +460,28 @@ export class Landmarks {
     // where to stand to go in, and where she comes back out (world x, z, and the compass bearing facing away)
     const d = new THREE.Vector3(0, 0, 1.6).applyMatrix4(g.matrixWorld), o = new THREE.Vector3(0, 0, 5.6).applyMatrix4(g.matrixWorld);
     this.lc2Door = { x: d.x, z: d.z, out: [o.x, o.z, ((Math.PI - Math.atan2(o.x - d.x, o.z - d.z)) * 180 / Math.PI + 360) % 360] };
+  }
+
+  // ---------------- image-to-3D props (src/props.js) on entrance frames: x along the face, z out, y up ----------------
+  prop(kind, g, x, y, z, ry = 0, solidToo = true) {
+    const P = Landmarks.props?.[kind]; if (!P || !g) return null;
+    const m = new THREE.Mesh(P.geo, P.mat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; g.add(m);
+    if (solidToo) { const b = P.geo.boundingBox; solid(this.world, m, 0, 0, b.max.x - b.min.x, b.max.z - b.min.z); }
+    return m;
+  }
+
+  placeProps() {
+    const A = this.anchors || {};
+    // Bishu da: the chai kettle on its stove at the serving window, steaming; a water cooler beside the window
+    const k = this.prop('kettle', A.bishu, -0.8, 1.05, 0.25, 0, false);
+    if (k) { k.updateMatrixWorld(true); (this.steamSpots ||= []).unshift(k.localToWorld(new THREE.Vector3(0, 0.42, 0))); }
+    this.prop('cooler', A.bishu, 2.05, 0, 0.33);
+    // drinking water and a notice board at the hostel and LC1 doors (porch floors: 0.3 m, grand: 0.45 m)
+    this.prop('cooler', A.mdp, -2.4, 0.3, 0.4); this.prop('board', A.mdp, 2.35, 0.3, 0.28);
+    this.prop('cooler', A.lc1, -2.5, 0.45, 0.4); this.prop('board', A.lc1, 2.55, 0.45, 0.28);
+    this.prop('cooler', A.enright, -2.2, 0.3, 0.4);
+    this.prop('cooler', A.nilima, -1.9, 0.3, 0.4);
+    this.prop('cooler', A.thomas, -2.6, 0.45, 0.4); this.prop('board', A.thomas, 2.9, 0.45, 0.28);
   }
 
   // ---------------- Bishu canteen pergola + Nescafe kiosk ----------------

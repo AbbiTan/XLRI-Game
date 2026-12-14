@@ -5,6 +5,7 @@ import data from './data/campus.json';
 import { CHAPTERS } from './data/missions.js';
 import { World, W } from './world.js';
 import { Landmarks } from './landmarks.js';
+import { loadProps } from './props.js';
 import { batchStatic } from './batch.js';
 import { Grass } from './grass.js';
 import { Effects } from './fx.js';
@@ -116,12 +117,14 @@ async function load() {
   const bar = $('loadbar'), txt = $('loadtext');
   const set = (f, t) => { bar.style.width = `${Math.round(f * 100)}%`; if (t) txt.textContent = t; };
   const charsP = loadCharacters((f) => { charFrac = f; });
+  const propsP = loadProps();
   let charFrac = 0;
   world = new World(scene, data, quality, renderer);
   const steps = [['Sky', 'buildSky'], ['Ground', 'buildGround'], ['Roads', 'buildRoads'], ['Lawns', 'buildAreas'], ['Buildings', 'buildBuildings'],
     ['Boundary wall', 'buildBoundary'], ['Trees', 'buildTrees'], ['Ground wear', 'paintSplat'], ['Lamps and benches', 'buildProps'], ['Parked vehicles', 'buildVehicles']];
   for (let i = 0; i < steps.length; i++) { set(i / (steps.length + 4), `Building the campus: ${steps[i][0].toLowerCase()}…`); await nextFrame(); await world[steps[i][1]](); }
   set(0.72, 'Landmarks…'); await nextFrame();
+  Landmarks.props = await propsP;
   marks = new Landmarks(scene, world); marks.build();
   set(0.76, 'Hedges and flower beds…'); await nextFrame();
   world.buildFlora(NPC_SPOTS);

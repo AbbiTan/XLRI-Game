@@ -10,3 +10,4 @@
 - Ground077, Ground078 (laterite soil, leaf litter): ambientCG, CC0 — https://ambientcg.com
 - three.quarks (particle effects): MIT — https://github.com/Alchemist0823/three.quarks
 - **Generated motions** (cycling, seated clapping, tea, writing, reading in bed): made with Tencent HY-Motion 1.0 text-to-motion and retargeted with `tools/retarget_mocap.py`. See `assets/NOTICE-HY-Motion.txt`.
+- **Props** (`assets/props`: water cooler, chai kettle on stove, notice board): reference images and 3D models generated with Tripo (`tools/tripo_image.py`, `tools/tripo_model.py`) on the project owner's account, cleaned in Blender (`tools/prop_clean.py`) and packed with gltfpack.

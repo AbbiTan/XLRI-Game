@@ -115,7 +115,7 @@ export class World {
     this.scene.traverse((o) => {
       if (!o.isMesh) return;
       for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
-        if (!m || !m.isMeshStandardMaterial || m.metalness < 0.4) continue;
+        if (!m || !m.isMeshStandardMaterial || m.metalness < 0.4 || m.userData.ownEnv) continue;
         if (!m.envMap) m.needsUpdate = true;
         m.envMap = this.env; m.envMapIntensity = k;
       }
