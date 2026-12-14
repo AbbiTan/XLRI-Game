@@ -313,6 +313,7 @@ export class Post {
     u.hazeCol.value.set(...(on ? [0.03, 0.04, 0.07] : [0.66, 0.63, 0.6]));
     u.sunScatter.value = on ? 0.0 : 0.24;
     this.mFinal.uniforms.wb.value.set(...(on ? [0.92, 0.97, 1.08] : [1.05, 1.0, 0.92]));
+    this.mFinal.uniforms.bloomStrength.value = on ? 0.09 : 0.03;   // lamps and lit windows glow at night
   }
 
   setSize() {

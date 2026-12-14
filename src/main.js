@@ -115,7 +115,7 @@ async function load() {
   cam = new ChaseCam(camera, world); cam.sens = 0.0024 * settings.sens; cam.invertY = settings.invertY;
   hud = new HUD(world);
   if (post) { post.setSun(world.sun, world.sunDir); world.post = post; scene.fog.near = 1e4; scene.fog.far = 2e4; }
-  if (settings.night) world.setNight(true);
+  setNight(!!settings.night);
   set(0.96, 'Warming up the GPU…'); await nextFrame();
   const s = CHAPTERS[0].start; const [sx, sz] = W(...s.at);
   player.place(sx, sz, s.heading); cam.snapBehind(player); cam.update(0.016, player); world.followSun(player.pos);
@@ -299,11 +299,19 @@ function panel(html, ctx = {}) {
     if (k === 'volume') { settings.volume = +el.value; audio.setVolume(settings.volume); }
     if (k === 'sens') { settings.sens = +el.value; cam.sens = 0.0024 * settings.sens; }
     if (k === 'invertY') { settings.invertY = el.checked; cam.invertY = el.checked; }
-    if (k === 'night') { settings.night = el.value === 'night'; world.setNight(settings.night); }
+    if (k === 'night') { setNight(el.value === 'night'); }
     store.set('settings', settings);
   };
   box.oninput = box.onchange;
 }
+
+// day / night: on-screen button, N key, settings menu and the test API all come here
+function setNight(on) {
+  settings.night = on; store.set('settings', settings); world.setNight(on);
+  const b = $('daynight'); if (b) { b.textContent = on ? '☀' : '☾'; b.title = on ? 'Switch to day (N)' : 'Switch to night (N)'; }
+}
+function toggleNight() { setNight(!settings.night); }
+$('daynight').addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); toggleNight(); });
 
 function chaptersPanel() {
   const items = CHAPTERS.map((c, i) => {
@@ -317,7 +325,7 @@ function chaptersPanel() {
 function controlsPanel() {
   const rows = IS_TOUCH
     ? [['Move', 'Left stick'], ['Look', 'Drag on the right side'], ['Run', 'RUN button (hold)'], ['Jump', 'JUMP'], ['Talk / watch', 'E'], ['Menu', '☰']]
-    : [['Move', 'W A S D or arrow keys'], ['Look', 'Mouse (click the game first)'], ['Sprint', 'Hold Shift'], ['Walk / jog', 'C toggles walking'], ['Jump', 'Space'], ['Talk / watch / skip', 'E'], ['Map', 'M'], ['Pause', 'Esc']];
+    : [['Move', 'W A S D or arrow keys'], ['Look', 'Mouse (click the game first)'], ['Run', 'Hold Shift'], ['Walk / run by default', 'C'], ['Day / night', 'N or the ☾ button'], ['Jump', 'Space'], ['Talk / watch / skip', 'E'], ['Map', 'M'], ['Pause', 'Esc']];
   panel(`<h2>Controls</h2>${rows.map(([a, b]) => `<div class="row"><b>${a}</b><span>${b}</span></div>`).join('')}<div class="menu"><button data-go="back" class="back">Back</button></div>`);
 }
 
@@ -349,7 +357,8 @@ addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code === 'Escape' || e.code === 'KeyP') { if (game.state === 'map') openMap(false); else if (game.state === 'play') pause(true); else if (game.state === 'paused') pause(false); }
   if (e.code === 'KeyM') { if (game.state === 'map') openMap(false); else openMap(true); }
-  if (e.code === 'KeyC' && game.state === 'play') { player.walkMode = !player.walkMode; hud.prompt(player.walkMode ? 'Walking' : 'Jogging'); setTimeout(() => hud.prompt(null), 900); }
+  if (e.code === 'KeyC' && game.state === 'play') { player.runMode = !player.runMode; hud.prompt(player.runMode ? 'Running' : 'Walking'); setTimeout(() => hud.prompt(null), 900); }
+  if (e.code === 'KeyN' && (game.state === 'play' || game.state === 'paused')) toggleNight();
   if (e.code === 'KeyE' && game.state === 'play' && !game.busy && game.replay) { const st = game.replay; game.replay = null; arrive(st); }
   if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code) && game.state === 'play') e.preventDefault();
 });
@@ -435,6 +444,7 @@ function loop() {
 // player, but a one-frame-old map with its own matrix is still consistent, so nothing visibly lags.
 const SHADOW_EVERY = Math.max(1, +(Q.get('shadowEvery') ?? 2) || 2);
 let shadowFrame = 0;
+const _look = new THREE.Vector3();
 function render() {
   renderer.info.reset();
   if (renderer.shadowMap.enabled) { renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = shadowFrame++ % SHADOW_EVERY === 0 || !!world?.shadowJump; if (world) world.shadowJump = false; }
@@ -459,6 +469,7 @@ function step(dt) {
     mx: cfx * fx + rx * sx, mz: cfz * fx + rz * sx,
     sprint: keys.has('ShiftLeft') || keys.has('ShiftRight') || touch.sprint || botInput.sprint,
     jump: playing && (keys.has('Space') || touch.jump || botInput.jump),
+    analog: IS_TOUCH && !!(touch.mx || touch.my),
   };
   touch.jump = false; botInput.jump = false;
   if (Math.hypot(input.mx, input.mz) > 1) { const l = Math.hypot(input.mx, input.mz); input.mx /= l; input.mz /= l; }
@@ -466,9 +477,15 @@ function step(dt) {
     player.update(dt, input);
     npcs.update(dt, player, camera);
   }
+  // she glances where the camera looks (or at whatever a scene points her to), less so when running
+  {
+    const [lfx, lfz] = cam.forward(); const hp = player.pos;
+    const tgt = player.lookTarget || _look.set(hp.x + lfx * 12, 1.5 + Math.max(-0.4, Math.min(0.3, -cam.pitch * 0.6)) * 4, hp.z + lfz * 12);
+    player.look.update(dt, game.state === 'play' || player.lookTarget ? tgt : null, player.speed > 2.5 ? 0.25 : player.speed > 0.3 ? 0.6 : 0.9);
+  }
   marks.update(t);
   cam.update(dt, player);
-  world.followSun(player.pos);
+  world.followSun(player.pos); world.updateLamps(player.pos.x, player.pos.z);
   world.forest?.update(dt, t, camera.position, camera, world.sunDir);
   world.flora?.update(dt, camera.position);
   world.vehicles?.update(dt, camera.position);
@@ -519,7 +536,7 @@ window.__XLRI__ = {
   input(o = {}) { Object.assign(botInput, o); },
   hold(on = true) { held = on; },
   advance(sec = 1, input) { if (input) Object.assign(botInput, input); const n = Math.max(1, Math.round(sec * 60)); for (let i = 0; i < n; i++) step(1 / 60); render(); return this.state(); },
-  night(on) { settings.night = on; world.setNight(on); },
+  night(on) { setNight(on); },
   chapter(i = 0) { return startChapter(i); },
   free() { startFree(); },
   save: () => JSON.parse(JSON.stringify(progress)),

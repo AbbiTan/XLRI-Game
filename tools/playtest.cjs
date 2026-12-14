@@ -41,7 +41,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); if (!
   await X(() => { __XLRI__.view('avenue'); __XLRI__.advance(0.5); });
   const d0 = (await X(() => __XLRI__.state())).distance;
   const mv = await X(() => __XLRI__.advance(2, { fx: 1 }));
-  check('walks forward when told to', mv.distance - d0 > 3 && /Walk|Jog|Run/.test(mv.anim), `${(mv.distance - d0).toFixed(1)} m, anim ${mv.anim}`);
+  check('walks forward when told to', mv.distance - d0 > 2 && /Walk|Jog|Run/.test(mv.anim), `${(mv.distance - d0).toFixed(1)} m, anim ${mv.anim}`);
   const st = await X(() => __XLRI__.advance(1.5, { fx: 0 }));
   check('stops and idles when released', st.speed < 0.2 && /Idle/.test(st.anim), `speed ${st.speed}, anim ${st.anim}`);
   const feet = await X(() => __XLRI__.feet());
@@ -53,7 +53,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); if (!
   await p.mouse.click(640, 360);
   const k0 = (await X(() => __XLRI__.state())).distance;
   await p.keyboard.down('KeyW'); const k1 = (await X(() => __XLRI__.advance(1.5))).distance; await p.keyboard.up('KeyW');
-  check('keyboard W moves her', k1 - k0 > 2, `${(k1 - k0).toFixed(1)} m in 1.5 s game time`);
+  check('keyboard W moves her', k1 - k0 > 1.5, `${(k1 - k0).toFixed(1)} m in 1.5 s game time`);
   await X(() => __XLRI__.advance(0.5));
   await p.keyboard.press('Escape'); await p.waitForTimeout(300);
   const paused = (await X(() => __XLRI__.state())).state;

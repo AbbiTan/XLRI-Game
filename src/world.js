@@ -16,6 +16,7 @@ export const V3 = (e, n, y = 0) => new THREE.Vector3(e, y, -n);
 const rand = mulberry(1949);
 function mulberry(a) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const R = (a, b) => a + rand() * (b - a);
+const MOON_DIR = new THREE.Vector3().setFromSphericalCoords(1, Math.PI / 2 - THREE.MathUtils.degToRad(48), THREE.MathUtils.degToRad(130));
 
 // Facade styles per building id, from the reference photos.
 const STYLE = {
@@ -52,7 +53,7 @@ export class World {
     this.renderer = renderer; this.scene = scene; this.data = data; this.q = quality;
     this.col = new Collision();
     this.group = new THREE.Group(); scene.add(this.group);
-    this.nightMats = []; this.lampLights = [];
+    this.nightMats = []; this.lampLights = []; this.lampHeads = [];
     this.buildingMeshes = [];
   }
 
@@ -128,25 +129,90 @@ export class World {
     const t = this.sun.target.position;
     if (Math.abs(cx - t.x) > 6 || Math.abs(cz - t.z) > 6) this.shadowJump = true;   // teleport or cut: redraw the shadow map this frame
     t.set(cx, 0, cz);
-    this.sun.position.set(cx + this.sunDir.x * 150, this.sunDir.y * 150, cz + this.sunDir.z * 150);
+    const L = this.night ? MOON_DIR : this.sunDir;
+    this.sun.position.set(cx + L.x * 150, L.y * 150, cz + L.z * 150);
   }
 
   setNight(on) {
     facadeUniforms.uNight.value = on ? 1 : 0;
     this.night = on;
     const u = this.sky.material.uniforms;
+    // a clear moonlit night: blue moonlight with soft shadows, a starry sky dome, warm pools under
+    // every street lamp and real lights on the lamps nearest the player
+    this.sky.visible = !on; this.nightSky.visible = on;
     if (on) {
       u.rayleigh.value = 0.2; u.turbidity.value = 1; u.sunPosition.value.set(0, -0.2, -1);
-      this.sun.intensity = 0.25; this.sun.color.set(0x8aa4ff); this.hemi.intensity = 0.25; this.hemi.color.set(0x6f85b8);
-      this.scene.fog.color.set(0x0d1420);
+      this.sun.intensity = 1.1; this.sun.color.set(0x9fb6ff); this.hemi.intensity = 0.9; this.hemi.color.set(0x5d72aa); this.hemi.groundColor.set(0x2c2a30);
+      this.scene.fog.color.set(0x141c2e);
     } else {
       u.rayleigh.value = 2.1; u.turbidity.value = 10; u.sunPosition.value.copy(this.sunDir);
-      this.sun.intensity = 4.0; this.sun.color.set(0xffd3a1); this.hemi.intensity = 0.85; this.hemi.color.set(0xc9d5e8);
+      this.sun.intensity = 4.0; this.sun.color.set(0xffd3a1); this.hemi.intensity = 0.85; this.hemi.color.set(0xc9d5e8); this.hemi.groundColor.set(0x6b5a3e);
       this.scene.fog.color.set(0xe2d6bd);
     }
-    for (const m of this.nightMats) m.emissiveIntensity = on ? 1 : 0;
+    if (this.renderer) this.renderer.toneMappingExposure = on ? 1.35 : 0.86;
+    for (const m of this.nightMats) m.emissiveIntensity = on ? 3 : 0;
+    this.lampGlow.visible = on;
+    for (const l of this.lampLights) l.visible = on;
+    this.shadowJump = true;
     this.post?.setNight(on);
     this.updateEnv();
+  }
+
+  // ---------- night: lamp pools, light cones, nearest real lights, starry sky ----------
+  buildNightLights() {
+    const heads = this.lampHeads, n = heads.length;
+    this.lampGlow = new THREE.Group(); this.lampGlow.visible = false; this.group.add(this.lampGlow);
+    // warm pool on the ground under each lamp (additive, no lighting cost)
+    const pool = new THREE.PlaneGeometry(1, 1); pool.rotateX(-Math.PI / 2);
+    const poolMat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+      uniforms: { col: { value: new THREE.Color(1.0, 0.72, 0.38) } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform vec3 col; varying vec2 vUv; void main(){ float r = length(vUv - 0.5) * 2.0; float a = pow(max(1.0 - r, 0.0), 2.2); gl_FragColor = vec4(col * a * 0.55, 1.0); }',
+    });
+    const pools = new THREE.InstancedMesh(pool, poolMat, n);
+    // faint cone of light in the air below each lamp head
+    const cone = new THREE.CylinderGeometry(0.18, 2.4, 6.1, 20, 1, true); cone.translate(0, -3.05, 0);
+    const coneMat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
+      uniforms: { col: { value: new THREE.Color(1.0, 0.8, 0.5) } },
+      vertexShader: 'varying float vY; varying vec3 vN, vV; void main(){ vY = uv.y; vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0); vN = normalize(mat3(modelMatrix * instanceMatrix) * normal); vV = normalize(cameraPosition - wp.xyz); gl_Position = projectionMatrix * viewMatrix * wp; }',
+      fragmentShader: 'uniform vec3 col; varying float vY; varying vec3 vN, vV; void main(){ float edge = pow(abs(dot(normalize(vN), normalize(vV))), 1.5); gl_FragColor = vec4(col * edge * vY * vY * 0.11, 1.0); }',
+    });
+    const cones = new THREE.InstancedMesh(cone, coneMat, n);
+    const o = new THREE.Object3D();
+    heads.forEach((h, i) => {
+      o.position.set(h.x, 0.07, h.z); o.rotation.set(0, 0, 0); o.scale.set(13, 1, 13); o.updateMatrix(); pools.setMatrixAt(i, o.matrix);
+      o.position.copy(h); o.scale.set(1, 1, 1); o.updateMatrix(); cones.setMatrixAt(i, o.matrix);
+    });
+    pools.frustumCulled = cones.frustumCulled = false; pools.renderOrder = 1; cones.renderOrder = 2;
+    this.lampGlow.add(pools, cones);
+    // a few real lights follow the lamps nearest the player, so people and walls are lit too
+    for (let i = 0; i < 6; i++) {
+      const l = new THREE.PointLight(0xffc27a, 0, 24, 1.6); l.visible = false; this.scene.add(l); this.lampLights.push(l);
+    }
+    // night sky dome: deep blue gradient, stars and the moon
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, fog: false,
+      uniforms: { moon: { value: MOON_DIR } },
+      vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * viewMatrix * vec4(cameraPosition + position * 900.0, 1.0); gl_Position = p.xyww; }',
+      fragmentShader: `uniform vec3 moon; varying vec3 vD;
+        float h(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+        void main(){ vec3 d = normalize(vD); float y = max(d.y, 0.0);
+          vec3 c = mix(vec3(0.075, 0.11, 0.2), vec3(0.012, 0.022, 0.06), pow(y, 0.55));
+          c += vec3(0.16, 0.12, 0.08) * pow(1.0 - y, 10.0);                       // town glow on the horizon
+          vec3 g = floor(d * 380.0); float s = h(g); c += step(0.9975, s) * smoothstep(0.08, 0.3, y) * (0.5 + 2.0 * h(g + 3.1)) * vec3(0.9, 0.95, 1.0);
+          float md = dot(d, normalize(moon)); c += vec3(1.0, 0.97, 0.9) * (smoothstep(0.99955, 0.99975, md) * 6.0 + pow(max(md, 0.0), 300.0) * 0.35);
+          gl_FragColor = vec4(c, 1.0); }`,
+    }));
+    dome.frustumCulled = false; dome.renderOrder = -1; dome.visible = false; this.scene.add(dome); this.nightSky = dome;
+  }
+
+  // night only: move the pooled real lights onto the lamps nearest (x, z)
+  updateLamps(x, z) {
+    if (!this.night || !this.lampLights.length) return;
+    const near = this.lampHeads.map((h, i) => [(h.x - x) ** 2 + (h.z - z) ** 2, i]).sort((a, b) => a[0] - b[0]);
+    this.lampLights.forEach((l, k) => { const h = this.lampHeads[near[k][1]]; l.position.set(h.x, h.y - 0.3, h.z); l.intensity = 50; });
   }
 
   // ---------- ground ----------
@@ -583,9 +649,11 @@ export class World {
       for (let a = 0; a < 8; a++) { const t = (a / 8) * Math.PI * 2; const dx = Math.cos(t) * 4, dz = -Math.sin(t) * 4; if (this.nearRoad(x + dx, z + dz, 0) && 1 < best) { best = 1; ang = t; } }
       o.position.set(x, 0, z); o.rotation.set(0, ang + (side < 0 ? 0 : 0), 0); o.scale.set(1, 1, 1); o.updateMatrix();
       iP.setMatrixAt(i, o.matrix); iH.setMatrixAt(i, o.matrix);
+      this.lampHeads.push(new THREE.Vector3(1.25, 6.2, 0).applyMatrix4(o.matrix));
       this.col.addCircle(x, z, 0.15);
     });
     iP.castShadow = true; this.group.add(iP, iH);
+    this.buildNightLights();
     // vertical banners on most street lamps
     const bc = document.createElement('canvas'); bc.width = 192; bc.height = 192; const bg = bc.getContext('2d');
     const styles = [['#ffffff', '#1d3f8c'], ['#5b2a86', '#ffffff'], ['#1f5fbf', '#ffffff']];

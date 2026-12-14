@@ -1,10 +1,11 @@
 // The player: a student in a grey blazer with a brown shoulder bag (as in the clips).
 import * as THREE from 'three';
 import { Character } from './chars.js';
+import { LookAt } from './ik.js';
 
-const SPEED = { walk: 1.45, jog: 3.5, sprint: 6.3 };
-// natural ground speed of each clip at timeScale 1 (tuned by eye)
-const CLIP_SPEED = { Walk: 1.35, Jog: 3.1, Sprint: 5.6 };
+const SPEED = { walk: 1.45, jog: 3.0, sprint: 4.6 };
+// natural ground speed of each clip at timeScale 1: measured from the motion capture by tools/retarget_mocap.py
+const CLIP_SPEED = { Walk: 1.52, Jog: 2.96, Sprint: 3.68 };
 const GRAVITY = 15, JUMP_V = 3.7, RADIUS = 0.33;
 
 export class Player {
@@ -14,7 +15,7 @@ export class Player {
     this.char = new Character('Hero_Girl', { height: 1.62 });
     this.root = this.char.root; scene.add(this.root);
     this.pos = new THREE.Vector3(); this.vy = 0; this.y = 0; this.onGround = true;
-    this.heading = 0; this.speed = 0; this.walkMode = false; this.locked = false;
+    this.heading = 0; this.speed = 0; this.runMode = false; // walking is the default; Shift runs, C makes running the default this.locked = false;
     this.landTimer = 0; this.distance = 0; this.jumps = 0;
     this.stepPhase = 0; this.onStep = null;
     // (old code-made shoulder bag, only for the placeholder character)
@@ -26,6 +27,8 @@ export class Player {
     this.strap = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1, 4), leather);
     if (this.hasBag) { this.root.add(this.bag); this.root.add(this.strap); }
     this.char.play('Idle');
+    this.look = new LookAt(this.char, { maxYaw: 1.25, maxPitch: 0.45 });
+    this.lookTarget = null; // a world point a scene wants her to look at (cutscenes, greetings)
     this._v = new THREE.Vector3(); this._q = new THREE.Quaternion();
   }
 
@@ -40,8 +43,9 @@ export class Player {
     const len = Math.min(1, Math.hypot(input.mx, input.mz));
     let target = 0, mode = 'idle';
     if (!this.locked && len > 0.08) {
-      if (input.sprint && !this.walkMode) { target = SPEED.sprint; mode = 'sprint'; }
-      else if (this.walkMode || len < 0.55) { target = SPEED.walk; mode = 'walk'; }
+      const fast = this.runMode || (input.analog && len > 0.85);
+      if (input.sprint) { target = fast ? SPEED.sprint : SPEED.jog; mode = fast ? 'sprint' : 'jog'; }
+      else if (!fast || len < 0.55) { target = SPEED.walk; mode = 'walk'; }
       else { target = SPEED.jog; mode = 'jog'; }
       const want = Math.atan2(input.mx, input.mz);
       let d = want - this.heading; d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -78,14 +82,13 @@ export class Player {
       const clipName = this.speed > (SPEED.jog + SPEED.sprint) / 2 ? 'Sprint' : this.speed > (SPEED.walk + SPEED.jog) / 2 ? 'Jog' : 'Walk';
       c.play(clipName, { fade: 0.22, speed: Math.max(0.5, this.speed / CLIP_SPEED[clipName]) });
       // footsteps
-      const cadence = clipName === 'Walk' ? 1.8 : clipName === 'Jog' ? 2.7 : 3.2;
+      const cadence = clipName === 'Walk' ? 1.82 : clipName === 'Jog' ? 2.5 : 2.74; // steps per second at clip speed (2 per cycle)
       this.stepPhase += dt * cadence * Math.max(0.6, this.speed / CLIP_SPEED[clipName]);
       if (this.stepPhase >= 1) { this.stepPhase -= 1; this.onStep?.(clipName); }
     } else if (!this.locked || !this.lockAnim) {
       c.play(this.idleAnim || 'Idle', { fade: 0.3 });
     }
     c.update(dt);
-    if (c.relaxIdle) c.relaxIdle('Idle');
     this.mode = mode;
     if (this.hasBag) this.attachBag();
   }
