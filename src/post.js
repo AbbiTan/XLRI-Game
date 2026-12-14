@@ -316,6 +316,19 @@ export class Post {
     this.mFinal.uniforms.bloomStrength.value = on ? 0.09 : 0.03;   // lamps and lit windows glow at night
   }
 
+  // indoors: no sun, no sky haze or shafts, a little warm air in the room; restored on the way out
+  setIndoor(on) {
+    const u = this.mLit.uniforms, f = this.mFinal.uniforms;
+    if (on) {
+      this.saved = { sun: this.sun, haze: u.hazeCol.value.clone(), scatter: u.sunScatter.value, fogA: u.fogA.value, wb: f.wb.value.clone(), bloom: f.bloomStrength.value };
+      this.sun = null; u.hazeCol.value.set(0.07, 0.05, 0.04); u.sunScatter.value = 0; u.fogA.value = 0.004;
+      f.wb.value.set(1.03, 1.0, 0.95); f.bloomStrength.value = 0.06;
+    } else if (this.saved) {
+      const v = this.saved; this.sun = v.sun; u.hazeCol.value.copy(v.haze); u.sunScatter.value = v.scatter; u.fogA.value = v.fogA;
+      f.wb.value.copy(v.wb); f.bloomStrength.value = v.bloom; this.saved = null;
+    }
+  }
+
   setSize() {
     const s = this.r.getDrawingBufferSize(new THREE.Vector2());
     const hw = Math.ceil(s.x / 2), hh = Math.ceil(s.y / 2);

@@ -61,9 +61,30 @@ export class Audio {
   complete() { this.tone([523, 659, 784, 1046, 1318], 0.6, 'triangle', 0.08, 0.11); this.tone([262, 392], 1.4, 'sine', 0.06, 0.0); }
   talk() { this.tone([300 + Math.random() * 80], 0.05, 'sine', 0.02); }
 
+  // indoors: no wind or birds, a quiet room tone instead
+  indoor(on) {
+    this.inside = on; if (!this.ctx) return;
+    this.amb.gain.setTargetAtTime(on ? 0.008 : 0.035, this.ctx.currentTime, 0.4);
+  }
+
+  // a hall clapping: a few hundred short filtered noise bursts that swell and die away
+  applause(dur = 4) {
+    if (!this.ctx) return;
+    const t0 = this.ctx.currentTime, n = Math.round(dur * 140);
+    const out = this.ctx.createGain(); out.gain.value = 0.9; out.connect(this.master);
+    for (let i = 0; i < n; i++) {
+      const u = Math.random(), t = t0 + u * dur, env = Math.sin(Math.PI * Math.min(1, u * 1.25)) ** 0.6;
+      const s = this.ctx.createBufferSource(); s.buffer = this.noise;
+      const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 900 + Math.random() * 1800; f.Q.value = 1.4;
+      const g = this.ctx.createGain(), v = 0.05 * env * (0.4 + Math.random() * 0.6);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.003); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.05);
+      s.connect(f); f.connect(g); g.connect(out); s.start(t, Math.random() * 1.8, 0.06);
+    }
+  }
+
   update(dt, night) {
     if (!this.ctx) return;
     this.nextBird -= dt;
-    if (this.nextBird <= 0) { if (!night) this.bird(); this.nextBird = 1.5 + Math.random() * 5; }
+    if (this.nextBird <= 0) { if (!night && !this.inside) this.bird(); this.nextBird = 1.5 + Math.random() * 5; }
   }
 }

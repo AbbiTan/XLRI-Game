@@ -4,7 +4,7 @@ import * as THREE from 'three';
 
 export class ChaseCam {
   constructor(camera, world) {
-    this.cam = camera; this.world = world;
+    this.cam = camera; this.world = world; this.col = world.col; this.groundAt = null; // both swapped indoors
     this.yaw = Math.PI; this.pitch = 0.16; this.dist = 4.2; this.curDist = 4.2;
     this.idle = 10; this.sens = 0.0024; this.invertY = false;
     this.target = new THREE.Vector3(); this.pos = new THREE.Vector3();
@@ -17,7 +17,7 @@ export class ChaseCam {
     this.idle = 0;
   }
 
-  snapBehind(player) { this.yaw = player.heading + Math.PI; this.pitch = 0.16; this.target.set(player.pos.x, player.y + 1.45, player.pos.z); this.idle = 10; }
+  snapBehind(player) { this.yaw = player.heading + Math.PI; this.pitch = 0.16; this.target.set(player.pos.x, player.y + 1.45, player.pos.z); this.curDist = this.dist; this.idle = 10; }
 
   // the camera's forward direction on the ground, for movement input
   forward() { return [-Math.sin(this.yaw), -Math.cos(this.yaw)]; }
@@ -44,7 +44,7 @@ export class ChaseCam {
     const fov = 58 + (sprint ? 8 : 0) + (player.speed > 2 ? 2 : 0);
     this.cam.fov += (fov - this.cam.fov) * Math.min(1, dt * 3); this.cam.updateProjectionMatrix();
 
-    const tgt = new THREE.Vector3(player.pos.x, player.y * 0.6 + 1.45, player.pos.z);
+    const fl = player.floor || 0, tgt = new THREE.Vector3(player.pos.x, fl + (player.y - fl) * 0.6 + (player.seat ? 1.05 : 1.45), player.pos.z);
     this.target.lerp(tgt, Math.min(1, dt * 12));
     // shoulder offset to the right
     const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
@@ -53,11 +53,11 @@ export class ChaseCam {
     const dir = new THREE.Vector3(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp);
     // collision: pull in when a wall is between player and camera
     const far = pivot.clone().addScaledVector(dir, wantDist + 0.4);
-    const t = this.world.col.firstHit(pivot.x, pivot.z, far.x, far.z);
+    const t = this.col.firstHit(pivot.x, pivot.z, far.x, far.z);
     const allowed = Math.max(0.9, t * (wantDist + 0.4) - 0.4);
     this.curDist += (allowed - this.curDist) * Math.min(1, dt * (allowed < this.curDist ? 18 : 3));
     this.pos.copy(pivot).addScaledVector(dir, this.curDist);
-    if (this.pos.y < 0.35) this.pos.y = 0.35;
+    const gy = this.groundAt ? this.groundAt(this.pos.x, this.pos.z) : 0; if (this.pos.y < gy + 0.35) this.pos.y = gy + 0.35;
     this.cam.position.copy(this.pos);
     if (this.shake > 0) { this.shake -= dt; this.cam.position.y += Math.sin(performance.now() * 0.05) * 0.01; }
     this.cam.lookAt(pivot.x, pivot.y + 0.05, pivot.z);

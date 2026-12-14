@@ -188,6 +188,17 @@ export class Landmarks {
     for (const s of [-8.5, -3, 3, 8.5]) cyl(0.28, 5, WHITE, s, 2.5, 5.8, g, 12);
     const sm = signMat([{ text: 'TATA AUDITORIUM - XLRI', font: '800 96px "Segoe UI",Arial', color: '#7a1f1f' }], { bg: '#efe6d2', w: 2048, h: 150 });
     plane(13, 0.9, sm, 0, 5.2, 6.21, g);
+    // entrance doors (the middle pair leads inside: see hall.js): teak leaves with glass panes in dark granite frames
+    const teak = mat(0x5a3520, { map: TX.photo('Wood049_Color'), roughness: 0.5 }), brass = mat(0xc09a52, { roughness: 0.35, metalness: 0.7 });
+    for (const [x, w] of [[0, 3.0], [-5.7, 2.4], [5.7, 2.4]]) {
+      const h = 2.9, y0 = 0.5;
+      box(w + 0.36, h + 0.3, 0.1, GRANITE, x, y0 + (h + 0.3) / 2, 0.05, g);
+      for (const s of [-1, 1]) {
+        box(w / 2 - 0.05, h, 0.08, teak, x + s * w / 4, y0 + h / 2, 0.12, g);
+        box(w / 2 - 0.45, h * 0.55, 0.02, GLASS, x + s * w / 4, y0 + h * 0.6, 0.17, g);
+        box(0.04, 0.6, 0.05, brass, x + s * 0.12, y0 + 1.1, 0.2, g);
+      }
+    }
     for (const s of [-8.5, -3, 3, 8.5]) { g.updateMatrixWorld(true); const v = new THREE.Vector3(s, 0, 5.8).applyMatrix4(g.matrixWorld); this.world.col.addCircle(v.x, v.z, 0.32); }
   }
 

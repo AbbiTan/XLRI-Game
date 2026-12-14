@@ -12,6 +12,9 @@ const GRAVITY = 15, JUMP_V = 3.7, RADIUS = 0.33;
 export class Player {
   constructor(scene, world) {
     this.world = world;
+    this.col = world.col;        // swapped for the auditorium's own walls indoors
+    this.groundAt = null;        // floor height function indoors (raked seating, stage); flat ground outside
+    this.floor = 0; this.seat = null; this.seatLift = 0;
     // AI-generated hero (Canva concept sheet -> Tripo model + rig); she carries her own bag
     this.char = new Character('Hero_Girl', { height: 1.62 });
     this.root = this.char.root; scene.add(this.root);
@@ -48,16 +51,17 @@ export class Player {
     this.bike = null; this.lean = 0; this.root.rotation.z = 0; b.steer.rotation.y = 0; b.steerA = 0;
     b.root.removeFromParent(); b.root.position.copy(this.pos); b.root.rotation.set(0, this.heading, 0); scene.add(b.root);
     const lx = Math.cos(this.heading), lz = -Math.sin(this.heading);
-    const [nx, nz] = this.world.col.resolve(this.pos.x + lx * 0.55, this.pos.z + lz * 0.55, RADIUS);
+    const [nx, nz] = this.col.resolve(this.pos.x + lx * 0.55, this.pos.z + lz * 0.55, RADIUS);
     this.pos.set(nx, 0, nz); this.root.position.copy(this.pos); this.speed = 0;
     this.char.play('Idle', { fade: 0.3 });
     return b;
   }
 
   place(x, z, headingDeg = 0) { // headingDeg: compass bearing, 0 = north
-    this.pos.set(x, 0, z); this.y = 0; this.vy = 0;
+    this.floor = this.groundAt ? this.groundAt(x, z) : 0;
+    this.pos.set(x, 0, z); this.y = this.floor; this.vy = 0; this.onGround = true;
     this.heading = Math.PI - THREE.MathUtils.degToRad(headingDeg); // compass bearing -> heading
-    this.root.position.copy(this.pos); this.root.rotation.y = this.heading;
+    this.root.position.set(x, this.y, z); this.root.rotation.y = this.heading;
   }
 
   // input: {mx, mz} world-space move direction (unnormalised, length 0..1), sprint, jump
@@ -65,6 +69,11 @@ export class Player {
     const len = Math.min(1, Math.hypot(input.mx, input.mz));
     let target = 0, mode = 'idle';
     if (this.bike) return this.ride(dt, input, len);
+    if (this.seat) { // seated (auditorium): a scene drives the clips; lift eases the hips onto the cushion
+      this.y = this.floor = this.seat.y;
+      this.root.position.set(this.pos.x, this.seat.y + this.seatLift, this.pos.z); this.root.rotation.y = this.heading;
+      this.speed = 0; this.char.update(dt); this.mode = 'seated'; return;
+    }
     if (!this.locked && len > 0.08) {
       const fast = this.runMode || (input.analog && len > 0.85);
       if (input.sprint) { target = fast ? SPEED.sprint : SPEED.jog; mode = fast ? 'sprint' : 'jog'; }
@@ -83,14 +92,15 @@ export class Player {
     if (input.jump && this.onGround && !this.locked) { this.vy = JUMP_V; this.onGround = false; this.jumps++; this.airMode = mode; }
     if (!this.onGround) {
       this.vy -= GRAVITY * dt; this.y += this.vy * dt;
-      if (this.y <= 0) { this.y = 0; this.vy = 0; this.onGround = true; this.landTimer = this.speed < 0.5 ? 0.28 : 0; }
+      if (this.y <= this.floor) { this.y = this.floor; this.vy = 0; this.onGround = true; this.landTimer = this.speed < 0.5 ? 0.28 : 0; }
     }
 
     // move + collide
     const sx = Math.sin(this.heading) * this.speed * dt, sz = Math.cos(this.heading) * this.speed * dt;
-    const [nx, nz] = this.world.col.resolve(this.pos.x + sx, this.pos.z + sz, RADIUS);
+    const [nx, nz] = this.col.resolve(this.pos.x + sx, this.pos.z + sz, RADIUS);
     this.distance += Math.hypot(nx - this.pos.x, nz - this.pos.z);
     this.pos.x = nx; this.pos.z = nz;
+    if (this.groundAt) { this.floor = this.groundAt(nx, nz); if (this.onGround) this.y = this.floor; else if (this.y < this.floor) { this.y = this.floor; this.vy = 0; this.onGround = true; } }
     this.root.position.set(nx, this.y, nz);
     this.root.rotation.y = this.heading;
 
@@ -130,7 +140,7 @@ export class Player {
     this.speed += (target - this.speed) * Math.min(1, (target > this.speed ? 1.6 : 2.8) * dt);
     if (this.speed < 0.05 && target === 0) this.speed = 0;
     const sx = Math.sin(this.heading) * this.speed * dt, sz = Math.cos(this.heading) * this.speed * dt;
-    const [nx, nz] = this.world.col.resolve(this.pos.x + sx, this.pos.z + sz, RADIUS);
+    const [nx, nz] = this.col.resolve(this.pos.x + sx, this.pos.z + sz, RADIUS);
     const moved = Math.hypot(nx - this.pos.x, nz - this.pos.z);
     if (moved < this.speed * dt * 0.3 && this.speed > 1) this.speed *= 0.5;   // ran into something
     this.distance += moved; this.pos.x = nx; this.pos.z = nz;

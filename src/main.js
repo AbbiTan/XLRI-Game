@@ -10,6 +10,7 @@ import { Grass } from './grass.js';
 import { Effects } from './fx.js';
 import { Meeting } from './meet.js';
 import { Bike, PARKED } from './bike.js';
+import { Hall, HALL_DOOR } from './hall.js';
 import { loadCharacters, statue } from './chars.js';
 import { Player } from './player.js';
 import { ChaseCam } from './camera.js';
@@ -75,14 +76,18 @@ renderer.info.autoReset = false; // reset once per frame in render(): post passe
 renderer.shadowMap.enabled = quality.shadows > 0; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 TX.setAniso(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
 const scene = new THREE.Scene();
+let activeScene = scene; // the campus, or the auditorium hall while she is inside
 const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.25, quality.far + 200);
 const LOOK = Q.get('look') || 'subtle';
 const post = LOOK === 'raw' ? null : new Post(renderer, LOOK, quality);
-const draw = () => (post ? post.render(scene, camera) : renderer.render(scene, camera));
+const draw = () => (post ? post.render(activeScene, camera) : renderer.render(activeScene, camera));
 addEventListener('resize', () => { renderer.setPixelRatio(pixelRatio()); renderer.setSize(innerWidth, innerHeight); post?.setSize(); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
 
 const audio = new Audio(); audio.setVolume(settings.volume);
 let world, marks, player, cam, nav, npcs, hud, grass, effects, meeting = null, bikes = [], nearBike = null;
+let hall = null, inside = false, hallNear = null; // Tata Auditorium interior (built on first visit)
+// the auditorium doors on campus: stand on the top step to go in; she comes back out a little further south
+const TATA_DOOR = [92.23, -288.58], TATA_OUT = [92.71, -291.95, 172];
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
 // ---------------- loading ----------------
@@ -322,7 +327,10 @@ function panel(html, ctx = {}) {
 
 // day / night: on-screen button, N key, settings menu and the test API all come here
 function setNight(on) {
-  settings.night = on; store.set('settings', settings); world.setNight(on);
+  settings.night = on; store.set('settings', settings);
+  if (inside) post?.setIndoor(false);
+  world.setNight(on);
+  if (inside) { post?.setIndoor(true); renderer.toneMappingExposure = 1.0; }
   const b = $('daynight'); if (b) { b.textContent = on ? '☀' : '☾'; b.title = on ? 'Switch to day (N)' : 'Switch to night (N)'; }
 }
 function toggleNight() { setNight(!settings.night); }
@@ -366,8 +374,90 @@ function openMap(on) {
   else if (!on && game.state === 'map') { show('bigmap', false); hud.big.open = false; game.state = game.mapFrom === 'paused' ? 'paused' : 'play'; if (game.state === 'paused') show('pause', true); }
 }
 
+// ---------------- Tata Auditorium, inside ----------------
+const HALL_PEOPLE = { low: 40, medium: 110, high: 170 };
+async function enterHall() {
+  if (inside || game.busy) return;
+  game.busy = true; player.locked = true; hud.prompt(null);
+  await fade(true);
+  if (player.bike) player.dismount(scene);
+  if (!hall) { hall = new Hall(quality); hall.populate(HALL_PEOPLE[settings.quality] ?? 44); }
+  hall.scene.add(player.root);
+  player.col = hall.col; player.groundAt = hall.groundAt; cam.col = hall.camCol; cam.groundAt = hall.groundAt;
+  player.place(HALL_DOOR.x, HALL_DOOR.z - 2.4, 0); cam.dist = 3.6; cam.snapBehind(player);
+  activeScene = hall.scene; inside = true; nearBike = null; game.replay = null;
+  post?.setIndoor(true); renderer.toneMappingExposure = 1.0; audio.indoor(true);
+  $('minimap-wrap').style.visibility = 'hidden';
+  cam.update(0.016, player); renderer.compile(hall.scene, camera);
+  player.locked = false; game.busy = false;
+  await fade(false);
+  hud.banner('Tata Auditorium', 'The induction talk has started. Find a seat, or press E at the doors to leave.', '', 3600);
+}
+async function leaveHall() {
+  if (!inside) return;
+  game.busy = true; player.locked = true; hud.prompt(null);
+  await fade(true);
+  if (player.seat) standUp(true);
+  scene.add(player.root);
+  player.col = world.col; player.groundAt = null; player.floor = 0; cam.col = world.col; cam.groundAt = null;
+  activeScene = scene; inside = false; hallNear = null;
+  post?.setIndoor(false); setNight(!!settings.night); audio.indoor(false);
+  $('minimap-wrap').style.visibility = '';
+  const [x, z] = W(TATA_OUT[0], TATA_OUT[1]); player.place(x, z, TATA_OUT[2]); cam.dist = 4.2; cam.snapBehind(player); cam.update(0.016, player);
+  world.followSun(player.pos); world.shadowJump = true;
+  player.locked = false; game.busy = false;
+  await fade(false);
+}
+// SitDown ends with her hips 0.54 m behind and 0.21 m to the right of where it starts: start there, so she lands on the cushion
+const SIT_LIFT = 0.07;
+let seatAnim = null; // the sit-down / stand-up sequence, advanced by step() on simulation time
+async function sitDown(seat) {
+  game.busy = true; player.locked = true; player.lockAnim = true; hud.prompt(null);
+  await fade(true);
+  seat.taken = true; player.seat = seat; player.heading = Math.PI; player.seatLift = 0;
+  player.pos.set(seat.x - 0.21, 0, seat.z - 0.53);
+  const a = player.char.play('SitDown', { once: true, fade: 0.05 });
+  seatAnim = { mode: 'down', t: 0, dur: a ? a.getClip().duration : 2, seat };
+  cam.cine = hall.seatView(seat);
+  fade(false);
+}
+function standUp(instant = false) {
+  const seat = player.seat; if (!seat) return;
+  if (instant) { seatAnim = null; return seatDone(seat); }
+  game.busy = true; hud.prompt(null);
+  player.char.play('StandUp', { once: true, fade: 0.2 });
+  seatAnim = { mode: 'up', t: 0, seat };
+}
+function seatDone(seat) {
+  const p = hall.aisleBeside(seat); seat.taken = false; player.seat = null; player.seatLift = 0; player.lockAnim = false; player.locked = false;
+  player.place(p.x, p.z, 0); player.char.play('Idle', { fade: 0.1 }); cam.cine = null; cam.dist = 3.6; cam.snapBehind(player);
+}
+function updateSeat(dt) {
+  const s = seatAnim; if (!s) return; s.t += dt;
+  if (s.mode === 'down') {
+    player.seatLift = SIT_LIFT * THREE.MathUtils.smoothstep(s.t / s.dur, 0.4, 1);
+    if (s.t >= s.dur) {
+      seatAnim = null; player.pos.set(s.seat.x, 0, s.seat.z + 0.01); player.seatLift = SIT_LIFT;
+      player.char.play('SitIdle', { fade: 0.12 }); game.busy = false;
+      hud.prompt(`<kbd>${IS_TOUCH ? 'ACT' : 'E'}</kbd> stand up`); setTimeout(() => { if (player.seat && !game.busy) hud.prompt(null); }, 3000);
+    }
+  } else if (s.mode === 'up') {
+    player.seatLift = SIT_LIFT * Math.max(0, 1 - s.t / 0.6);
+    if (s.t >= 0.6 && !s.fading) { s.fading = true; fade(true).then(() => { seatAnim = null; seatDone(s.seat); return fade(false); }).then(() => { game.busy = false; }); }
+  } else if (s.mode === 'clap' && s.t >= 4.2) {
+    seatAnim = null; if (player.seat) { player.char.play('SitIdle', { fade: 0.4 }); player.seatLift = SIT_LIFT; }
+  }
+}
+function hallAction() {
+  if (!inside || game.state !== 'play' || game.busy) return;
+  if (player.seat) { if (seatAnim?.mode === 'clap') seatAnim = null; return standUp(); }
+  if (Math.hypot(player.pos.x - HALL_DOOR.x, player.pos.z - HALL_DOOR.z) < 1.7) return leaveHall();
+  const s = hall.nearestSeat(player.pos.x, player.pos.z); if (s) sitDown(s);
+}
+function nearTataDoor() { const [x, z] = W(...TATA_DOOR); return Math.hypot(player.pos.x - x, player.pos.z - z) < 2.6; }
+
 function toggleBike() {
-  if (game.state !== 'play' || game.busy) return;
+  if (game.state !== 'play' || game.busy || inside) return;
   if (player.bike) { player.dismount(scene); cam.dist = 4.2; hud.prompt(null); return; }
   if (nearBike) { player.mount(nearBike); nearBike = null; cam.dist = 5.2; hud.prompt('<kbd>F</kbd> get off'); setTimeout(() => { if (player.bike) hud.prompt(null); }, 2500); }
 }
@@ -381,7 +471,11 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyC' && game.state === 'play') { player.runMode = !player.runMode; hud.prompt(player.runMode ? 'Running' : 'Walking'); setTimeout(() => hud.prompt(null), 900); }
   if (e.code === 'KeyN' && (game.state === 'play' || game.state === 'paused')) toggleNight();
   if (e.code === 'KeyF') toggleBike();
-  if (e.code === 'KeyE' && game.state === 'play' && !game.busy && game.replay) { const st = game.replay; game.replay = null; arrive(st); }
+  if (e.code === 'KeyE' && game.state === 'play' && !game.busy) {
+    if (inside) hallAction();
+    else if (hallNear === 'door' && !player.bike) enterHall();
+    else if (game.replay) { const st = game.replay; game.replay = null; arrive(st); }
+  }
   if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code) && game.state === 'play') e.preventDefault();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
@@ -425,7 +519,7 @@ if (IS_TOUCH) {
   const btn = (id, down, up) => { const b = $(id); b.addEventListener('pointerdown', (e) => { e.preventDefault(); down(); }); if (up) { b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); } };
   btn('t-jump', () => { touch.jump = true; });
   btn('t-sprint', () => { touch.sprint = true; }, () => { touch.sprint = false; });
-  btn('t-act', () => { if (game.state === 'play' && !game.busy && game.replay) { const st = game.replay; game.replay = null; arrive(st); } else if (player.bike || nearBike) toggleBike(); else dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' })); });
+  btn('t-act', () => { if (game.state === 'play' && !game.busy && game.replay && !inside && hallNear !== 'door') { const st = game.replay; game.replay = null; arrive(st); } else if (player.bike || nearBike) toggleBike(); else dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' })); });
   btn('t-menu', () => { if (game.state === 'play') pause(true); });
 }
 
@@ -497,8 +591,12 @@ function step(dt) {
   if (Math.hypot(input.mx, input.mz) > 1) { const l = Math.hypot(input.mx, input.mz); input.mx /= l; input.mz /= l; }
   if (game.state === 'play' || game.state === 'cutscene' || game.state === 'title') {
     player.update(dt, input);
-    npcs.update(dt, player, camera);
-    meeting?.update(dt);
+    if (!inside) { npcs.update(dt, player, camera); meeting?.update(dt); }
+    else if (hall.update(dt, player.pos) === 'applause') {
+      audio.applause(4);
+      if (player.seat && !game.busy && !seatAnim) { player.char.play('SitClap', { fade: 0.35 }); player.seatLift = SIT_LIFT - 0.13; seatAnim = { mode: 'clap', t: 0 }; }
+    }
+    if (inside) updateSeat(dt);
   }
   // she glances where the camera looks (or at whatever a scene points her to), less so when running
   {
@@ -506,15 +604,26 @@ function step(dt) {
     const tgt = player.lookTarget || _look.set(hp.x + lfx * 12, 1.5 + Math.max(-0.4, Math.min(0.3, -cam.pitch * 0.6)) * 4, hp.z + lfz * 12);
     player.look.update(dt, game.state === 'play' || player.lookTarget ? tgt : null, player.speed > 2.5 ? 0.25 : player.speed > 0.3 ? 0.6 : 0.9);
   }
-  marks.update(t);
   cam.update(dt, player);
-  world.followSun(player.pos); world.updateLamps(player.pos.x, player.pos.z);
-  world.forest?.update(dt, t, camera.position, camera, world.sunDir);
-  world.flora?.update(dt, camera.position);
-  world.vehicles?.update(dt, camera.position);
-  grass?.update(camera, player?.pos);
-  effects?.update(dt, player?.pos);
-  if (playing) {
+  if (!inside) {
+    marks.update(t);
+    world.followSun(player.pos); world.updateLamps(player.pos.x, player.pos.z);
+    world.forest?.update(dt, t, camera.position, camera, world.sunDir);
+    world.flora?.update(dt, camera.position);
+    world.vehicles?.update(dt, camera.position);
+    grass?.update(camera, player?.pos);
+    effects?.update(dt, player?.pos);
+  }
+  if (playing && inside) {
+    // prompts: leave at the doors, sit when a free seat is beside her
+    let p = null;
+    if (!game.busy && !player.seat) {
+      if (Math.hypot(player.pos.x - HALL_DOOR.x, player.pos.z - HALL_DOOR.z) < 1.7) p = 'exit';
+      else if (hall.nearestSeat(player.pos.x, player.pos.z)) p = 'seat';
+    }
+    if (p !== hallNear) { hallNear = p; hud.prompt(p === 'exit' ? `<kbd>${IS_TOUCH ? 'ACT' : 'E'}</kbd> leave the auditorium` : p === 'seat' ? `<kbd>${IS_TOUCH ? 'ACT' : 'E'}</kbd> sit down` : null); }
+  }
+  if (playing && !inside) {
     hud.area(player, dt);
     updateRoute(dt);
     // mission trigger
@@ -523,8 +632,13 @@ function step(dt) {
       const [x, z] = W(...st.at);
       if (Math.hypot(player.pos.x - x, player.pos.z - z) < st.r) reachStop();
     }
+    // the auditorium doors
+    if (!game.busy && !player.bike) {
+      const d = nearTataDoor() ? 'door' : null;
+      if (d !== hallNear) { hallNear = d; if (d) game.replay = null; hud.prompt(d ? `<kbd>${IS_TOUCH ? 'ACT' : 'E'}</kbd> go inside the Tata Auditorium` : null); }
+    }
     // replay spots in free roam
-    if (game.free && !game.busy) {
+    if (game.free && !game.busy && hallNear !== 'door') {
       let near = null;
       for (const b of hud.blips) if (Math.hypot(player.pos.x - b.x, player.pos.z - b.z) < (b.stop.r || 5)) near = b.stop;
       if (near !== game.replay) { game.replay = near; hud.prompt(near ? `<kbd>E</kbd> Watch: ${near.name}` : null); }
@@ -535,7 +649,7 @@ function step(dt) {
     }
     hud.drawMinimap(player, cam.yaw);
   }
-  audio.update(dt, settings.night);
+  audio.update(dt, settings.night || inside);
   if (Q.has('fps')) document.title = `${fps.toFixed(0)} fps`;
   if (Q.has('shot') && t > (+Q.get('shot') || 3)) window.DONE = true;
 }
@@ -570,6 +684,12 @@ window.__XLRI__ = {
   chapter(i = 0, stop = 0) { return startChapter(i, { stop }); },
   meeting() { return meeting && { phase: meeting.phase, t: +meeting.t.toFixed(2), ik: +meeting.ik.toFixed(2), gap: +meeting.frame().toFixed(2), dbg: meeting.dbg }; },
   free() { startFree(); },
+  hall(on = true) { return on ? enterHall() : leaveHall(); },
+  hallState() { return { inside, seated: !!player.seat, near: hallNear, phase: hall?.phase, people: hall?.people.length, seats: hall?.seats.length, floor: +player.floor.toFixed(2), y: +player.y.toFixed(2) }; },
+  hallTeleport(x, z, bearing = 0) { player.place(x, z, bearing); cam.snapBehind(player); cam.update(0.016, player); },
+  hallApplause() { if (hall) hall.next = hall.t; },
+  sit() { if (!inside) return false; const s = hall.nearestSeat(player.pos.x, player.pos.z, 3); if (s) sitDown(s); return !!s; },
+  stand() { standUp(); },
   bike(on = true) { if (on && !player.bike) { let best = null, bd = 1e9; for (const k of bikes) { const d = k.root.position.distanceTo(player.pos); if (k.root.parent === scene && d < bd) { bd = d; best = k; } } if (best) { player.mount(best); cam.dist = 5.2; } } else if (!on && player.bike) { player.dismount(scene); cam.dist = 4.2; } return !!player.bike; },
   probe(e, n) { const [x, z] = W(e, n); return { inBuilding: world.inBuilding(x, z, 0.6), onRoad: world.onRoad(x, z) }; },
   bikes() { return bikes.map((k) => [+k.root.position.x.toFixed(1), +(-k.root.position.z).toFixed(1), world.inBuilding(k.root.position.x, k.root.position.z, 0)]); },
