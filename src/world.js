@@ -798,7 +798,7 @@ function groundSplat(mat, freq = 0.05, amount = 0.4, soilScale = 0.32) {
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.32, 1.08, 0.58) + vec3(0.03, 0.02, 0.0), dry * 0.75);
         vec4 sp = texture2D(uSplat, (wp - uSplatBox.xy) * uSplatBox.zw);
         float hg = lum(diffuseColor.rgb);
-        vec3 soil = detile(uSoil, wp * ${soilScale.toFixed(3)}, n1) * vec3(1.05, 0.92, 0.85);
+        vec3 soil = detile(uSoil, wp * ${soilScale.toFixed(3)}, n1); soil = mix(soil, vec3(lum(soil)), 0.3) * vec3(0.9, 0.78, 0.7);
         vec3 lit = detile(uLitter, wp * 0.42, n2) * vec3(0.95, 0.9, 0.82);
         float aS = clamp(sp.r * 1.5 - 0.25 + (lum(soil) - hg) * 1.2 + (n2 - 0.5) * 0.6, 0.0, 1.0);
         diffuseColor.rgb = mix(diffuseColor.rgb, soil, smoothstep(0.35, 0.65, aS));
