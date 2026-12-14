@@ -81,6 +81,14 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); if (!
   const h3 = await X(() => __XLRI__.advance(0.3));
   check('auditorium: enter, sit, stand, leave', h0.anim && h1.seated && /Sit/.test(h1.anim) && !h2.seated && h2.inside && h3.state === 'play',
     `${h1.people} people, seated anim ${h1.anim}, back out at [${h3.at}]`);
+  // Bishu: sit on a free bench for a chai, then get up
+  const fb = (await X(() => __XLRI__.benches())).find((q) => !q.taken);
+  await X((f) => { __XLRI__.teleport(f.at[0] + 0.3, f.at[1] + (f.at[1] > -262 ? 0.9 : -0.9), 180); __XLRI__.advance(0.4); }, fb);
+  await p.keyboard.press('KeyE'); for (let i = 0; i < 8; i++) { await p.waitForTimeout(300); await X(() => __XLRI__.advance(0.4)); }
+  const b1 = await X(() => __XLRI__.state());
+  await p.keyboard.press('KeyE'); for (let i = 0; i < 5; i++) { await p.waitForTimeout(400); await X(() => __XLRI__.advance(0.3)); }
+  await p.waitForTimeout(800); const b2 = await X(() => __XLRI__.advance(0.2));
+  check('sits on a Bishu bench with chai', b1.anim === 'SitTea' && b2.anim === 'Idle' && !b2.busy, `${b1.anim}, then ${b2.anim}`);
   await p.keyboard.press('Escape'); await p.waitForTimeout(300);
   const paused = (await X(() => __XLRI__.state())).state;
   check('Esc pauses', paused === 'paused', paused);

@@ -72,7 +72,7 @@ export class Player {
     if (this.seat) { // seated (auditorium): a scene drives the clips; lift eases the hips onto the cushion
       this.y = this.floor = this.seat.y;
       this.root.position.set(this.pos.x, this.seat.y + this.seatLift, this.pos.z); this.root.rotation.y = this.heading;
-      this.speed = 0; this.char.update(dt); this.mode = 'seated'; return;
+      this.speed = 0; this.char.update(dt); this.mode = 'seated'; this.updateChai(); return;
     }
     if (!this.locked && len > 0.08) {
       const fast = this.runMode || (input.analog && len > 0.85);
@@ -154,6 +154,24 @@ export class Player {
     c.update(dt);
     this.rig.apply(b, 1);
     this.mode = 'ride';
+  }
+
+  // a glass of chai in her right hand while she drinks (SitTea): kept upright, at the palm
+  holdChai(on) {
+    if (on && !this.chai) {
+      this.chai = new THREE.Group();
+      const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.026, 0.09, 14, 1, true), new THREE.MeshStandardMaterial({ color: 0xdfe8e6, transparent: true, opacity: 0.35, roughness: 0.05, side: THREE.DoubleSide }));
+      const tea = new THREE.Mesh(new THREE.CylinderGeometry(0.029, 0.025, 0.07, 14), new THREE.MeshStandardMaterial({ color: 0xa8692e, roughness: 0.4 }));
+      tea.position.y = -0.008; this.chai.add(glass, tea); this.root.parent?.add(this.chai);
+    }
+    if (this.chai) { this.chai.visible = on; if (on && this.chai.parent !== this.root.parent) this.root.parent?.add(this.chai); }
+  }
+  updateChai() {
+    if (!this.chai?.visible) return;
+    const h = this.char.bones.mixamorigRightHand || this.char.bones.RightHand; if (!h) return;
+    this.root.updateMatrixWorld(true);
+    h.getWorldPosition(this._v); this._v.add(new THREE.Vector3(0, 1, 0).applyQuaternion(h.getWorldQuaternion(this._q)).multiplyScalar(0.075));
+    this.chai.position.copy(this._v); this.chai.position.y -= 0.01;
   }
 
   attachBag() {

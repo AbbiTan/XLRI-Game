@@ -118,7 +118,7 @@ export class Hall {
       const y = i * RISE, z = ROW0 + i + 0.58;
       for (const [a, b] of BLOCKS) {
         const n = Math.floor((b - a) / SEAT_W), x0 = (a + b) / 2 - (n - 1) * SEAT_W / 2;
-        for (let j = 0; j < n; j++) this.seats.push({ x: x0 + j * SEAT_W, y, z, row: i, taken: false });
+        for (let j = 0; j < n; j++) this.seats.push({ x: x0 + j * SEAT_W, y, z, row: i, taken: false, heading: Math.PI, hip: 0.49, clip: 'SitIdle' });
       }
     }
     const fabM = new THREE.InstancedMesh(fab, M.fabric, this.seats.length), frmM = new THREE.InstancedMesh(frm, M.frame, this.seats.length);

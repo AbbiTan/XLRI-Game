@@ -117,7 +117,7 @@ async function load() {
   nav = new Nav(world);
   npcs = new NPCs(scene, world, nav, quality);
   try { npcs.crowd = await CampusCrowd.create(world, quality.peds * 2 + 4); } catch (e) { console.warn('navmesh unavailable, walkers use the road graph', e); }
-  npcs.build();
+  npcs.build(); buildBenches();
   world.applyReflections(); // landmarks and vehicles exist now
   player = new Player(scene, world);
   bikes = PARKED.map(([e, n, b], i) => { const k = new Bike([0x1d1f24, 0x7a1f24, 0x1f3a5f, 0x2d4a2b, 0x1d1f24][i % 5]); const [x, z] = W(e, n); k.root.position.set(x, 0, z); k.root.rotation.y = Math.PI - b * Math.PI / 180; scene.add(k.root); return k; });
@@ -408,49 +408,76 @@ async function leaveHall() {
   player.locked = false; game.busy = false;
   await fade(false);
 }
-// SitDown ends with her hips 0.54 m behind and 0.21 m to the right of where it starts: start there, so she lands on the cushion
-const SIT_LIFT = 0.07;
+// ---------------- sitting (auditorium seats, Bishu benches) ----------------
+// A seat: {x, y, z, heading, hip, clip}. hip is where her hip bone should rest above the seat's floor; each
+// clip has its own hip height, so the root is lifted (or lowered) by the difference.
+// SitDown ends with her hips 0.54 m behind and 0.21 m to the right of where it starts: start there, so she lands on the seat.
+const CLIP_HIP = { SitDown: 0.42, SitIdle: 0.42, SitClap: 0.55, SitTea: 0.57, SitWrite: 0.56 };
+const lift = (seat, clip) => seat.hip - CLIP_HIP[clip];
+const rot = (h, lx, lz) => [lx * Math.cos(h) + lz * Math.sin(h), -lx * Math.sin(h) + lz * Math.cos(h)]; // her local (x left, z forward) -> world
 let seatAnim = null; // the sit-down / stand-up sequence, advanced by step() on simulation time
 async function sitDown(seat) {
   game.busy = true; player.locked = true; player.lockAnim = true; hud.prompt(null);
   await fade(true);
-  seat.taken = true; player.seat = seat; player.heading = Math.PI; player.seatLift = 0;
-  player.pos.set(seat.x - 0.21, 0, seat.z - 0.53);
+  seat.taken = true; player.seat = seat; player.heading = seat.heading; player.seatLift = 0;
+  const [ox, oz] = rot(seat.heading, -0.21, -0.54); player.pos.set(seat.x - ox, 0, seat.z - oz);
   const a = player.char.play('SitDown', { once: true, fade: 0.05 });
   seatAnim = { mode: 'down', t: 0, dur: a ? a.getClip().duration : 2, seat };
-  cam.cine = hall.seatView(seat); hall.clearView(cam.cine.pos);
+  cam.cine = inside ? hall.seatView(seat) : benchView(seat); if (inside) hall.clearView(cam.cine.pos);
   fade(false);
+}
+function benchView(seat) { // over her right shoulder, across the table
+  const h = seat.heading, fx = Math.sin(h), fz = Math.cos(h), rx = -Math.cos(h), rz = Math.sin(h);
+  return { pos: new THREE.Vector3(seat.x - fx * 1.9 + rx * 0.6, 1.95, seat.z - fz * 1.9 + rz * 0.6), at: new THREE.Vector3(seat.x + fx * 2.5, 0.8, seat.z + fz * 2.5), k: 2.2 };
 }
 function standUp(instant = false) {
   const seat = player.seat; if (!seat) return;
   if (instant) { seatAnim = null; return seatDone(seat); }
   game.busy = true; hud.prompt(null);
-  player.char.play('StandUp', { once: true, fade: 0.2 });
-  seatAnim = { mode: 'up', t: 0, seat };
+  player.char.play('StandUp', { once: true, fade: 0.2 }); player.holdChai(false);
+  seatAnim = { mode: 'up', t: 0, seat, from: player.seatLift };
 }
 function seatDone(seat) {
-  const p = hall.aisleBeside(seat); seat.taken = false; hall.showAll(); player.seat = null; player.seatLift = 0; player.lockAnim = false; player.locked = false;
-  player.place(p.x, p.z, 0); player.char.play('Idle', { fade: 0.1 }); cam.cine = null; cam.dist = 3.6; cam.snapBehind(player);
+  seat.taken = false; player.seat = null; player.seatLift = 0; player.holdChai(false); player.lockAnim = false; player.locked = false;
+  let p;
+  if (inside) { p = hall.aisleBeside(seat); hall.showAll(); } else p = { x: seat.x - Math.sin(seat.heading) * 0.8, z: seat.z - Math.cos(seat.heading) * 0.8 };
+  player.place(p.x, p.z, ((Math.PI - seat.heading) * 180 / Math.PI + 360) % 360); player.char.play('Idle', { fade: 0.1 }); cam.cine = null; cam.dist = inside ? 3.6 : 4.2; cam.snapBehind(player);
 }
 function updateSeat(dt) {
   const s = seatAnim; if (!s) return; s.t += dt;
   if (s.mode === 'down') {
-    player.seatLift = SIT_LIFT * THREE.MathUtils.smoothstep(s.t / s.dur, 0.4, 1);
+    player.seatLift = lift(s.seat, 'SitDown') * THREE.MathUtils.smoothstep(s.t / s.dur, 0.4, 1);
     if (s.t >= s.dur) {
-      seatAnim = null; player.pos.set(s.seat.x, 0, s.seat.z + 0.01); player.seatLift = SIT_LIFT;
-      player.char.play('SitIdle', { fade: 0.12 }); game.busy = false;
+      seatAnim = { mode: 'settle', t: 0, seat: s.seat, from: player.seatLift };
+      const [ox, oz] = rot(s.seat.heading, 0, -0.01); player.pos.set(s.seat.x - ox, 0, s.seat.z - oz);
+      player.char.play(s.seat.clip, { fade: 0.3 }); player.holdChai(s.seat.clip === 'SitTea'); game.busy = false;
       hud.prompt(`<kbd>${IS_TOUCH ? 'ACT' : 'E'}</kbd> stand up`); setTimeout(() => { if (player.seat && !game.busy) hud.prompt(null); }, 3000);
     }
+  } else if (s.mode === 'settle' || s.mode === 'unclap') { // ease the lift across the cross-fade into the seated clip
+    const to = lift(s.seat, s.seat.clip); player.seatLift = s.from + (to - s.from) * Math.min(1, s.t / 0.35);
+    if (s.t >= 0.35) seatAnim = null;
   } else if (s.mode === 'up') {
-    player.seatLift = SIT_LIFT * Math.max(0, 1 - s.t / 0.6);
+    player.seatLift = s.from * Math.max(0, 1 - s.t / 0.6);
     if (s.t >= 0.6 && !s.fading) { s.fading = true; fade(true).then(() => { seatAnim = null; seatDone(s.seat); return fade(false); }).then(() => { game.busy = false; }); }
-  } else if (s.mode === 'clap' && s.t >= 4.2) {
-    seatAnim = null; if (player.seat) { player.char.play('SitIdle', { fade: 0.4 }); player.seatLift = SIT_LIFT; }
+  } else if (s.mode === 'clap') {
+    const to = lift(s.seat, 'SitClap'); player.seatLift = s.from + (to - s.from) * Math.min(1, s.t / 0.35);
+    if (s.t >= 4.2) { player.char.play(s.seat.clip, { fade: 0.4 }); seatAnim = { mode: 'unclap', t: 0, seat: s.seat, from: player.seatLift }; }
   }
 }
+// Bishu: the benches either side of each table (the pergola's frame is centred on landm.bishuTables)
+let benches = [], nearBench = null;
+function buildBenches() {
+  const [be, bn] = data.landm.bishuTables;
+  for (const [tx, tz] of [[-2.4, -1.6], [2.4, -1.6], [-2.4, 1.6], [2.4, 1.6]]) for (const side of [-1, 1]) for (const dx of [-0.4, 0.4]) {
+    const x = be + tx + dx, z = -bn + tz + side * 0.65;
+    const taken = npcs.groups.some((g) => g.kind === 'sit' && Math.hypot(g.x - x, g.z - z) < 0.5);
+    benches.push({ x, y: 0, z, heading: side > 0 ? Math.PI : 0, hip: 0.52, clip: 'SitTea', taken });
+  }
+}
+function freeBench(x, z, maxD = 1.3) { let b = null, bd = maxD; for (const s of benches) { if (s.taken) continue; const d = Math.hypot(s.x - x, s.z - z); if (d < bd) { bd = d; b = s; } } return b; }
 function hallAction() {
   if (!inside || game.state !== 'play' || game.busy) return;
-  if (player.seat) { if (seatAnim?.mode === 'clap') seatAnim = null; return standUp(); }
+  if (player.seat) { if (seatAnim && seatAnim.mode !== 'down' && seatAnim.mode !== 'up') seatAnim = null; return standUp(); }
   if (Math.hypot(player.pos.x - HALL_DOOR.x, player.pos.z - HALL_DOOR.z) < 1.7) return leaveHall();
   const s = hall.nearestSeat(player.pos.x, player.pos.z); if (s) sitDown(s);
 }
@@ -473,7 +500,9 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyF') toggleBike();
   if (e.code === 'KeyE' && game.state === 'play' && !game.busy) {
     if (inside) hallAction();
+    else if (player.seat) { if (seatAnim && seatAnim.mode !== 'down' && seatAnim.mode !== 'up') seatAnim = null; standUp(); }
     else if (hallNear === 'door' && !player.bike) enterHall();
+    else if (hallNear === 'bench' && nearBench && !player.bike) sitDown(nearBench);
     else if (game.replay) { const st = game.replay; game.replay = null; arrive(st); }
   }
   if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code) && game.state === 'play') e.preventDefault();
@@ -519,7 +548,7 @@ if (IS_TOUCH) {
   const btn = (id, down, up) => { const b = $(id); b.addEventListener('pointerdown', (e) => { e.preventDefault(); down(); }); if (up) { b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); } };
   btn('t-jump', () => { touch.jump = true; });
   btn('t-sprint', () => { touch.sprint = true; }, () => { touch.sprint = false; });
-  btn('t-act', () => { if (game.state === 'play' && !game.busy && game.replay && !inside && hallNear !== 'door') { const st = game.replay; game.replay = null; arrive(st); } else if (player.bike || nearBike) toggleBike(); else dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' })); });
+  btn('t-act', () => { if (game.state === 'play' && !game.busy && game.replay && !inside && !hallNear && !player.seat) { const st = game.replay; game.replay = null; arrive(st); } else if (player.bike || nearBike) toggleBike(); else dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' })); });
   btn('t-menu', () => { if (game.state === 'play') pause(true); });
 }
 
@@ -594,9 +623,9 @@ function step(dt) {
     if (!inside) { npcs.update(dt, player, camera); meeting?.update(dt); }
     else if (hall.update(dt, player.pos) === 'applause') {
       audio.applause(4);
-      if (player.seat && !game.busy && !seatAnim) { player.char.play('SitClap', { fade: 0.35 }); player.seatLift = SIT_LIFT - 0.13; seatAnim = { mode: 'clap', t: 0 }; }
+      if (player.seat && !game.busy && !seatAnim) { player.char.play('SitClap', { fade: 0.35 }); seatAnim = { mode: 'clap', t: 0, seat: player.seat, from: player.seatLift }; }
     }
-    if (inside) updateSeat(dt);
+    updateSeat(dt);
   }
   // she glances where the camera looks (or at whatever a scene points her to), less so when running
   {
@@ -632,13 +661,14 @@ function step(dt) {
       const [x, z] = W(...st.at);
       if (Math.hypot(player.pos.x - x, player.pos.z - z) < st.r) reachStop();
     }
-    // the auditorium doors
-    if (!game.busy && !player.bike) {
-      const d = nearTataDoor() ? 'door' : null;
-      if (d !== hallNear) { hallNear = d; if (d) game.replay = null; hud.prompt(d ? `<kbd>${IS_TOUCH ? 'ACT' : 'E'}</kbd> go inside the Tata Auditorium` : null); }
-    }
+    // the auditorium doors, a free bench at Bishu
+    if (!game.busy && !player.bike && !player.seat) {
+      nearBench = freeBench(player.pos.x, player.pos.z);
+      const d = nearTataDoor() ? 'door' : nearBench ? 'bench' : null;
+      if (d !== hallNear) { hallNear = d; if (d) game.replay = null; const k = `<kbd>${IS_TOUCH ? 'ACT' : 'E'}</kbd>`; hud.prompt(d === 'door' ? `${k} go inside the Tata Auditorium` : d === 'bench' ? `${k} sit down for a chai` : null); }
+    } else if (player.seat) hallNear = null;
     // replay spots in free roam
-    if (game.free && !game.busy && hallNear !== 'door') {
+    if (game.free && !game.busy && !hallNear && !player.seat) {
       let near = null;
       for (const b of hud.blips) if (Math.hypot(player.pos.x - b.x, player.pos.z - b.z) < (b.stop.r || 5)) near = b.stop;
       if (near !== game.replay) { game.replay = near; hud.prompt(near ? `<kbd>E</kbd> Watch: ${near.name}` : null); }
@@ -690,6 +720,7 @@ window.__XLRI__ = {
   hallApplause() { if (hall) hall.next = hall.t; },
   sit() { if (!inside) return false; const s = hall.nearestSeat(player.pos.x, player.pos.z, 3); if (s) sitDown(s); return !!s; },
   stand() { standUp(); },
+  benches() { return benches.map((b) => ({ at: [+b.x.toFixed(2), +(-b.z).toFixed(2)], taken: b.taken })); },
   bike(on = true) { if (on && !player.bike) { let best = null, bd = 1e9; for (const k of bikes) { const d = k.root.position.distanceTo(player.pos); if (k.root.parent === scene && d < bd) { bd = d; best = k; } } if (best) { player.mount(best); cam.dist = 5.2; } } else if (!on && player.bike) { player.dismount(scene); cam.dist = 4.2; } return !!player.bike; },
   probe(e, n) { const [x, z] = W(e, n); return { inBuilding: world.inBuilding(x, z, 0.6), onRoad: world.onRoad(x, z) }; },
   bikes() { return bikes.map((k) => [+k.root.position.x.toFixed(1), +(-k.root.position.z).toFixed(1), world.inBuilding(k.root.position.x, k.root.position.z, 0)]); },
