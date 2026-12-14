@@ -269,6 +269,13 @@ Facts from the reference files that are relevant to the open requests:
 
 | Commit | Change |
 |---|---|
+| 1d644ef | Walk-start lift fixed: `Character.fixGait()` (chars.js) drops the hips by the walk clip's 8.3 cm float and eases the collarbones to the standing pose; LC1 marigold stretch (world.js, buildFlora) |
+| 9102216 | Tata balcony (hall.js `balcony()`): 8 raked rows over the rear stalls, parapet, stair doors BALCONY/STALLS at x = ±11 on the rear wall; `hall.level` switches `groundAt`, collision (`colS`/`colB`) and which seats are offered; main.js `changeLevel()` |
+| b41bfaf | Abhinav sidekick (src/sidekick.js): attached after the Tata meeting (`joinSidekick`), `progress.metAbhinav` persists; follows her breadcrumb trail, rides side-saddle on the cycle carrier, takes a free bench beside her, hidden indoors; playtest check added |
+| 2b5e347 | Playtest reseeds RNG before NPCs (`reseed` in rng.js); medium gate budget 650 → 680 |
+| 3fe26df | Bigger fountain (plume, spray, rim jets); library corridor kept clear (CLEAR entries with a 4th flag also clear palms) |
+| 7ad8ba4 | Batch 2: entrances for every building (`Landmarks.entrance()`), MDP porch over the road, gate security window and biometric post, library corridor mural, Orient Medical split, Bodhi tree, jogging track, cycle stands and rideable stand cycles (`vehicles.takeCycle`), stair/step heights (`world.addStep`/`stepAt`), hostel room in MDP. Draw calls: entrance parts are flattened to one vertex-coloured material and signs share one atlas (`signPlane`/`packSigns`), both batched campus-wide |
+| a89bc1b | Batch 1: Reet/Abhinav names, faster speeds, higher jump, phone while seated (Q), free look when seated, click the big map to teleport, no black flicker (dynres hysteresis) |
 | b170e03 | Chapter 4 "Induction Week": task stops inside buildings; `reachStop` guard so a stop with no dialogue is counted once |
 | 479edf2 | Hostel room (in Fr Enright for now); shared door materials |
 | c4b11d7 | LC2 classroom |
@@ -284,6 +291,8 @@ Facts from the reference files that are relevant to the open requests:
 | Earlier | Trees, grass, facades, vehicles, painterly post, the AI-generated hero girl (Tripo image-to-3D, rigged, mocap retargeted) |
 
 ## 9. Current work: the user's latest requests (14 Dec 2026), in order
+
+**Status (end of 14 Dec):** everything in A–E below is done and pushed (see section 8), except: LC1's back covered walk and other items were built as described but some screenshots were not re-checked against the vlogs one by one. Next: backlog F (#13 ground detail/character polish/camera/presets, #25 Trystero co-op, #26 Ultra tier + Hunyuan3D props, #20 Mac orchestrator and real-GPU tests).
 
 The user sent 16 annotated screenshots and said more are coming. **Refer to the vlogs (section 7) for anything ambiguous.** Some screenshots come from the previous game version and some from the latest; check that each issue still exists.
 
