@@ -519,11 +519,12 @@ export class Landmarks {
     for (let i = 0; i < 90; i++) { const sp = new THREE.Mesh(spike, sm); const u = Math.acos(1 - 2 * ((i + 0.5) / 90)), v = i * 2.39996; sp.lookAt(Math.sin(u) * Math.cos(v), Math.cos(u), Math.sin(u) * Math.sin(v)); sp.rotateX(Math.PI / 2); ball.add(sp); }
     solid(this.world, g, 0, 0, 10, 8);
     // working fountain: water thrown from the steel ball and from jets round the rim, falling back into the pool
-    const N = 900, pos = new Float32Array(N * 3), seed = new Float32Array(N * 4);
-    for (let i = 0; i < N; i++) { const jet = i % 3 === 0 ? 0 : 1, a = Math.random() * Math.PI * 2; seed.set([jet, a, Math.random(), 0.8 + Math.random() * 0.4], i * 4); }
+    const N = 2600, pos = new Float32Array(N * 3), seed = new Float32Array(N * 4);
+    // jets: 0 spray thrown off the ball, 1 the tall plume above it, 2 the twelve rim jets
+    for (let i = 0; i < N; i++) { const jet = [0, 1, 2, 2, 0][i % 5], a = Math.random() * Math.PI * 2; seed.set([jet, a, Math.random(), 0.8 + Math.random() * 0.4], i * 4); }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     const dot = TX.blobTexture('255,255,255');
-    const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.16, map: dot, color: 0xd8ecf5, transparent: true, opacity: 0.75, depthWrite: false, sizeAttenuation: true }));
+    const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.24, map: dot, color: 0xe4f2fa, transparent: true, opacity: 0.85, depthWrite: false, sizeAttenuation: true }));
     pts.frustumCulled = false; g.add(pts); this.fountain = { pts, seed, N };
   }
 
@@ -609,7 +610,8 @@ export class Landmarks {
       for (let i = 0; i < F.N; i++) {
         const jet = s[i * 4], a = s[i * 4 + 1], ph = (t * 0.55 * s[i * 4 + 3] + s[i * 4 + 2]) % 1;
         let x, y, z;
-        if (jet === 0) { const T = ph * 1.3, v = 2.4; x = Math.cos(a) * v * T; z = Math.sin(a) * v * T; y = 4.3 + 1.6 * T - 4.9 * T * T * 0.9; }
+        if (jet === 0) { const T = ph * 1.4, v = 3.0; x = Math.cos(a) * v * T; z = Math.sin(a) * v * T * 0.85; y = 4.3 + 2.2 * T - 4.9 * T * T * 0.9; }
+        else if (jet === 1) { const T = ph * 1.75, sp = 0.35 * T * s[i * 4 + 2]; x = Math.cos(a) * sp; z = Math.sin(a) * sp; y = 5.0 + 6.2 * T - 4.9 * T * T * 0.75; }
         else { const ra = (Math.round(a / (Math.PI / 6)) * Math.PI) / 6, T = ph * 1.1; const r = 4.3 - 3.2 * T; x = Math.cos(ra) * r; z = Math.sin(ra) * r * 0.78; y = 0.9 + 3.6 * T - 4.9 * T * T * 0.95; }
         if (y < 0.82) y = 0.82;
         p[i * 3] = x; p[i * 3 + 1] = y; p[i * 3 + 2] = z;

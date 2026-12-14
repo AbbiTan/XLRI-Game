@@ -38,7 +38,7 @@ const SIGNS = {
 };
 const SKIP_BUILD = new Set(['gate_circuit_house', 'gate_marine_e', 'guard_old']);
 // Openings in the boundary wall: [E, N, half width]
-const CLEAR = [[18, -181, 11], [22, -311, 9], [-80, -242, 7], [92, -292, 9], [10, 287, 14], [44, -258, 8], [-35, -245, 5], [136, -212, 11], [-2.5, -258, 6], [119, -170, 6]];
+const CLEAR = [[18, -181, 11], [22, -311, 9], [-80, -242, 7], [92, -292, 9], [10, 287, 14], [44, -258, 8], [-35, -245, 5], [136, -212, 11], [-2.5, -258, 6], [119, -170, 6], [45, -180.5, 5, 1], [55, -180.5, 5, 1], [65, -180.5, 5, 1]];   // 4th: palms too   // ... the library corridor
 // avenue rows: species cycle, spacing, offset behind the kerb, height and crown radius ranges
 const AVENUES = {
   'Main avenue': { sp: ['neem', 'mango'], every: 11, off: 3.6, h: [14, 17], r: [7, 8.5] },
@@ -528,7 +528,7 @@ export class World {
     const shade = [], palm = [], narrow = [];
     for (const [type, e, n, h, r] of this.data.trees) {
       const [x, z] = W(e, n);
-      if (type !== 'palm' && this.inClear(x, z)) continue;
+      if (this.inClear(x, z, type === 'palm')) continue;
       const [ox, oz] = this.offRoad(x, z, Math.max(0.8, r * 0.08));   // rows of trunks run beside the road, never in it
       (type === 'palm' ? palm : type === 'conifer' ? narrow : shade).push([ox, oz, h, r]);
     }
@@ -680,8 +680,8 @@ export class World {
     return false;
   }
   // open spaces kept free of big trees (landmark fronts)
-  inClear(x, z) {
-    for (const [e, n, r] of CLEAR) if (Math.hypot(x - e, z + n) < r) return true;
+  inClear(x, z, palm = false) {
+    for (const [e, n, r, all] of CLEAR) if ((!palm || all) && Math.hypot(x - e, z + n) < r) return true;
     return false;
   }
   inArea(x, z) { return this.areaPolys.some((a) => Collision.inside(a.xz, x, z)); }
