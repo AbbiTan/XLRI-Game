@@ -19,11 +19,16 @@ const PUFF = () => sprite((g, s) => {
   gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.45)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = gr; g.fillRect(0, 0, s, s);
 });
+// a dry leaf: pointed tip, round base, darker rim and a midrib with a few veins (tinted per particle)
 const LEAF = () => sprite((g, s) => {
   g.translate(s / 2, s / 2); g.rotate(0.5);
-  g.fillStyle = '#fff'; g.beginPath(); g.ellipse(0, 0, s * 0.18, s * 0.42, 0, 0, 7); g.fill();
-  g.strokeStyle = 'rgba(120,110,90,0.7)'; g.lineWidth = s * 0.03; g.beginPath(); g.moveTo(0, -s * 0.4); g.lineTo(0, s * 0.46); g.stroke();
-});
+  const L = s * 0.44, W = s * 0.2;
+  const path = () => { g.beginPath(); g.moveTo(0, -L); g.bezierCurveTo(W * 1.25, -L * 0.45, W * 1.1, L * 0.55, 0, L * 0.82); g.bezierCurveTo(-W * 1.1, L * 0.55, -W * 1.25, -L * 0.45, 0, -L); };
+  const gr = g.createRadialGradient(0, 0, 0, 0, 0, L); gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.7, '#e6e1d6'); gr.addColorStop(1, '#a89f8c');
+  path(); g.fillStyle = gr; g.fill();
+  g.strokeStyle = 'rgba(90,80,60,0.55)'; g.lineWidth = s * 0.025; g.beginPath(); g.moveTo(0, -L * 0.92); g.lineTo(0, L); g.stroke();
+  g.lineWidth = s * 0.012; for (let i = -3; i <= 3; i++) { const y = i * L * 0.2; g.beginPath(); g.moveTo(0, y); g.lineTo(W * 0.75, y - L * 0.14); g.moveTo(0, y); g.lineTo(-W * 0.75, y - L * 0.14); g.stroke(); }
+}, 128);
 const PAPER = () => sprite((g, s) => { g.fillStyle = '#fff'; g.fillRect(s * 0.2, s * 0.3, s * 0.6, s * 0.4); }, 16);
 
 const fade = (a0, a1, a2) => new Gradient([[new QV3(1, 1, 1), 0], [new QV3(1, 1, 1), 1]], [[a0, 0], [a1, 0.3], [a2, 1]]);
@@ -49,8 +54,8 @@ export class Effects {
     // leaves: a slab of air above her that sheds leaves when there are trees around
     this.leaves = this.add({
       duration: 4, looping: true, worldSpace: true, startLife: new IntervalValue(8, 12), startSpeed: new IntervalValue(0.6, 1.0),
-      startSize: new IntervalValue(0.18, 0.28), startRotation: new IntervalValue(0, 6.28),
-      startColor: new RandomColor(new Vector4(0.78, 0.6, 0.2, 1), new Vector4(0.52, 0.34, 0.12, 1)), emissionOverTime: new ConstantValue(0),
+      startSize: new IntervalValue(0.09, 0.15), startRotation: new IntervalValue(0, 6.28),
+      startColor: new RandomColor(new Vector4(0.66, 0.52, 0.24, 1), new Vector4(0.42, 0.3, 0.14, 1)), emissionOverTime: new ConstantValue(0),
       shape: new ConeEmitter({ radius: 14, angle: 0.08, thickness: 1 }), material: mat(LEAF()), renderMode: RenderMode.BillBoard,
     }, [new ApplyForce(new QV3(0.8, 0, 0.35), new ConstantValue(0.06)),
       new Noise(new ConstantValue(0.6), new ConstantValue(0.9), new ConstantValue(0.3), new ConstantValue(1.2)),
