@@ -12,6 +12,7 @@ import { Meeting } from './meet.js';
 import { Bike, PARKED } from './bike.js';
 import { Hall } from './hall.js';
 import { Classroom } from './classroom.js';
+import { HostelRoom } from './hostel.js';
 import { loadCharacters, statue } from './chars.js';
 import { Player } from './player.js';
 import { ChaseCam } from './camera.js';
@@ -93,9 +94,10 @@ const TATA_DOOR = [92.23, -288.58], TATA_OUT = [92.71, -291.95, 172];
 const HALL_PEOPLE = { low: 40, medium: 110, high: 170 }, CLASS_PEOPLE = { low: 16, medium: 30, high: 38 };
 const INTERIORS = {
   tata: { label: 'go inside the Tata Auditorium', make: () => { const h = new Hall(quality); h.populate(HALL_PEOPLE[settings.quality] ?? 110); return h; } },
+  hostel: { label: 'go up to your room', make: () => new HostelRoom(quality) },
   lc: { label: 'go into a classroom', make: () => { const c = new Classroom(quality); c.populate(CLASS_PEOPLE[settings.quality] ?? 30); return c; } },
 };
-let doors = [], nearDoorAt = null, curDoor = null; const builtInteriors = {};
+let doors = [], nearDoorAt = null, curDoor = null, nearSeat = null; const builtInteriors = {};
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
 // ---------------- loading ----------------
@@ -126,7 +128,7 @@ async function load() {
   npcs = new NPCs(scene, world, nav, quality);
   try { npcs.crowd = await CampusCrowd.create(world, quality.peds * 2 + 4); } catch (e) { console.warn('navmesh unavailable, walkers use the road graph', e); }
   npcs.build(); buildBenches();
-  { const [tx, tz] = W(...TATA_DOOR), [ox, oz] = W(TATA_OUT[0], TATA_OUT[1]); doors = [{ key: 'tata', x: tx, z: tz, out: [ox, oz, TATA_OUT[2]] }, { key: 'lc', ...marks.lc2Door }]; }
+  { const [tx, tz] = W(...TATA_DOOR), [ox, oz] = W(TATA_OUT[0], TATA_OUT[1]); doors = [{ key: 'tata', x: tx, z: tz, out: [ox, oz, TATA_OUT[2]] }, { key: 'lc', ...marks.lc2Door }, { key: 'hostel', ...marks.hostelDoor }]; }
   world.applyReflections(); // landmarks and vehicles exist now
   player = new Player(scene, world);
   bikes = PARKED.map(([e, n, b], i) => { const k = new Bike([0x1d1f24, 0x7a1f24, 0x1f3a5f, 0x2d4a2b, 0x1d1f24][i % 5]); const [x, z] = W(e, n); k.root.position.set(x, 0, z); k.root.rotation.y = Math.PI - b * Math.PI / 180; scene.add(k.root); return k; });
@@ -392,7 +394,7 @@ async function enterHall(door = doors[0]) {
   hall = builtInteriors[door.key] ||= INTERIORS[door.key].make(); curDoor = door;
   hall.scene.add(player.root);
   player.col = hall.col; player.groundAt = hall.groundAt; cam.col = hall.camCol; cam.groundAt = hall.groundAt;
-  player.place(hall.entry.x, hall.entry.z, hall.entry.bearing); cam.dist = 3.6; cam.snapBehind(player);
+  player.place(hall.entry.x, hall.entry.z, hall.entry.bearing); cam.dist = hall.camDist ?? 3.6; cam.snapBehind(player);
   activeScene = hall.scene; inside = true; nearBike = null; game.replay = null;
   post?.setIndoor(true); renderer.toneMappingExposure = 1.0; audio.indoor(true);
   $('minimap-wrap').style.visibility = 'hidden';
@@ -420,7 +422,7 @@ async function leaveHall() {
 // A seat: {x, y, z, heading, hip, clip}. hip is where her hip bone should rest above the seat's floor; each
 // clip has its own hip height, so the root is lifted (or lowered) by the difference.
 // SitDown ends with her hips 0.54 m behind and 0.21 m to the right of where it starts: start there, so she lands on the seat.
-const CLIP_HIP = { SitDown: 0.42, SitIdle: 0.42, SitClap: 0.55, SitTea: 0.57, SitWrite: 0.56 };
+const CLIP_HIP = { SitDown: 0.42, SitIdle: 0.42, SitClap: 0.55, SitTea: 0.57, SitWrite: 0.56, LieRead: 0.04 };
 const lift = (seat, clip) => seat.hip - CLIP_HIP[clip];
 const rot = (h, lx, lz) => [lx * Math.cos(h) + lz * Math.sin(h), -lx * Math.sin(h) + lz * Math.cos(h)]; // her local (x left, z forward) -> world
 let seatAnim = null; // the sit-down / stand-up sequence, advanced by step() on simulation time
@@ -428,9 +430,15 @@ async function sitDown(seat) {
   game.busy = true; player.locked = true; player.lockAnim = true; hud.prompt(null);
   await fade(true);
   seat.taken = true; player.seat = seat; player.heading = seat.heading; player.seatLift = 0;
-  const [ox, oz] = rot(seat.heading, -0.21, -0.54); player.pos.set(seat.x - ox, 0, seat.z - oz);
-  const a = player.char.play('SitDown', { once: true, fade: 0.05 });
-  seatAnim = { mode: 'down', t: 0, dur: a ? a.getClip().duration : 2, seat };
+  if (seat.direct) { // lying down: cut straight to the pose behind the fade
+    player.pos.set(seat.x, 0, seat.z); player.char.play(seat.clip, { fade: 0 }); player.seatLift = lift(seat, seat.clip); player.holdProp(seat.prop);
+    seatAnim = null; game.busy = false;
+    setTimeout(() => { if (player.seat) { hud.prompt(`<kbd>${IS_TOUCH ? 'ACT' : 'E'}</kbd> get up`); setTimeout(() => { if (player.seat && !game.busy) hud.prompt(null); }, 3000); } }, 500);
+  } else {
+    const [ox, oz] = rot(seat.heading, -0.21, -0.54); player.pos.set(seat.x - ox, 0, seat.z - oz);
+    const a = player.char.play('SitDown', { once: true, fade: 0.05 });
+    seatAnim = { mode: 'down', t: 0, dur: a ? a.getClip().duration : 2, seat };
+  }
   cam.cine = inside ? hall.seatView(seat) : benchView(seat); if (inside) hall.clearView(cam.cine.pos);
   fade(false);
 }
@@ -442,14 +450,15 @@ function standUp(instant = false) {
   const seat = player.seat; if (!seat) return;
   if (instant) { seatAnim = null; return seatDone(seat); }
   game.busy = true; hud.prompt(null);
-  player.char.play('StandUp', { once: true, fade: 0.2 }); player.holdChai(false);
-  seatAnim = { mode: 'up', t: 0, seat, from: player.seatLift };
+  if (!seat.direct) player.char.play('StandUp', { once: true, fade: 0.2 });
+  player.holdProp(null);
+  seatAnim = { mode: 'up', t: seat.direct ? 0.6 : 0, seat, from: seat.direct ? 0 : player.seatLift };
 }
 function seatDone(seat) {
-  seat.taken = false; player.seat = null; player.seatLift = 0; player.holdChai(false); player.lockAnim = false; player.locked = false;
+  seat.taken = false; player.seat = null; player.seatLift = 0; player.holdProp(null); player.lockAnim = false; player.locked = false;
   let p;
   if (inside) { p = hall.aisleBeside(seat); hall.showAll(); } else p = { x: seat.x - Math.sin(seat.heading) * 0.8, z: seat.z - Math.cos(seat.heading) * 0.8 };
-  player.place(p.x, p.z, ((Math.PI - seat.heading) * 180 / Math.PI + 360) % 360); player.char.play('Idle', { fade: 0.1 }); cam.cine = null; cam.dist = inside ? 3.6 : 4.2; cam.snapBehind(player);
+  player.place(p.x, p.z, ((Math.PI - seat.heading) * 180 / Math.PI + 360) % 360); player.char.play('Idle', { fade: 0.1 }); cam.cine = null; cam.dist = inside ? hall.camDist ?? 3.6 : 4.2; cam.snapBehind(player);
 }
 function updateSeat(dt) {
   const s = seatAnim; if (!s) return; s.t += dt;
@@ -458,14 +467,14 @@ function updateSeat(dt) {
     if (s.t >= s.dur) {
       seatAnim = { mode: 'settle', t: 0, seat: s.seat, from: player.seatLift };
       const [ox, oz] = rot(s.seat.heading, 0, -0.01); player.pos.set(s.seat.x - ox, 0, s.seat.z - oz);
-      player.char.play(s.seat.clip, { fade: 0.3 }); player.holdChai(s.seat.clip === 'SitTea'); game.busy = false;
+      player.char.play(s.seat.clip, { fade: 0.3 }); player.holdProp(s.seat.clip === 'SitTea' ? 'chai' : s.seat.prop); game.busy = false;
       hud.prompt(`<kbd>${IS_TOUCH ? 'ACT' : 'E'}</kbd> stand up`); setTimeout(() => { if (player.seat && !game.busy) hud.prompt(null); }, 3000);
     }
   } else if (s.mode === 'settle' || s.mode === 'unclap') { // ease the lift across the cross-fade into the seated clip
     const to = lift(s.seat, s.seat.clip); player.seatLift = s.from + (to - s.from) * Math.min(1, s.t / 0.35);
     if (s.t >= 0.35) seatAnim = null;
   } else if (s.mode === 'up') {
-    player.seatLift = s.from * Math.max(0, 1 - s.t / 0.6);
+    if (!s.seat.direct) player.seatLift = s.from * Math.max(0, 1 - s.t / 0.6);
     if (s.t >= 0.6 && !s.fading) { s.fading = true; fade(true).then(() => { seatAnim = null; seatDone(s.seat); return fade(false); }).then(() => { game.busy = false; }); }
   } else if (s.mode === 'clap') {
     const to = lift(s.seat, 'SitClap'); player.seatLift = s.from + (to - s.from) * Math.min(1, s.t / 0.35);
@@ -656,9 +665,9 @@ function step(dt) {
     let p = null;
     if (!game.busy && !player.seat) {
       if (Math.hypot(player.pos.x - hall.door.x, player.pos.z - hall.door.z) < 1.7) p = 'exit';
-      else if (hall.nearestSeat(player.pos.x, player.pos.z)) p = 'seat';
+      else if ((nearSeat = hall.nearestSeat(player.pos.x, player.pos.z))) p = 'seat:' + (nearSeat.label || 'sit down');
     }
-    if (p !== hallNear) { hallNear = p; hud.prompt(p === 'exit' ? `<kbd>${IS_TOUCH ? 'ACT' : 'E'}</kbd> ${hall.exitLabel}` : p === 'seat' ? `<kbd>${IS_TOUCH ? 'ACT' : 'E'}</kbd> sit down` : null); }
+    if (p !== hallNear) { hallNear = p; hud.prompt(p === 'exit' ? `<kbd>${IS_TOUCH ? 'ACT' : 'E'}</kbd> ${hall.exitLabel}` : p?.startsWith('seat') ? `<kbd>${IS_TOUCH ? 'ACT' : 'E'}</kbd> ${p.slice(5)}` : null); }
   }
   if (playing && !inside) {
     hud.area(player, dt);

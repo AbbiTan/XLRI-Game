@@ -22,6 +22,8 @@ const GRANITE = mat(0x0c0c0d, { roughness: 0.3, metalness: 0.0, envMapIntensity:
 const GREEN_STEEL = mat(0x1f4d33, { roughness: 0.6, metalness: 0.1 });
 const GLASS = mat(0x3d4f5c, { roughness: 0.06, metalness: 0.7 });
 const MARBLE = mat(0xf4f2ee, { roughness: 0.45 });
+// entrance doors (Tata, LC2, the hostel) share these, so they add no draw calls of their own
+const TEAK = mat(0x5a3520, { map: TX.photo('Wood049_Color'), roughness: 0.5 }), BRASS = mat(0xc09a52, { roughness: 0.35, metalness: 0.7 });
 
 function box(w, h, d, m, x, y, z, parent) {
   const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
@@ -61,7 +63,7 @@ export class Landmarks {
 
   build() {
     this.mainGate(); this.marineGate(); this.plaza(); this.clockTower(); this.tataFront(); this.lc2Front();
-    this.bishu(); this.lc1Crest(); this.pools(); this.utilities(); this.pond(); this.tataPots();
+    this.bishu(); this.hostelEntrance(); this.lc1Crest(); this.pools(); this.utilities(); this.pond(); this.tataPots();
   }
 
   // ---------------- Main Gate (Circuit House Gate) ----------------
@@ -189,17 +191,33 @@ export class Landmarks {
     const sm = signMat([{ text: 'TATA AUDITORIUM - XLRI', font: '800 96px "Segoe UI",Arial', color: '#7a1f1f' }], { bg: '#efe6d2', w: 2048, h: 150 });
     plane(13, 0.9, sm, 0, 5.2, 6.21, g);
     // entrance doors (the middle pair leads inside: see hall.js): teak leaves with glass panes in dark granite frames
-    const teak = mat(0x5a3520, { map: TX.photo('Wood049_Color'), roughness: 0.5 }), brass = mat(0xc09a52, { roughness: 0.35, metalness: 0.7 });
     for (const [x, w] of [[0, 3.0], [-5.7, 2.4], [5.7, 2.4]]) {
       const h = 2.9, y0 = 0.5;
       box(w + 0.36, h + 0.3, 0.1, GRANITE, x, y0 + (h + 0.3) / 2, 0.05, g);
       for (const s of [-1, 1]) {
-        box(w / 2 - 0.05, h, 0.08, teak, x + s * w / 4, y0 + h / 2, 0.12, g);
+        box(w / 2 - 0.05, h, 0.08, TEAK, x + s * w / 4, y0 + h / 2, 0.12, g);
         box(w / 2 - 0.45, h * 0.55, 0.02, GLASS, x + s * w / 4, y0 + h * 0.6, 0.17, g);
-        box(0.04, 0.6, 0.05, brass, x + s * 0.12, y0 + 1.1, 0.2, g);
+        box(0.04, 0.6, 0.05, BRASS, x + s * 0.12, y0 + 1.1, 0.2, g);
       }
     }
     for (const s of [-8.5, -3, 3, 8.5]) { g.updateMatrixWorld(true); const v = new THREE.Vector3(s, 0, 5.8).applyMatrix4(g.matrixWorld); this.world.col.addCircle(v.x, v.z, 0.32); }
+  }
+
+  // ---------------- Fr Enright Residence: the east entrance to her hostel block ----------------
+  hostelEntrance() {
+    const a = [12.56, -294.19], b = [9.86, -280.4];   // east face, walked so that the outward normal points east
+    const mx = (a[0] + b[0]) / 2, mn = (a[1] + b[1]) / 2, dx = b[0] - a[0], dn = b[1] - a[1], L = Math.hypot(dx, dn);
+    const g = anchor(this.group, mx, mn, dn / L, dx / L);
+    const steps = mat(0xd9d2c6, { map: TX.photo('Concrete034_Color') });
+    box(3.4, 0.16, 1.4, steps, 0, 0.08, 0.7, g);
+    box(2.0, 2.5, 0.1, GRANITE, 0, 1.25, 0.05, g);
+    for (const s of [-1, 1]) box(0.92, 2.3, 0.05, TEAK, s * 0.47, 1.2, 0.12, g);
+    box(3.2, 0.12, 1.6, CREAM, 0, 2.85, 0.8, g);
+    const sm = signMat([{ text: 'FR ENRIGHT RESIDENCE', font: '800 80px "Segoe UI",Arial', color: '#7a1f1f' }], { bg: '#efe6d2', w: 1536, h: 150 });
+    plane(2.6, 0.26, sm, 0, 3.15, 0.06, g);
+    g.updateMatrixWorld(true);
+    const d = new THREE.Vector3(0, 0, 1.4).applyMatrix4(g.matrixWorld), o = new THREE.Vector3(0, 0, 3.6).applyMatrix4(g.matrixWorld);
+    this.hostelDoor = { x: d.x, z: d.z, out: [o.x, o.z, ((Math.PI - Math.atan2(o.x - d.x, o.z - d.z)) * 180 / Math.PI + 360) % 360] };
   }
 
   // ---------------- LC2 north front: columns, glass atrium ----------------
@@ -222,8 +240,8 @@ export class Landmarks {
     plane(4.2, 1.25, sm, 0, 12.3, 5.31, g);
     box(18, 0.5, 2.6, mat(0xd9d2c6, { map: TX.photo('Concrete034_Color') }), 0, 0.25, 1.6, g);
     // glass entrance doors in the middle of the atrium (they lead to a classroom: classroom.js)
-    box(3.6, 3.0, 0.12, mat(0x2b2f33, { roughness: 0.4, metalness: 0.6 }), 0, 0.5 + 1.5, 0.3, g);
-    for (const s of [-1, 1]) { box(1.6, 2.8, 0.05, GLASS, s * 0.85, 0.5 + 1.42, 0.38, g); box(0.04, 0.9, 0.06, mat(0xdedede, { metalness: 0.7, roughness: 0.3 }), s * 0.15, 0.5 + 1.1, 0.44, g); }
+    box(3.6, 3.0, 0.12, GRANITE, 0, 0.5 + 1.5, 0.3, g);
+    for (const s of [-1, 1]) { box(1.6, 2.8, 0.05, GLASS, s * 0.85, 0.5 + 1.42, 0.38, g); box(0.04, 0.9, 0.06, BRASS, s * 0.15, 0.5 + 1.1, 0.44, g); }
     g.updateMatrixWorld(true);
     for (const s of [-9, -3, 3, 9]) { const v = new THREE.Vector3(s, 0, 4.2).applyMatrix4(g.matrixWorld); this.world.col.addCircle(v.x, v.z, 0.5); }
     // where to stand to go in, and where she comes back out (world x, z, and the compass bearing facing away)

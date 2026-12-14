@@ -72,7 +72,7 @@ export class Player {
     if (this.seat) { // seated (auditorium): a scene drives the clips; lift eases the hips onto the cushion
       this.y = this.floor = this.seat.y;
       this.root.position.set(this.pos.x, this.seat.y + this.seatLift, this.pos.z); this.root.rotation.y = this.heading;
-      this.speed = 0; this.char.update(dt); this.mode = 'seated'; this.updateChai(); return;
+      this.speed = 0; this.char.update(dt); this.mode = 'seated'; this.updateProp(); return;
     }
     if (!this.locked && len > 0.08) {
       const fast = this.runMode || (input.analog && len > 0.85);
@@ -156,22 +156,34 @@ export class Player {
     this.mode = 'ride';
   }
 
-  // a glass of chai in her right hand while she drinks (SitTea): kept upright, at the palm
-  holdChai(on) {
-    if (on && !this.chai) {
-      this.chai = new THREE.Group();
+  // something in her hands while seated: a glass of chai (right palm, kept upright) or a book (between her hands, facing her)
+  holdProp(kind) {
+    if (!this.props) {
+      this.props = {};
+      const chai = new THREE.Group();
       const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.026, 0.09, 14, 1, true), new THREE.MeshStandardMaterial({ color: 0xdfe8e6, transparent: true, opacity: 0.35, roughness: 0.05, side: THREE.DoubleSide }));
       const tea = new THREE.Mesh(new THREE.CylinderGeometry(0.029, 0.025, 0.07, 14), new THREE.MeshStandardMaterial({ color: 0xa8692e, roughness: 0.4 }));
-      tea.position.y = -0.008; this.chai.add(glass, tea); this.root.parent?.add(this.chai);
+      tea.position.y = -0.008; chai.add(glass, tea); this.props.chai = chai;
+      const book = new THREE.Group();
+      const cover = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.025), new THREE.MeshStandardMaterial({ color: 0x8b1e3f, roughness: 0.7 }));
+      const pages = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.21, 0.027), new THREE.MeshStandardMaterial({ color: 0xf3eee0, roughness: 0.9 })); pages.position.z = 0.002;
+      book.add(cover, pages); this.props.book = book;
     }
-    if (this.chai) { this.chai.visible = on; if (on && this.chai.parent !== this.root.parent) this.root.parent?.add(this.chai); }
+    for (const [k, m] of Object.entries(this.props)) { m.visible = k === kind; if (m.visible && m.parent !== this.root.parent) this.root.parent?.add(m); }
+    this.prop = kind || null;
   }
-  updateChai() {
-    if (!this.chai?.visible) return;
-    const h = this.char.bones.mixamorigRightHand || this.char.bones.RightHand; if (!h) return;
+  updateProp() {
+    if (!this.prop) return;
+    const b = (n) => this.char.bones['mixamorig' + n] || this.char.bones[n];
+    const r = b('RightHand'), l = b('LeftHand'), hd = b('Head'); if (!r || !l) return;
     this.root.updateMatrixWorld(true);
-    h.getWorldPosition(this._v); this._v.add(new THREE.Vector3(0, 1, 0).applyQuaternion(h.getWorldQuaternion(this._q)).multiplyScalar(0.075));
-    this.chai.position.copy(this._v); this.chai.position.y -= 0.01;
+    if (this.prop === 'chai') {
+      const m = this.props.chai; r.getWorldPosition(this._v); this._v.add(new THREE.Vector3(0, 1, 0).applyQuaternion(r.getWorldQuaternion(this._q)).multiplyScalar(0.075));
+      m.position.copy(this._v); m.position.y -= 0.01;
+    } else if (this.prop === 'book') {
+      const m = this.props.book, a = r.getWorldPosition(new THREE.Vector3()), c = l.getWorldPosition(new THREE.Vector3());
+      m.position.copy(a).add(c).multiplyScalar(0.5); m.lookAt(hd.getWorldPosition(this._v));
+    }
   }
 
   attachBag() {
