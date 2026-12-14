@@ -433,7 +433,7 @@ async function enterHall(door = doors[0]) {
   game.busy = true; player.locked = true; hud.prompt(null);
   await fade(true);
   if (player.bike) player.dismount(scene);
-  hall = builtInteriors[door.key] ||= INTERIORS[door.key].make(); curDoor = door;
+  hall = builtInteriors[door.key] ||= INTERIORS[door.key].make(); curDoor = door; hall.setLevel?.('stalls');
   hall.scene.add(player.root);
   player.col = hall.col; player.groundAt = hall.groundAt; cam.col = hall.camCol; cam.groundAt = hall.groundAt;
   player.place(hall.entry.x, hall.entry.z, hall.entry.bearing); cam.dist = hall.camDist ?? 3.6; cam.snapBehind(player);
@@ -539,10 +539,20 @@ function togglePhone() {
   player.setPhone(!player.phoneOn); hud.prompt(player.phoneOn ? `<kbd>${IS_TOUCH ? 'PHONE' : 'Q'}</kbd> put the phone away` : null);
   if (player.phoneOn) setTimeout(() => { if (player.phoneOn) hud.prompt(null); }, 2500);
 }
+// the auditorium's balcony: its own stairs, behind the doors at the back of each level
+async function changeLevel(ld) {
+  game.busy = true; player.locked = true; hud.prompt(null); hallNear = null;
+  await fade(true);
+  hall.setLevel(ld.to); player.col = hall.col;
+  player.place(ld.x, ld.z, ld.bearing); cam.snapBehind(player); cam.update(0.016, player);
+  player.locked = false; game.busy = false;
+  await fade(false);
+}
 function hallAction() {
   if (!inside || game.state !== 'play' || game.busy) return;
   if (player.seat) { if (seatAnim && seatAnim.mode !== 'down' && seatAnim.mode !== 'up') seatAnim = null; return standUp(); }
-  if (Math.hypot(player.pos.x - hall.door.x, player.pos.z - hall.door.z) < 1.7) return leaveHall();
+  const ld = hall.levelDoorAt?.(player.pos.x, player.pos.z); if (ld) return changeLevel(ld);
+  if (hall.level !== 'balcony' && Math.hypot(player.pos.x - hall.door.x, player.pos.z - hall.door.z) < 1.7) return leaveHall();
   const s = hall.nearestSeat(player.pos.x, player.pos.z); if (s) sitDown(s);
 }
 // task stops (chapter 4): done once she has settled into the right kind of seat
@@ -724,7 +734,9 @@ function step(dt) {
     // prompts: leave at the doors, sit when a free seat is beside her
     let p = null;
     if (!game.busy && !player.seat) {
-      if (Math.hypot(player.pos.x - hall.door.x, player.pos.z - hall.door.z) < 1.7) p = 'exit';
+      const ld = hall.levelDoorAt?.(player.pos.x, player.pos.z);
+      if (ld) p = 'seat:' + ld.label;
+      else if (hall.level !== 'balcony' && Math.hypot(player.pos.x - hall.door.x, player.pos.z - hall.door.z) < 1.7) p = 'exit';
       else if ((nearSeat = hall.nearestSeat(player.pos.x, player.pos.z))) p = 'seat:' + (nearSeat.label || 'sit down');
     }
     taskCheck();
@@ -810,7 +822,7 @@ window.__XLRI__ = {
   free() { startFree(); },
   hall(on = true, key = 'tata') { return on ? enterHall(doors.find((d) => d.key === key)) : leaveHall(); },
   doors() { return doors.map((d) => ({ key: d.key, at: [+d.x.toFixed(2), +(-d.z).toFixed(2)], out: d.out })); },
-  hallState() { return { inside, place: seatPlace(), seatAnim: seatAnim?.mode || null, task: currentStop()?.task?.sit || null, seated: !!player.seat, near: hallNear, phase: hall?.phase, people: hall?.people.length, seats: hall?.seats.length, floor: +player.floor.toFixed(2), y: +player.y.toFixed(2) }; },
+  hallState() { return { inside, level: hall?.level, place: seatPlace(), seatAnim: seatAnim?.mode || null, task: currentStop()?.task?.sit || null, seated: !!player.seat, near: hallNear, phase: hall?.phase, people: hall?.people.length, seats: hall?.seats.length, floor: +player.floor.toFixed(2), y: +player.y.toFixed(2) }; },
   hallTeleport(x, z, bearing = 0) { player.place(x, z, bearing); cam.snapBehind(player); cam.update(0.016, player); },
   hallApplause() { if (hall) hall.next = hall.t; },
   sit() { if (!inside) return false; const s = hall.nearestSeat(player.pos.x, player.pos.z, 3); if (s) sitDown(s); return !!s; },

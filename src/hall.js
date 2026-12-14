@@ -22,6 +22,12 @@ const AISLES = [-14.25, -5.25, 5.25, 14.25];
 const SEAT_W = 0.55, CEIL = 11.5;
 const TOP = ROWS * RISE;          // height of the rear landing
 export const HALL_DOOR = { x: 0, z: BACK - 0.9 };   // stand here (inside) to leave
+// the balcony, as in the old single-screen halls: raked rows over the back of the stalls, reached by its own stairs
+// (doors at the back of the stalls lead up; the doors at the back of the balcony lead down)
+const BF = 7, B0 = 5.8, BR = 0.28, BROWS = 8, BZ0 = 8;   // parapet z, front aisle floor, rise per row, rows, first row z
+const BTOP = B0 + BROWS * BR;                                // the rear walkway behind the last row
+const BDOORS = [-11, 11];                                     // stair doors, x, on the rear wall (both levels)
+export function balconyAt(x, z) { void x; return B0 + THREE.MathUtils.clamp((z - BZ0 + 0.5) * BR, 0, BROWS * BR); }
 
 // floor height anywhere in the hall: flat stalls, a smooth ramp up the rows, the stage and its steps
 export function groundAt(x, z) {
@@ -68,7 +74,8 @@ export class Hall {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0b0908);
     this.col = new Collision(); this.camCol = new Collision();
-    this.groundAt = groundAt;
+    this.level = 'stalls'; this.colS = this.col; this.colB = new Collision();
+    this.groundAt = (x, z) => (this.level === 'balcony' ? balconyAt(x, z) : groundAt(x, z));
     this.door = HALL_DOOR; this.entry = { x: HALL_DOOR.x, z: HALL_DOOR.z - 2.4, bearing: 0 };
     this.title = 'Tata Auditorium'; this.sub = 'The induction talk has started. Find a seat, or press E at the doors to leave.';
     this.exitLabel = 'leave the auditorium';
@@ -124,6 +131,13 @@ export class Hall {
         for (let j = 0; j < n; j++) this.seats.push({ x: x0 + j * SEAT_W, y, z, row: i, taken: false, heading: Math.PI, hip: 0.49, clip: 'SitIdle' });
       }
     }
+    for (let i = 0; i < BROWS; i++) {
+      const y = B0 + (i + 1) * BR, z = BZ0 + i + 0.58;
+      for (const [a, b] of BLOCKS) {
+        const n = Math.floor((b - a) / SEAT_W), x0 = (a + b) / 2 - (n - 1) * SEAT_W / 2;
+        for (let j = 0; j < n; j++) this.seats.push({ x: x0 + j * SEAT_W, y, z, row: 100 + i, level: 'balcony', taken: false, heading: Math.PI, hip: 0.49, clip: 'SitIdle' });
+      }
+    }
     const fabM = new THREE.InstancedMesh(fab, M.fabric, this.seats.length), frmM = new THREE.InstancedMesh(frm, M.frame, this.seats.length);
     this.seats.forEach((s, i) => { mtx.makeTranslation(s.x, s.y, s.z); fabM.setMatrixAt(i, mtx); frmM.setMatrixAt(i, mtx); });
     for (const m of [fabM, frmM]) { m.castShadow = m.receiveShadow = true; S.add(m); }
@@ -155,7 +169,9 @@ export class Hall {
     exitS.position.set(0, TOP + 2.85, BACK - 0.1); exitS.rotation.y = Math.PI;
     // projection booth window
     const booth = add(new THREE.PlaneGeometry(4, 0.9), new THREE.MeshStandardMaterial({ color: 0x0c0d10, emissive: 0x3a4a66, emissiveIntensity: 0.6, roughness: 0.1 }), { shadow: false });
-    booth.position.set(0, 8.4, BACK - 0.02); booth.rotation.y = Math.PI;
+    booth.position.set(0, 10.4, BACK - 0.02); booth.rotation.y = Math.PI;
+
+    this.balcony(M, add, mtx);
 
     // ---- ceiling: dark deck with pale acoustic clouds and rows of downlights ----
     const ceil = add(new THREE.PlaneGeometry(2 * HW, BACK - STAGE_BACK), M.dark, { shadow: false }); ceil.rotation.x = Math.PI / 2; ceil.position.set(0, CEIL, (BACK + STAGE_BACK) / 2);
@@ -233,6 +249,57 @@ export class Hall {
     for (const s of [-1, 1]) C.addCircle(s * 10.2, -11.9, 0.45);
   }
 
+  // ---- the balcony: tiers on a deep deck, a plaster parapet with a brass rail and a gilded fascia, lamps underneath ----
+  balcony(M, add, mtx) {
+    const tiers = [boxAt(2 * HW, 0.45, BZ0 - BF, 0, B0 - 0.225, (BF + BZ0) / 2)];
+    for (let i = 0; i < BROWS; i++) { const top = B0 + (i + 1) * BR, bot = B0 - 0.45 + i * BR * 0.6; tiers.push(boxAt(2 * HW, top - bot, 1, 0, (top + bot) / 2, BZ0 + i + 0.5)); }
+    tiers.push(boxAt(2 * HW, BTOP - (B0 - 0.45 + BROWS * BR * 0.6), BACK - BZ0 - BROWS, 0, (BTOP + B0 - 0.45 + BROWS * BR * 0.6) / 2, (BZ0 + BROWS + BACK) / 2));
+    add(worldUV(mergeGeometries(tiers), 0.25), M.carpet, { shadow: false });
+    add(boxAt(2 * HW, 0.06, BACK - BF, 0, B0 - 0.48, (BF + BACK) / 2), M.plaster, { shadow: false });   // soffit
+    // parapet, rail, fascia with a gold band
+    add(worldUV(boxAt(2 * HW, 0.95, 0.22, 0, B0 + 0.475, BF + 0.11), 0.5), M.plaster);
+    add(boxAt(2 * HW, 0.07, 0.3, 0, B0 + 0.98, BF + 0.11), M.gold);
+    add(worldUV(boxAt(2 * HW, 0.75, 0.16, 0, B0 - 0.6, BF + 0.02), 0.5), M.wood);
+    add(boxAt(2 * HW, 0.08, 0.18, 0, B0 - 0.25, BF + 0.01), M.gold);
+    // lamps under the deck, for the rear stalls
+    const under = []; for (let z = BF + 1.5; z < BACK - 1; z += 3) for (let x = -12; x <= 12; x += 4) under.push([x, B0 - 0.52, z]);
+    const ul = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.11, 0.11, 0.03, 12), M.lamp, under.length);
+    under.forEach((p, i) => ul.setMatrixAt(i, mtx.makeTranslation(...p))); this.scene.add(ul);
+    // aisle step lights on the balcony risers
+    const steps = []; for (const ax of AISLES) for (let i = 0; i < BROWS; i++) steps.push([ax, B0 + (i + 1) * BR - 0.07, BZ0 + i - 0.007]);
+    const sl = new THREE.InstancedMesh(new THREE.BoxGeometry(0.34, 0.035, 0.012), M.step, steps.length);
+    steps.forEach((p, i) => sl.setMatrixAt(i, mtx.makeTranslation(...p))); this.scene.add(sl);
+    // stair doors: up from the back of the stalls, down from the back of the balcony
+    const doorMat = new THREE.MeshStandardMaterial({ map: M.wood.map, color: 0x5a3622, roughness: 0.5 });
+    const sign = (text, x, y) => {
+      const t = TX.signTexture([{ text, font: '900 120px "Segoe UI",Arial', color: '#eaffea' }], { bg: '#0f7a35', w: 640, h: 200 }).texture;
+      const m = add(new THREE.PlaneGeometry(1.3, 0.4), new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 1.3 }), { shadow: false }); m.position.set(x, y, BACK - 0.1); m.rotation.y = Math.PI;
+    };
+    for (const x of BDOORS) for (const [y0, text] of [[TOP, 'BALCONY ↑'], [BTOP, 'STALLS ↓']]) {
+      add(boxAt(1.2, 2.3, 0.08, x, y0 + 1.15, BACK - 0.05), doorMat);
+      add(mergeGeometries([boxAt(1.5, 0.12, 0.14, x, y0 + 2.36, BACK - 0.06), boxAt(0.12, 2.36, 0.14, x - 0.69, y0 + 1.18, BACK - 0.06), boxAt(0.12, 2.36, 0.14, x + 0.69, y0 + 1.18, BACK - 0.06)]), M.dark);
+      sign(text, x, y0 + 2.75);
+    }
+    // the balcony level's collision: the walls, the parapet, its seat blocks
+    const C = this.colB;
+    C.addPolygon([[-HW, BACK], [HW, BACK], [HW, BF + 0.25], [-HW, BF + 0.25]], { solid: false });
+    for (const [a, b] of BLOCKS) C.addPolygon([[a, BZ0], [b, BZ0], [b, BZ0 + BROWS], [a, BZ0 + BROWS]]);
+  }
+
+  // which level she is on: the player's collision follows (this.col is read each step through the getter below)
+  setLevel(l) { this.level = l; }
+  get col() { return this.level === 'balcony' ? this.colB : this.colS; }
+  set col(c) { this.colS = c; }
+  // a stair door within reach: where it leads
+  levelDoorAt(x, z) {
+    if (z < BACK - 1.6) return null;
+    for (const dx of BDOORS) if (Math.abs(x - dx) < 1.1) {
+      const up = this.level !== 'balcony';
+      return { label: up ? 'go up to the balcony' : 'go down to the stalls', to: up ? 'balcony' : 'stalls', x: dx * 0.8, z: BACK - 2.2, bearing: 180 };
+    }
+    return null;
+  }
+
   // the audience, a speaker at the podium and the panel on stage (after characters have loaded)
   populate(n = 48) {
     const S = this.scene, pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -243,6 +310,7 @@ export class Hall {
       this.people.push(c); return c;
     };
     // fill the front and middle rows more than the back, the centre block more than the sides
+    for (const s of this.seats.filter((q) => q.level === 'balcony' && Math.random() < 0.05)) { s.taken = true; person(pick(AUDIENCE), s.x, s.y, s.z, Math.PI, Math.random() < 0.3 ? 'SitTalk' : 'SitIdle', undefined, false); }
     const free = this.seats.filter((s) => s.row < 18);
     for (let i = 0; i < n && free.length; i++) {
       let s; for (let tries = 0; tries < 20; tries++) { s = free[Math.floor(Math.random() * free.length)]; if (Math.random() < 1.15 - s.row / 18 - Math.abs(s.x) / 30) break; }
@@ -268,7 +336,7 @@ export class Hall {
 
   nearestSeat(x, z, maxD = 1.7) {
     let best = null, bd = maxD;
-    for (const s of this.seats) { if (s.taken) continue; const d = Math.hypot(s.x - x, s.z - z); if (d < bd) { bd = d; best = s; } }
+    for (const s of this.seats) { if (s.taken || (s.level === 'balcony') !== (this.level === 'balcony')) continue; const d = Math.hypot(s.x - x, s.z - z); if (d < bd) { bd = d; best = s; } }
     return best;
   }
   aisleBeside(seat) {
