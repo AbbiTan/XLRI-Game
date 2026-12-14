@@ -8,6 +8,7 @@ import { Landmarks } from './landmarks.js';
 import { batchStatic } from './batch.js';
 import { Grass } from './grass.js';
 import { Effects } from './fx.js';
+import { Meeting } from './meet.js';
 import { loadCharacters, statue } from './chars.js';
 import { Player } from './player.js';
 import { ChaseCam } from './camera.js';
@@ -80,7 +81,7 @@ const draw = () => (post ? post.render(scene, camera) : renderer.render(scene, c
 addEventListener('resize', () => { renderer.setPixelRatio(pixelRatio()); renderer.setSize(innerWidth, innerHeight); post?.setSize(); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
 
 const audio = new Audio(); audio.setVolume(settings.volume);
-let world, marks, player, cam, nav, npcs, hud, grass, effects;
+let world, marks, player, cam, nav, npcs, hud, grass, effects, meeting = null;
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
 // ---------------- loading ----------------
@@ -195,6 +196,14 @@ async function arrive(st) {
   game.busy = true; player.locked = true; hud.setRoute(null); hud.prompt(null);
   audio.checkpoint();
   const sNpc = npcs.story.find((s) => s.stop === st);
+  if (sNpc && st.npc.meet) { // scripted meeting: the place's clip first, then he walks up, handshake, talk
+    if (st.clip) await cutscene(st.clip, st.name, st.sub);
+    meeting = new Meeting({ player, npc: sNpc, cam });
+    await new Promise((res) => { const chk = () => (meeting.phase === 'talk' ? res() : setTimeout(chk, 50)); chk(); });
+    if (st.dialogue) await dialogue(st.dialogue, sNpc);
+    meeting.end(); meeting = null; cam.snapBehind(player);
+    player.locked = false; game.busy = false; return;
+  }
   if (sNpc) {
     // face each other
     player.heading = Math.atan2(sNpc.x - player.pos.x, sNpc.z - player.pos.z);
@@ -479,6 +488,7 @@ function step(dt) {
   if (game.state === 'play' || game.state === 'cutscene' || game.state === 'title') {
     player.update(dt, input);
     npcs.update(dt, player, camera);
+    meeting?.update(dt);
   }
   // she glances where the camera looks (or at whatever a scene points her to), less so when running
   {
@@ -543,7 +553,8 @@ window.__XLRI__ = {
   hold(on = true) { held = on; },
   advance(sec = 1, input) { if (input) Object.assign(botInput, input); const n = Math.max(1, Math.round(sec * 60)); for (let i = 0; i < n; i++) step(1 / 60); render(); return this.state(); },
   night(on) { setNight(on); },
-  chapter(i = 0) { return startChapter(i); },
+  chapter(i = 0, stop = 0) { return startChapter(i, { stop }); },
+  meeting() { return meeting && { phase: meeting.phase, t: +meeting.t.toFixed(2), ik: +meeting.ik.toFixed(2), gap: +meeting.frame().toFixed(2), dbg: meeting.dbg }; },
   free() { startFree(); },
   save: () => JSON.parse(JSON.stringify(progress)),
   walkers() { // navmesh pedestrians: positions, and how many ended up inside a building footprint

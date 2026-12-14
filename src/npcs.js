@@ -72,7 +72,7 @@ export class NPCs {
   addStory(stop) {
     const npc = stop.npc; if (!npc) return null;
     const look = npc.role === 'guard' ? GUARD_LOOK : npc.role === 'professor' ? { skin: '#8d5a3b', hair: '#3b3b3b', Black: '#2b3346', Shirt: '#e8eef5' } : null;
-    const c = new Character(npc.model, look ? { look } : {});
+    const c = new Character(npc.model, { ...(look ? { look } : {}), ...(npc.height ? { height: npc.height } : {}) });
     const [x, z] = W(...npc.at);
     c.root.position.set(x, 0, z); c.root.rotation.y = bearingToHeading(npc.face || 0);
     c.play(npc.anim || 'Idle'); this.scene.add(c.root);
@@ -234,6 +234,7 @@ export class NPCs {
     for (const s of this.story) {
       const d = Math.hypot(s.x - px, s.z - pz);
       const want = d < 7 ? Math.atan2(px - s.x, pz - s.z) : s.base;
+      if (s.scripted) { if (d < 90) s.c.update(dt); continue; }
       let dd = want - s.c.root.rotation.y; dd = Math.atan2(Math.sin(dd), Math.cos(dd));
       s.c.root.rotation.y += dd * Math.min(1, dt * 4);
       if (d < 90) s.c.update(dt);

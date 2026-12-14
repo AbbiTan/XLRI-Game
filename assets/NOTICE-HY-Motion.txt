@@ -1,0 +1,5 @@
+Tencent HY-MOTION 1.0 is licensed under the Tencent HY-MOTION 1.0 Community License Agreement, Copyright © 2025 Tencent. All Rights Reserved. The trademark rights of "Tencent HY" are owned by Tencent or its affiliate.
+
+Some character motions in this game were generated with Tencent HY-Motion 1.0 and then modified (retargeted to the game's skeleton, trimmed and looped).
+Licence text: https://github.com/Tencent-Hunyuan/HY-Motion-1.0/blob/master/License.txt
+The licence does not apply in the European Union, the United Kingdom or South Korea, and the generated motions may not be used to train or improve other AI models.

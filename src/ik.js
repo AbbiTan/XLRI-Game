@@ -63,28 +63,39 @@ export class LookAt {
   }
 }
 
-// Analytic two-bone IK: a (upper) -> b (lower) -> c (end) reaches toward target; the joint bends toward pole.
+// Analytic two-bone IK: a (upper) -> b (lower) -> c (end) reaches toward target; the middle joint
+// bends toward pole. 1) bend the middle joint in the chain's own plane to get the right reach,
+// 2) swing the upper bone so the end lands on the target, 3) twist the chain about the
+// shoulder-target axis so the elbow (or knee) points at the pole.
+const _ta = new THREE.Vector3(), _tb = new THREE.Vector3(), _tc = new THREE.Vector3(), _tt = new THREE.Vector3();
+const _u = new THREE.Vector3(), _w = new THREE.Vector3(), _n = new THREE.Vector3(), _iq = new THREE.Quaternion();
 export function twoBoneIK(a, b, c, target, pole, weight = 1) {
   if (weight <= 0) return;
-  const pa = a.getWorldPosition(new THREE.Vector3()), pb = b.getWorldPosition(new THREE.Vector3()), pc = c.getWorldPosition(new THREE.Vector3());
-  const lab = pa.distanceTo(pb), lcb = pb.distanceTo(pc);
-  const t = new THREE.Vector3().lerpVectors(pc, target, weight);
-  const lat = THREE.MathUtils.clamp(pa.distanceTo(t), 0.01, lab + lcb - 1e-3);
-  // 1. bend the middle joint to get the right reach
-  const ac = new THREE.Vector3().subVectors(pc, pa).normalize(), ab = new THREE.Vector3().subVectors(pb, pa).normalize();
-  const ba = new THREE.Vector3().subVectors(pa, pb).normalize(), bc = new THREE.Vector3().subVectors(pc, pb).normalize();
-  const ac_ab0 = Math.acos(THREE.MathUtils.clamp(ac.dot(ab), -1, 1));
-  const ba_bc0 = Math.acos(THREE.MathUtils.clamp(ba.dot(bc), -1, 1));
-  const ac_ab1 = Math.acos(THREE.MathUtils.clamp((lcb * lcb - lab * lab - lat * lat) / (-2 * lab * lat), -1, 1));
-  const ba_bc1 = Math.acos(THREE.MathUtils.clamp((lat * lat - lab * lab - lcb * lcb) / (-2 * lab * lcb), -1, 1));
-  const axis0 = new THREE.Vector3().crossVectors(ac, pole ? new THREE.Vector3().subVectors(pole, pa) : ab).normalize();
-  if (axis0.lengthSq() < 1e-8) return;
-  rotateWorld(a, new THREE.Quaternion().setFromAxisAngle(axis0, ac_ab1 - ac_ab0));
-  rotateWorld(b, new THREE.Quaternion().setFromAxisAngle(axis0, ba_bc1 - ba_bc0));
-  // 2. swing the whole chain onto the target
-  const pc2 = c.getWorldPosition(new THREE.Vector3());
-  const from = pc2.sub(pa).normalize(), to = new THREE.Vector3().subVectors(t, pa).normalize();
-  rotateWorld(a, new THREE.Quaternion().setFromUnitVectors(from, to));
+  const pa = a.getWorldPosition(_ta), pb = b.getWorldPosition(_tb), pc = c.getWorldPosition(_tc);
+  const lab = pa.distanceTo(pb), lbc = pb.distanceTo(pc);
+  const t = _tt.lerpVectors(pc, target, weight);
+  const lat = THREE.MathUtils.clamp(pa.distanceTo(t), Math.abs(lab - lbc) + 1e-3, lab + lbc - 1e-3);
+  // 1. bend
+  _u.subVectors(pa, pb).normalize(); _w.subVectors(pc, pb).normalize();
+  const cur = Math.acos(THREE.MathUtils.clamp(_u.dot(_w), -1, 1));
+  const want = Math.acos(THREE.MathUtils.clamp((lab * lab + lbc * lbc - lat * lat) / (2 * lab * lbc), -1, 1));
+  _n.crossVectors(_u, _w);
+  if (_n.lengthSq() < 1e-8 && pole) _n.crossVectors(_u, _w.subVectors(pole, pb));
+  if (_n.lengthSq() < 1e-8) return;
+  rotateWorld(b, _iq.setFromAxisAngle(_n.normalize(), want - cur));
+  // 2. swing
+  a.getWorldPosition(pa); c.getWorldPosition(pc);
+  rotateWorld(a, _iq.setFromUnitVectors(_u.subVectors(pc, pa).normalize(), _w.subVectors(t, pa).normalize()));
+  // 3. twist the elbow toward the pole
+  if (!pole) return;
+  const axis = _n.subVectors(t, pa).normalize();
+  b.getWorldPosition(pb);
+  _u.subVectors(pb, pa); _u.addScaledVector(axis, -_u.dot(axis));
+  _w.subVectors(pole, pa); _w.addScaledVector(axis, -_w.dot(axis));
+  if (_u.lengthSq() < 1e-8 || _w.lengthSq() < 1e-8) return;
+  _u.normalize(); _w.normalize();
+  const ang = Math.atan2(_v.crossVectors(_u, _w).dot(axis), _u.dot(_w));
+  rotateWorld(a, _iq.setFromAxisAngle(axis, ang * weight));
 }
 
 // Uneven ground: lift the hips if a foot would go below the floor height under it.

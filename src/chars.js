@@ -15,7 +15,7 @@ export const MODELS = ['Suit_Female', 'Suit_Male', 'Worker_Male', 'Chef_Male', '
 
 // Hero characters: AI-generated (concept sheet -> Tripo -> auto-rig), carrying their own
 // textures and their own retargeted clips (tools/retarget_mixamo.py).
-export const HEROES = ['Hero_Girl'];
+export const HEROES = ['Hero_Girl', 'Hero_Arjun'];
 
 export async function loadCharacters(onProgress = () => {}) {
   const files = [...MODELS, ...HEROES, 'anims']; let done = 0;

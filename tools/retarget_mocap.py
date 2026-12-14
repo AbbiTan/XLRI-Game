@@ -1,4 +1,5 @@
 # Blender headless: natural motion for a mixamorig hero from free motion-capture libraries
+# (and from HY-Motion, Tencent's text-to-motion model, whose FBX uses SMPL-H joint names)
 #   100STYLE (Ian Mason, CC BY 4.0)        huggingface.co/datasets/codepawl/100style-glb   skeleton/ files
 #   CMU Graphics Lab Motion Capture (free)  huggingface.co/datasets/codepawl/cmu-mocap-glb  skeleton/ files
 # The skeleton naming is detected per file.
@@ -51,6 +52,19 @@ PROFILES = {
            "rfemur": "rtibia", "rtibia": "rfoot", "rfoot": "rtoes", "rtoes": "rtoes_end"},
     HIPS=("lfemur", "rfemur"),
     FEAT=["lwrist", "rwrist", "lfoot", "rfoot", "ltibia", "rtibia", "lradius", "rradius", "head"]),
+  # HY-Motion (Tencent text-to-motion) FBX export: SMPL-H joint names
+  "hymotion": dict(
+    MAP=[("Hips", "Pelvis"), ("Spine", "Spine1"), ("Spine1", "Spine2"), ("Spine2", "Spine3"), ("Neck", "Neck"), ("Head", "Head"),
+         ("LeftShoulder", "L_Collar"), ("LeftArm", "L_Shoulder"), ("LeftForeArm", "L_Elbow"), ("LeftHand", "L_Wrist"),
+         ("RightShoulder", "R_Collar"), ("RightArm", "R_Shoulder"), ("RightForeArm", "R_Elbow"), ("RightHand", "R_Wrist"),
+         ("LeftUpLeg", "L_Hip"), ("LeftLeg", "L_Knee"), ("LeftFoot", "L_Ankle"), ("LeftToeBase", "L_Foot"),
+         ("RightUpLeg", "R_Hip"), ("RightLeg", "R_Knee"), ("RightFoot", "R_Ankle"), ("RightToeBase", "R_Foot")],
+    CHILD={"L_Collar": "L_Shoulder", "L_Shoulder": "L_Elbow", "L_Elbow": "L_Wrist", "L_Wrist": "L_Middle1",
+           "R_Collar": "R_Shoulder", "R_Shoulder": "R_Elbow", "R_Elbow": "R_Wrist", "R_Wrist": "R_Middle1",
+           "L_Hip": "L_Knee", "L_Knee": "L_Ankle", "L_Ankle": "L_Foot",
+           "R_Hip": "R_Knee", "R_Knee": "R_Ankle", "R_Ankle": "R_Foot"},
+    HIPS=("L_Hip", "R_Hip"),
+    FEAT=["L_Wrist", "R_Wrist", "L_Ankle", "R_Ankle", "L_Knee", "R_Knee", "L_Elbow", "R_Elbow", "Head"]),
 }
 ALIGN = {"LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand", "RightShoulder", "RightArm", "RightForeArm", "RightHand",
          "LeftUpLeg", "LeftLeg", "LeftFoot", "RightUpLeg", "RightLeg", "RightFoot"}
@@ -85,11 +99,16 @@ for job in JOBS:
         parts = spec.split(":"); src_file, lo, hi = parts[0], float(parts[1]), float(parts[2])
         pct = float(parts[3]) if len(parts) > 3 else 50   # aim for a stretch at this percentile of the take's speed
         blend_end = True; in_place = True
-    before = set(bpy.data.objects)
-    bpy.ops.import_scene.gltf(filepath=src_file)
+    before = set(bpy.data.objects); acts_before = set(bpy.data.actions)
+    if src_file.lower().endswith(".fbx"):
+        bpy.ops.import_scene.fbx(filepath=src_file, use_anim=True)
+        if sc.render.fps != FPS: print("note: FBX set the scene to", sc.render.fps, "fps; resetting to", FPS, flush=True)
+        sc.render.fps = FPS; sc.render.fps_base = 1
+    else:
+        bpy.ops.import_scene.gltf(filepath=src_file)
     new = [o for o in bpy.data.objects if o not in before]
     S = next(o for o in new if o.type == 'ARMATURE')
-    prof = PROFILES["cmu" if "lfemur" in S.data.bones else "100style"]
+    prof = PROFILES["cmu" if "lfemur" in S.data.bones else "hymotion" if "L_Hip" in S.data.bones else "100style"]
     MAP, CHILD, FEAT, HIPS = prof["MAP"], prof["CHILD"], prof["FEAT"], prof["HIPS"]
     SRC = dict(MAP)
     act = S.animation_data.action
@@ -99,6 +118,12 @@ for job in JOBS:
     CORR = {t: (t_dir(t).rotation_difference((jpos(CHILD[s]) - jpos(s)).normalized()) if t in ALIGN else Quaternion()) for t, s in MAP}
     leg = (T_rest["LeftUpLeg"].translation.z - T_rest["LeftFoot"].translation.z) / (S_rest[SRC["LeftUpLeg"]].translation.z - S_rest[SRC["LeftFoot"]].translation.z)
     hips_src = SRC["Hips"]
+    # source hips height above the ground in its rest pose. CMU and 100STYLE rest poses stand on z = 0;
+    # HY-Motion's rest pose is centred on the pelvis, so measure from its ankles instead.
+    rest_hz = S_rest[hips_src].translation.z
+    if prof is PROFILES["hymotion"]:
+        ank = min(S_rest[SRC["LeftFoot"]].translation.z, S_rest[SRC["RightFoot"]].translation.z)
+        rest_hz = rest_hz - ank + T_rest["LeftFoot"].translation.z / leg
 
     # ---- 1. sample: hips path, facing and feature joints
     N = f1 - f0 + 1
@@ -134,7 +159,7 @@ for job in JOBS:
         a_len, b_len = int(lo * FPS), int(hi * FPS)
         moving = speed[speed > 0.3]
         med = np.percentile(moving, pct) if locomotion and len(moving) else 0
-        if locomotion: print(name, 'speed percentiles (source m/s) 10/50/90:', *np.round(np.percentile(moving, [10, 50, 90]), 2), 'aiming', round(float(med), 2), flush=True)
+        if locomotion and len(moving): print(name, 'speed percentiles (source m/s) 10/50/90:', *np.round(np.percentile(moving, [10, 50, 90]), 2), 'aiming', round(float(med), 2), flush=True)
         best = (1e18, 0, 0)
         for st in range(min(win, N // 4), max(min(win, N // 4) + 1, N - b_len - min(win, N // 4)), 2):
             seg = slice(st, st + b_len)
@@ -169,8 +194,8 @@ for job in JOBS:
             Sw = RzM @ Matrix.Translation(-p0) @ pose_world(S, s)
             R = Sw.to_quaternion() @ S_rest[s].to_quaternion().inverted() @ CORR[t] @ T_rest[t].to_quaternion()
             if t == "Hips":
-                rh = Sw.translation; rest_h = S_rest[s].translation
-                pos = Vector((rh.x * leg, rh.y * leg, hips0.z + (rh.z - rest_h.z) * leg))
+                rh = Sw.translation
+                pos = Vector((rh.x * leg, rh.y * leg, hips0.z + (rh.z - rest_hz) * leg))
             else:
                 pos = pose_world(T, P + t).translation
             T.pose.bones[P + t].matrix = T.matrix_world.inverted() @ (Matrix.Translation(pos) @ R.to_matrix().to_4x4())
@@ -194,6 +219,7 @@ for job in JOBS:
         hb.keyframe_insert("location", frame=k, group=hb.name)
     print(f"CLIP {name} {L + 1} keys ({'one-shot' if oneshot else 'loop'}), speed {clip_speed:.2f}", flush=True)
     for o in new: bpy.data.objects.remove(o, do_unlink=True)
+    for a in [a for a in bpy.data.actions if a not in acts_before and a.name != name]: bpy.data.actions.remove(a)   # the source take
     for a in list(bpy.data.actions):
         if a.users == 0 and not a.use_fake_user: bpy.data.actions.remove(a)
 

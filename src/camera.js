@@ -23,6 +23,14 @@ export class ChaseCam {
   forward() { return [-Math.sin(this.yaw), -Math.cos(this.yaw)]; }
 
   update(dt, player) {
+    if (this.cine) { // scripted shot: glide to a fixed position, look at a point
+      const c = this.cine, k = Math.min(1, dt * (c.k || 2.5));
+      if (!c.started) { c.started = true; c.look = this.cam.position.clone().add(this.cam.getWorldDirection(new THREE.Vector3()).multiplyScalar(4)); }
+      this.cam.position.lerp(c.pos, k); c.look.lerp(c.at, k);
+      this.cam.fov += (50 - this.cam.fov) * k; this.cam.updateProjectionMatrix();
+      this.cam.lookAt(c.look); this.pos.copy(this.cam.position);
+      return;
+    }
     this.idle += dt;
     // after a moment without mouse input, swing behind the player while moving
     if (this.idle > 1.6 && player.speed > 0.6) {

@@ -9,3 +9,4 @@
 - **3D text font**: Droid Sans Bold, (c) The Android Open Source Project, Apache License 2.0 (trimmed to capitals and digits).
 - Ground077, Ground078 (laterite soil, leaf litter): ambientCG, CC0 — https://ambientcg.com
 - three.quarks (particle effects): MIT — https://github.com/Alchemist0823/three.quarks
+- **Generated motions** (cycling, seated clapping, tea, writing, reading in bed): made with Tencent HY-Motion 1.0 text-to-motion and retargeted with `tools/retarget_mocap.py`. See `assets/NOTICE-HY-Motion.txt`.
