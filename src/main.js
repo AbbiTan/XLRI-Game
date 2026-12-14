@@ -9,6 +9,7 @@ import { batchStatic } from './batch.js';
 import { Grass } from './grass.js';
 import { Effects } from './fx.js';
 import { Meeting } from './meet.js';
+import { Bike, PARKED } from './bike.js';
 import { loadCharacters, statue } from './chars.js';
 import { Player } from './player.js';
 import { ChaseCam } from './camera.js';
@@ -81,7 +82,7 @@ const draw = () => (post ? post.render(scene, camera) : renderer.render(scene, c
 addEventListener('resize', () => { renderer.setPixelRatio(pixelRatio()); renderer.setSize(innerWidth, innerHeight); post?.setSize(); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
 
 const audio = new Audio(); audio.setVolume(settings.volume);
-let world, marks, player, cam, nav, npcs, hud, grass, effects, meeting = null;
+let world, marks, player, cam, nav, npcs, hud, grass, effects, meeting = null, bikes = [], nearBike = null;
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
 // ---------------- loading ----------------
@@ -114,6 +115,7 @@ async function load() {
   npcs.build();
   world.applyReflections(); // landmarks and vehicles exist now
   player = new Player(scene, world);
+  bikes = PARKED.map(([e, n, b], i) => { const k = new Bike([0x1d1f24, 0x7a1f24, 0x1f3a5f, 0x2d4a2b, 0x1d1f24][i % 5]); const [x, z] = W(e, n); k.root.position.set(x, 0, z); k.root.rotation.y = Math.PI - b * Math.PI / 180; scene.add(k.root); return k; });
   player.onStep = (k) => { audio.step(k, world.onRoad(player.pos.x, player.pos.z) ? 'road' : 'grass'); effects.step(player); };
   cam = new ChaseCam(camera, world); cam.sens = 0.0024 * settings.sens; cam.invertY = settings.invertY;
   hud = new HUD(world);
@@ -193,6 +195,7 @@ function updateRoute(dt) {
 
 // arrival at a stop: greet, cutscene, dialogue
 async function arrive(st) {
+  if (player.bike) { player.dismount(scene); cam.dist = 4.2; }
   game.busy = true; player.locked = true; hud.setRoute(null); hud.prompt(null);
   audio.checkpoint();
   const sNpc = npcs.story.find((s) => s.stop === st);
@@ -336,8 +339,8 @@ function chaptersPanel() {
 
 function controlsPanel() {
   const rows = IS_TOUCH
-    ? [['Move', 'Left stick'], ['Look', 'Drag on the right side'], ['Run', 'RUN button (hold)'], ['Jump', 'JUMP'], ['Talk / watch', 'E'], ['Menu', '☰']]
-    : [['Move', 'W A S D or arrow keys'], ['Look', 'Mouse (click the game first)'], ['Run', 'Hold Shift'], ['Walk / run by default', 'C'], ['Day / night', 'N or the ☾ button'], ['Jump', 'Space'], ['Talk / watch / skip', 'E'], ['Map', 'M'], ['Pause', 'Esc']];
+    ? [['Move', 'Left stick'], ['Look', 'Drag on the right side'], ['Run', 'RUN button (hold)'], ['Jump', 'JUMP'], ['Talk / watch, ride a cycle', 'E'], ['Menu', '☰']]
+    : [['Move', 'W A S D or arrow keys'], ['Look', 'Mouse (click the game first)'], ['Run', 'Hold Shift'], ['Walk / run by default', 'C'], ['Day / night', 'N or the ☾ button'], ['Jump', 'Space'], ['Talk / watch / skip', 'E'], ['Get on / off a cycle', 'F'], ['Map', 'M'], ['Pause', 'Esc']];
   panel(`<h2>Controls</h2>${rows.map(([a, b]) => `<div class="row"><b>${a}</b><span>${b}</span></div>`).join('')}<div class="menu"><button data-go="back" class="back">Back</button></div>`);
 }
 
@@ -363,6 +366,12 @@ function openMap(on) {
   else if (!on && game.state === 'map') { show('bigmap', false); hud.big.open = false; game.state = game.mapFrom === 'paused' ? 'paused' : 'play'; if (game.state === 'paused') show('pause', true); }
 }
 
+function toggleBike() {
+  if (game.state !== 'play' || game.busy) return;
+  if (player.bike) { player.dismount(scene); cam.dist = 4.2; hud.prompt(null); return; }
+  if (nearBike) { player.mount(nearBike); nearBike = null; cam.dist = 5.2; hud.prompt('<kbd>F</kbd> get off'); setTimeout(() => { if (player.bike) hud.prompt(null); }, 2500); }
+}
+
 // ---------------- input ----------------
 addEventListener('keydown', (e) => {
   if (e.repeat && e.code !== 'KeyW') { keys.add(e.code); return; }
@@ -371,6 +380,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyM') { if (game.state === 'map') openMap(false); else openMap(true); }
   if (e.code === 'KeyC' && game.state === 'play') { player.runMode = !player.runMode; hud.prompt(player.runMode ? 'Running' : 'Walking'); setTimeout(() => hud.prompt(null), 900); }
   if (e.code === 'KeyN' && (game.state === 'play' || game.state === 'paused')) toggleNight();
+  if (e.code === 'KeyF') toggleBike();
   if (e.code === 'KeyE' && game.state === 'play' && !game.busy && game.replay) { const st = game.replay; game.replay = null; arrive(st); }
   if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code) && game.state === 'play') e.preventDefault();
 });
@@ -415,7 +425,7 @@ if (IS_TOUCH) {
   const btn = (id, down, up) => { const b = $(id); b.addEventListener('pointerdown', (e) => { e.preventDefault(); down(); }); if (up) { b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); } };
   btn('t-jump', () => { touch.jump = true; });
   btn('t-sprint', () => { touch.sprint = true; }, () => { touch.sprint = false; });
-  btn('t-act', () => { if (game.state === 'play' && !game.busy && game.replay) { const st = game.replay; game.replay = null; arrive(st); } else dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' })); });
+  btn('t-act', () => { if (game.state === 'play' && !game.busy && game.replay) { const st = game.replay; game.replay = null; arrive(st); } else if (player.bike || nearBike) toggleBike(); else dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' })); });
   btn('t-menu', () => { if (game.state === 'play') pause(true); });
 }
 
@@ -519,6 +529,10 @@ function step(dt) {
       for (const b of hud.blips) if (Math.hypot(player.pos.x - b.x, player.pos.z - b.z) < (b.stop.r || 5)) near = b.stop;
       if (near !== game.replay) { game.replay = near; hud.prompt(near ? `<kbd>E</kbd> Watch: ${near.name}` : null); }
     }
+    if (!game.busy && !player.bike) {
+      let nb = null; for (const k of bikes) if (k.root.parent === scene && Math.hypot(k.root.position.x - player.pos.x, k.root.position.z - player.pos.z) < 1.8) nb = k;
+      if (nb !== nearBike) { nearBike = nb; if (!game.replay) hud.prompt(nb ? `<kbd>${IS_TOUCH ? 'ACT' : 'F'}</kbd> ride the cycle` : null); }
+    }
     hud.drawMinimap(player, cam.yaw);
   }
   audio.update(dt, settings.night);
@@ -556,6 +570,19 @@ window.__XLRI__ = {
   chapter(i = 0, stop = 0) { return startChapter(i, { stop }); },
   meeting() { return meeting && { phase: meeting.phase, t: +meeting.t.toFixed(2), ik: +meeting.ik.toFixed(2), gap: +meeting.frame().toFixed(2), dbg: meeting.dbg }; },
   free() { startFree(); },
+  bike(on = true) { if (on && !player.bike) { let best = null, bd = 1e9; for (const k of bikes) { const d = k.root.position.distanceTo(player.pos); if (k.root.parent === scene && d < bd) { bd = d; best = k; } } if (best) { player.mount(best); cam.dist = 5.2; } } else if (!on && player.bike) { player.dismount(scene); cam.dist = 4.2; } return !!player.bike; },
+  probe(e, n) { const [x, z] = W(e, n); return { inBuilding: world.inBuilding(x, z, 0.6), onRoad: world.onRoad(x, z) }; },
+  bikes() { return bikes.map((k) => [+k.root.position.x.toFixed(1), +(-k.root.position.z).toFixed(1), world.inBuilding(k.root.position.x, k.root.position.z, 0)]); },
+  // sample a clip on her: bone positions in her local frame (x right, y up, z forward), metres
+  clipPose(name, n = 8) {
+    const c = player.char, a = c.action(name); if (!a) return null; const d = a.getClip().duration, out = [];
+    const bn = ['Hips', 'LeftHand', 'RightHand', 'LeftFoot', 'RightFoot', 'LeftToeBase', 'LeftLeg', 'Head'];
+    const b = (k) => c.bones[k] || c.bones['mixamorig' + k]; const v = new THREE.Vector3();
+    c.mixer.stopAllAction(); a.reset().play();
+    for (let i = 0; i < n; i++) { c.mixer.setTime(d * i / n); c.root.updateMatrixWorld(true);
+      out.push(Object.fromEntries(bn.map((k) => [k, c.root.worldToLocal(b(k).getWorldPosition(v)).toArray().map((x) => +x.toFixed(3))]))); }
+    a.stop(); c.currentName = ''; c.play('Idle'); return { duration: d, frames: out };
+  },
   save: () => JSON.parse(JSON.stringify(progress)),
   walkers() { // navmesh pedestrians: positions, and how many ended up inside a building footprint
     const w = npcs.peds.flatMap((p) => (p.crowd ? p.members.map((m) => m.c.root.position) : []));

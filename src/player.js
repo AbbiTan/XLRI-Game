@@ -2,8 +2,9 @@
 import * as THREE from 'three';
 import { Character } from './chars.js';
 import { LookAt } from './ik.js';
+import { RideRig } from './bike.js';
 
-const SPEED = { walk: 1.45, jog: 3.0, sprint: 4.6 };
+const SPEED = { walk: 1.45, jog: 3.0, sprint: 4.6, ride: 4.3, rideFast: 6.6 };
 // natural ground speed of each clip at timeScale 1: measured from the motion capture by tools/retarget_mocap.py
 const CLIP_SPEED = { Walk: 1.52, Jog: 2.96, Sprint: 3.68 };
 const GRAVITY = 15, JUMP_V = 3.7, RADIUS = 0.33;
@@ -30,6 +31,27 @@ export class Player {
     this.look = new LookAt(this.char, { maxYaw: 1.25, maxPitch: 0.45 });
     this.lookTarget = null; // a world point a scene wants her to look at (cutscenes, greetings)
     this._v = new THREE.Vector3(); this._q = new THREE.Quaternion();
+    this.bike = null; this.rig = new RideRig(this.char); this.lean = 0; this.turn = 0;
+  }
+
+  // get on a parked cycle: it becomes part of her (rider-local frame), she takes its heading
+  mount(bike) {
+    this.bike = bike; this.pos.set(bike.root.position.x, 0, bike.root.position.z); this.heading = bike.root.rotation.y;
+    bike.root.removeFromParent(); bike.root.position.set(0, 0, 0); bike.root.rotation.set(0, 0, 0); this.root.add(bike.root);
+    this.speed = 0; this.root.position.copy(this.pos); this.root.rotation.set(0, this.heading, 0);
+    this.char.play('Ride', { fade: 0.2, speed: 0.3 });
+  }
+
+  // get off: leave the cycle standing where it is and step off to its left
+  dismount(scene) {
+    const b = this.bike; if (!b) return null;
+    this.bike = null; this.lean = 0; this.root.rotation.z = 0; b.steer.rotation.y = 0; b.steerA = 0;
+    b.root.removeFromParent(); b.root.position.copy(this.pos); b.root.rotation.set(0, this.heading, 0); scene.add(b.root);
+    const lx = Math.cos(this.heading), lz = -Math.sin(this.heading);
+    const [nx, nz] = this.world.col.resolve(this.pos.x + lx * 0.55, this.pos.z + lz * 0.55, RADIUS);
+    this.pos.set(nx, 0, nz); this.root.position.copy(this.pos); this.speed = 0;
+    this.char.play('Idle', { fade: 0.3 });
+    return b;
   }
 
   place(x, z, headingDeg = 0) { // headingDeg: compass bearing, 0 = north
@@ -42,6 +64,7 @@ export class Player {
   update(dt, input) {
     const len = Math.min(1, Math.hypot(input.mx, input.mz));
     let target = 0, mode = 'idle';
+    if (this.bike) return this.ride(dt, input, len);
     if (!this.locked && len > 0.08) {
       const fast = this.runMode || (input.analog && len > 0.85);
       if (input.sprint) { target = fast ? SPEED.sprint : SPEED.jog; mode = fast ? 'sprint' : 'jog'; }
@@ -91,6 +114,36 @@ export class Player {
     c.update(dt);
     this.mode = mode;
     if (this.hasBag) this.attachBag();
+  }
+
+  ride(dt, input, len) {
+    let target = 0, turn = 0;
+    if (!this.locked && len > 0.08) {
+      target = input.sprint || this.runMode ? SPEED.rideFast : SPEED.ride;
+      const want = Math.atan2(input.mx, input.mz);
+      let d = want - this.heading; d = Math.atan2(Math.sin(d), Math.cos(d));
+      if (Math.abs(d) > 2.6) target *= 0.3;                       // asked to go backwards: brake and turn round
+      const rate = Math.min(2.4, 0.9 + 2.2 / Math.max(1, this.speed)); // tighter turns when slow
+      turn = THREE.MathUtils.clamp(d * 4, -rate, rate);
+    }
+    this.heading += turn * dt; this.turn += (turn - this.turn) * Math.min(1, dt * 5);
+    this.speed += (target - this.speed) * Math.min(1, (target > this.speed ? 1.6 : 2.8) * dt);
+    if (this.speed < 0.05 && target === 0) this.speed = 0;
+    const sx = Math.sin(this.heading) * this.speed * dt, sz = Math.cos(this.heading) * this.speed * dt;
+    const [nx, nz] = this.world.col.resolve(this.pos.x + sx, this.pos.z + sz, RADIUS);
+    const moved = Math.hypot(nx - this.pos.x, nz - this.pos.z);
+    if (moved < this.speed * dt * 0.3 && this.speed > 1) this.speed *= 0.5;   // ran into something
+    this.distance += moved; this.pos.x = nx; this.pos.z = nz;
+    // lean into turns (centripetal: speed x turn rate), steer the bars a little
+    const lean = THREE.MathUtils.clamp(-this.turn * this.speed * 0.075, -0.32, 0.32);
+    this.lean += (lean - this.lean) * Math.min(1, dt * 4);
+    this.root.position.set(nx, 0, nz); this.root.rotation.set(0, this.heading, this.lean);
+    const b = this.bike; b.steerA += (THREE.MathUtils.clamp(this.turn * 0.22 / Math.max(1, this.speed * 0.6), -0.5, 0.5) - b.steerA) * Math.min(1, dt * 6);
+    b.steer.rotation.y = b.steerA; b.roll(moved);
+    const c = this.char; c.play('Ride', { fade: 0.25, speed: 0.3 });
+    c.update(dt);
+    this.rig.apply(b, 1);
+    this.mode = 'ride';
   }
 
   attachBag() {

@@ -14,6 +14,7 @@ A third-person walk around XLRI Jamshedpur in the browser. Walk the campus tour 
 | Walk / jog | C | |
 | Jump | Space | JUMP |
 | Talk, watch a clip, skip | E | E |
+| Get on / off a parked cycle (gate, Bishu, hostels) | F | E |
 | Map | M | |
 | Pause | Esc | ☰ |
 

@@ -54,6 +54,14 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); if (!
   const k0 = (await X(() => __XLRI__.state())).distance;
   await p.keyboard.down('KeyW'); const k1 = (await X(() => __XLRI__.advance(1.5))).distance; await p.keyboard.up('KeyW');
   check('keyboard W moves her', k1 - k0 > 1.5, `${(k1 - k0).toFixed(1)} m in 1.5 s game time`);
+  // cycle: F next to a parked one gets on, riding goes faster than walking, F again gets off
+  await X(() => { __XLRI__.teleport(26.5, -312.6, 0); __XLRI__.advance(0.3); });
+  await p.keyboard.press('KeyF');
+  const r0 = await X(() => __XLRI__.state());
+  const r1 = await X(() => __XLRI__.advance(3, { fx: 1 }));
+  await X(() => __XLRI__.advance(2.5, { fx: 0 })); await p.keyboard.press('KeyF');
+  const r2 = await X(() => __XLRI__.advance(0.3));
+  check('rides a parked cycle', r0.anim === 'Ride' && r1.distance - r0.distance > 7 && r2.anim !== 'Ride', `${r0.anim}, ${(r1.distance - r0.distance).toFixed(1)} m in 3 s, then ${r2.anim}`);
   await X(() => __XLRI__.advance(0.5));
   await p.keyboard.press('Escape'); await p.waitForTimeout(300);
   const paused = (await X(() => __XLRI__.state())).state;
