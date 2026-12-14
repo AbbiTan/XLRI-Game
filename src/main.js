@@ -1,4 +1,5 @@
 // XLRI: Campus Days. Entry point: renderer, loading, menus, story and game loop.
+import { SEED } from './rng.js'; // must stay the first import (seeds Math.random for tests)
 import * as THREE from 'three';
 import data from './data/campus.json';
 import { CHAPTERS } from './data/missions.js';
@@ -33,7 +34,15 @@ const store = {
 };
 const settings = Object.assign({ quality: IS_TOUCH ? 'low' : 'medium', volume: 0.7, sens: 1, invertY: false, night: false }, store.get('settings', {}));
 if (Q.get('q')) settings.quality = Q.get('q');
-const progress = Object.assign({ unlocked: 1, done: {}, best: {} }, store.get('progress', {}));
+// Save format. v2 adds quest state (flags and counters for objectives) next to chapter progress.
+const SAVE_VERSION = 2;
+function migrate(p) {
+  p = Object.assign({ v: 1, unlocked: 1, done: {}, best: {} }, p);
+  if (p.v < 2) { p.quests = {}; p.v = 2; }
+  return p;
+}
+const progress = migrate(store.get('progress', {}));
+if (progress.v !== SAVE_VERSION) console.warn('save version', progress.v);
 const quality = PRESETS[settings.quality] || PRESETS.medium;
 
 // ---------------- renderer ----------------
@@ -44,6 +53,7 @@ renderer.setPixelRatio(pixelRatio());
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.86;
+renderer.info.autoReset = false; // reset once per frame in render(): post passes add up to the frame's real cost
 renderer.shadowMap.enabled = quality.shadows > 0; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 TX.setAniso(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
 const scene = new THREE.Scene();
@@ -74,6 +84,7 @@ async function load() {
   // merge everything that never moves (fans and flags animate, so they stay separate)
   const b1 = batchStatic(world.group), b2 = batchStatic(marks.group, { exclude: [...(marks.fans || []), ...(marks.flags || [])] }), b3 = batchStatic(world.flora.group);
   console.info('static batching', b1, b2, b3);
+  world.col.staticCount = world.col.items.length; // everything after this moves or is a person
   grass = new Grass(scene, world, quality);
   set(0.8, 'People…'); await nextFrame();
   while (charFrac < 1) { set(0.8 + charFrac * 0.12, 'People…'); await nextFrame(); }
@@ -326,7 +337,12 @@ addEventListener('keydown', (e) => {
   if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code) && game.state === 'play') e.preventDefault();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
-addEventListener('blur', () => keys.clear());
+const releaseAll = () => { keys.clear(); touch.sprint = false; touch.mx = touch.my = 0; touch.lookId = null; dragLook = null; };
+addEventListener('blur', releaseAll);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { releaseAll(); if (game.state === 'play') pause(true); audio.ctx?.suspend?.(); }
+  else audio.ctx?.resume?.();
+});
 canvas.addEventListener('click', () => { if (game.state === 'play' && !IS_TOUCH) canvas.requestPointerLock?.(); audio.init(); });
 document.addEventListener('pointerlockchange', () => {
   const was = mouseLocked; mouseLocked = document.pointerLockElement === canvas;
@@ -356,7 +372,8 @@ if (IS_TOUCH) {
   }
   canvas.addEventListener('pointerdown', (e) => { if (e.clientX > innerWidth * 0.35) { touch.lookId = e.pointerId; touch.lx = e.clientX; touch.ly = e.clientY; } });
   canvas.addEventListener('pointermove', (e) => { if (e.pointerId === touch.lookId && game.state === 'play') { cam.look((e.clientX - touch.lx) * 1.6, (e.clientY - touch.ly) * 1.6); touch.lx = e.clientX; touch.ly = e.clientY; } });
-  canvas.addEventListener('pointerup', (e) => { if (e.pointerId === touch.lookId) touch.lookId = null; });
+  const endLook = (e) => { if (e.pointerId === touch.lookId) touch.lookId = null; };
+  canvas.addEventListener('pointerup', endLook); canvas.addEventListener('pointercancel', endLook); canvas.addEventListener('lostpointercapture', endLook);
   const btn = (id, down, up) => { const b = $(id); b.addEventListener('pointerdown', (e) => { e.preventDefault(); down(); }); if (up) { b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); } };
   btn('t-jump', () => { touch.jump = true; });
   btn('t-sprint', () => { touch.sprint = true; }, () => { touch.sprint = false; });
@@ -385,13 +402,19 @@ $('pausemenu').addEventListener('click', (e) => {
 
 // ---------------- loop ----------------
 const clock = new THREE.Clock();
-let frames = 0, fpsT = 0, fps = 60;
+let frames = 0, fpsT = 0, fps = 60, simT = 0, held = false;
+const botInput = { fx: 0, sx: 0, sprint: false, jump: false };
 function loop() {
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, clock.getDelta());
   frames++; fpsT += dt; if (fpsT > 1) { fps = frames / fpsT; frames = 0; fpsT = 0; }
-  if (!player) return;
-  const t = clock.elapsedTime;
+  if (!player || held) return; // held: the test API drives time itself (see __XLRI__.advance)
+  step(dt); render();
+}
+function render() { renderer.info.reset(); draw(); }
+// one simulation step; the real-time loop and the test API both call this
+function step(dt) {
+  simT += dt; const t = simT;
   const playing = game.state === 'play';
   // input -> world move direction relative to the camera
   let fx = 0, sx = 0;
@@ -401,14 +424,15 @@ function loop() {
     if (keys.has('KeyD') || keys.has('ArrowRight')) sx += 1;
     if (keys.has('KeyA') || keys.has('ArrowLeft')) sx -= 1;
     if (IS_TOUCH && (touch.mx || touch.my)) { fx = -touch.my; sx = touch.mx; }
+    if (botInput.fx || botInput.sx) { fx = botInput.fx; sx = botInput.sx; }
   }
   const [cfx, cfz] = cam.forward(); const rx = -cfz, rz = cfx;
   const input = {
     mx: cfx * fx + rx * sx, mz: cfz * fx + rz * sx,
-    sprint: keys.has('ShiftLeft') || keys.has('ShiftRight') || touch.sprint,
-    jump: playing && (keys.has('Space') || touch.jump),
+    sprint: keys.has('ShiftLeft') || keys.has('ShiftRight') || touch.sprint || botInput.sprint,
+    jump: playing && (keys.has('Space') || touch.jump || botInput.jump),
   };
-  touch.jump = false;
+  touch.jump = false; botInput.jump = false;
   if (Math.hypot(input.mx, input.mz) > 1) { const l = Math.hypot(input.mx, input.mz); input.mx /= l; input.mz /= l; }
   if (game.state === 'play' || game.state === 'cutscene' || game.state === 'title') {
     player.update(dt, input);
@@ -439,10 +463,46 @@ function loop() {
     hud.drawMinimap(player, cam.yaw);
   }
   audio.update(dt, settings.night);
-  draw();
   if (Q.has('fps')) document.title = `${fps.toFixed(0)} fps`;
   if (Q.has('shot') && t > (+Q.get('shot') || 3)) window.DONE = true;
 }
+
+// ---------------- test & debug API ----------------
+// Used by tools/playtest.cjs (and handy in the console). Positions are campus [E, N] metres,
+// bearings are compass degrees. hold(true) stops real time; advance() then steps the game at a
+// fixed 60 Hz and renders once, so automated runs are repeatable even on a slow software GPU.
+const VIEWS = {
+  gate: [22, -318, 0], avenue: [55, -300.5, 75], avenueBack: [60, -300, 255], lc1: [-60, -262, 320],
+  admin: [-40, -215, 220], bishu: [44, -258, 40], lc2: [10, 292, 180], lawn: [-20, -150, 0],
+};
+window.__XLRI__ = {
+  seed: SEED, views: Object.keys(VIEWS),
+  state() {
+    if (!player) return { state: game.state };
+    const b = ((Math.PI - player.heading) * 180 / Math.PI + 360) % 360;
+    return { state: game.state, chapter: game.chapter, stop: game.stop, free: game.free, busy: game.busy,
+      at: [+player.pos.x.toFixed(2), +(-player.pos.z).toFixed(2)], bearing: +b.toFixed(1), anim: player.char.currentName,
+      speed: +player.speed.toFixed(2), distance: +player.distance.toFixed(1), quality: settings.quality, fps: +fps.toFixed(1), t: +simT.toFixed(2) };
+  },
+  stats() { const i = renderer.info; return { calls: i.render.calls, tris: i.render.triangles, geometries: i.memory.geometries, textures: i.memory.textures, programs: i.programs?.length ?? 0 }; },
+  teleport(e, n, bearing = 0) { const [x, z] = W(e, n); player.place(x, z, bearing); cam.snapBehind(player); cam.update(0.016, player); },
+  view(name) { const v = VIEWS[name]; if (!v) throw new Error('no view ' + name); this.teleport(...v); return v; },
+  camera(o = {}) { if (o.yaw != null) cam.yaw += o.yaw; if (o.pitch != null) cam.pitch = o.pitch; if (o.dist != null) cam.dist = cam.curDist = o.dist; cam.idle = -100; },
+  input(o = {}) { Object.assign(botInput, o); },
+  hold(on = true) { held = on; },
+  advance(sec = 1, input) { if (input) Object.assign(botInput, input); const n = Math.max(1, Math.round(sec * 60)); for (let i = 0; i < n; i++) step(1 / 60); render(); return this.state(); },
+  night(on) { settings.night = on; world.setNight(on); },
+  chapter(i = 0) { return startChapter(i); },
+  free() { startFree(); },
+  save: () => JSON.parse(JSON.stringify(progress)),
+  collisionDump: () => world.col.dump(world.col.staticCount),
+  objective() { const st = currentStop(); return st ? { name: st.name, at: st.at, r: st.r } : null; },
+  feet() { // lowest ankle height above the ground (m): catches sinking or floating feet
+    const c = player.char, b = (n) => c.bones[n] || c.bones['mixamorig' + n], v = new THREE.Vector3();
+    c.root.updateMatrixWorld(true);
+    return +Math.min(b('LeftFoot').getWorldPosition(v).y, b('RightFoot').getWorldPosition(v).y).toFixed(3);
+  },
+};
 
 load().then(() => {
   game.state = 'title';

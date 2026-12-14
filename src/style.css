@@ -112,3 +112,8 @@ body.touch #clickhint{display:none}
 #fade{position:fixed;inset:0;background:#000;z-index:40;opacity:0;pointer-events:none;transition:opacity .45s}
 #fade.on{opacity:1}
 @media (max-width:700px){#minimap-wrap{width:150px;height:150px;left:14px;bottom:14px}#objective{font-size:16px;bottom:60px}}
+/* keep touch controls clear of notches and home indicators */
+#touch{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#stick{left:calc(40px + env(safe-area-inset-left));bottom:calc(40px + env(safe-area-inset-bottom))}
+#tbtns{right:calc(26px + env(safe-area-inset-right));bottom:calc(30px + env(safe-area-inset-bottom))}
+body.touch #minimap-wrap{right:calc(18px + env(safe-area-inset-right));top:calc(18px + env(safe-area-inset-top))}

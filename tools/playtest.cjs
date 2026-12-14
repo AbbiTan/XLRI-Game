@@ -1,0 +1,77 @@
+// Automated playtest. Loads the game in headless Chromium (software WebGL), drives it through
+// window.__XLRI__ with a fixed seed and fixed time steps, and checks what a human tester would:
+// no errors, she walks when W is held and stops when released, feet stay on the ground, the
+// story starts and its first stop triggers, and the frame stays inside the render budget.
+// Screenshots of named viewpoints go to work/playtest/.  Usage:
+//   node tools/playtest.cjs [baseURL=http://localhost:8765/] [quality=medium]
+const { chromium } = require('playwright');
+const fs = require('fs');
+const base = process.argv[2] || 'http://localhost:8765/', q = process.argv[3] || 'medium';
+const OUT = 'work/playtest'; fs.mkdirSync(OUT, { recursive: true });
+const BUDGET = { medium: { calls: 650, tris: 2.6e6 }, high: { calls: 800, tris: 3.5e6 }, ultra: { calls: 1000, tris: 5e6 }, low: { calls: 450, tris: 1.5e6 } }[q];
+const results = []; let failed = 0;
+const check = (name, ok, info = '') => { results.push({ name, ok, info }); if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  ' + info : ''}`); };
+
+(async () => {
+  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
+  const errs = [];
+  p.on('pageerror', (e) => errs.push(e.message));
+  p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+  const t0 = Date.now();
+  await p.goto(`${base}?free=1&seed=7&q=${q}`);
+  await p.waitForFunction(() => window.__XLRI__?.state().state === 'play', null, { timeout: 300000 });
+  check('loads into free roam', true, `${((Date.now() - t0) / 1000).toFixed(1)} s (software GPU)`);
+  await p.addStyleTag({ content: '#clickhint{display:none!important}' });
+  const X = (fn, ...a) => p.evaluate(fn, ...a);
+  await X(() => __XLRI__.hold(true));
+
+  // 1. viewpoints + render budget
+  const views = await X(() => __XLRI__.views);
+  let worst = { calls: 0, tris: 0 };
+  for (const v of views) {
+    await X((v) => { __XLRI__.view(v); __XLRI__.advance(1.2); }, v);
+    const st = await X(() => __XLRI__.stats());
+    if (st.calls > worst.calls) worst = { ...st, view: v };
+    await p.screenshot({ path: `${OUT}/${v}.png` });
+  }
+  check('render budget', worst.calls <= BUDGET.calls && worst.tris <= BUDGET.tris, `worst ${worst.view}: ${worst.calls} calls, ${(worst.tris / 1e6).toFixed(2)}M tris (budget ${BUDGET.calls} / ${BUDGET.tris / 1e6}M)`);
+
+  // 2. locomotion through the bot input
+  await X(() => { __XLRI__.view('avenue'); __XLRI__.advance(0.5); });
+  const d0 = (await X(() => __XLRI__.state())).distance;
+  const mv = await X(() => __XLRI__.advance(2, { fx: 1 }));
+  check('walks forward when told to', mv.distance - d0 > 3 && /Walk|Jog|Run/.test(mv.anim), `${(mv.distance - d0).toFixed(1)} m, anim ${mv.anim}`);
+  const st = await X(() => __XLRI__.advance(1.5, { fx: 0 }));
+  check('stops and idles when released', st.speed < 0.2 && /Idle/.test(st.anim), `speed ${st.speed}, anim ${st.anim}`);
+  const feet = await X(() => __XLRI__.feet());
+  check('feet on the ground while standing', feet > 0.005 && feet < 0.08, `ankle ${feet} m`);
+  await p.screenshot({ path: `${OUT}/standing.png` });
+
+  // 3. real keyboard path (what a player does): a real key press, game clock stepped while held
+  //    (the software GPU here renders ~2 fps, so real time would barely move her)
+  await p.mouse.click(640, 360);
+  const k0 = (await X(() => __XLRI__.state())).distance;
+  await p.keyboard.down('KeyW'); const k1 = (await X(() => __XLRI__.advance(1.5))).distance; await p.keyboard.up('KeyW');
+  check('keyboard W moves her', k1 - k0 > 2, `${(k1 - k0).toFixed(1)} m in 1.5 s game time`);
+  await X(() => __XLRI__.advance(0.5));
+  await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  const paused = (await X(() => __XLRI__.state())).state;
+  check('Esc pauses', paused === 'paused', paused);
+
+  // 4. story: chapter 1 starts and its first stop triggers on arrival
+  await X(() => __XLRI__.chapter(0)); await p.waitForTimeout(3500);
+  const ob = await X(() => __XLRI__.objective());
+  check('chapter 1 gives an objective', !!ob, ob ? ob.name : 'none');
+  if (ob) {
+    await X((ob) => { __XLRI__.hold(true); __XLRI__.teleport(ob.at[0], ob.at[1] - Math.min(2, ob.r * 0.5), 0); __XLRI__.advance(0.3); __XLRI__.hold(false); }, ob);
+    await p.waitForTimeout(1500);
+    const s2 = await X(() => __XLRI__.state());
+    check('arriving at the first stop triggers it', s2.busy || s2.stop > 0 || s2.state === 'cutscene', `state ${s2.state}, busy ${s2.busy}, stop ${s2.stop}`);
+  }
+
+  check('no console or page errors', errs.length === 0, errs.slice(0, 5).join(' | '));
+  fs.writeFileSync(`${OUT}/report.json`, JSON.stringify({ quality: q, when: new Date().toISOString(), worst, results, errors: errs }, null, 2));
+  console.log(failed ? `${failed} check(s) failed` : 'all checks passed');
+  await b.close(); process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(2); });

@@ -4,10 +4,11 @@
 const CELL = 8;
 
 export class Collision {
-  constructor() { this.segs = []; this.circles = []; this.polys = []; this.grid = new Map(); }
+  constructor() { this.segs = []; this.circles = []; this.polys = []; this.grid = new Map(); this.items = []; }
 
   _key(ix, iz) { return ix * 100003 + iz; }
   _add(item, minx, minz, maxx, maxz) {
+    this.items.push(item); // flat list, used to bake the navmesh (tools/bake_nav.cjs)
     for (let ix = Math.floor(minx / CELL); ix <= Math.floor(maxx / CELL); ix++)
       for (let iz = Math.floor(minz / CELL); iz <= Math.floor(maxz / CELL); iz++) {
         const k = this._key(ix, iz); let a = this.grid.get(k); if (!a) this.grid.set(k, a = []); a.push(item);
@@ -52,6 +53,18 @@ export class Collision {
         const a = this.grid.get(this._key(ix, iz)); if (a) for (const it of a) out.add(it);
       }
     return out;
+  }
+
+  // Static obstacles as plain data for the navmesh baker: solid polygons, loose wall segments
+  // and circles (trunks, lamps, bollards). upTo: item count before moving things were added.
+  dump(upTo = this.items.length) {
+    const polys = new Set(), segs = [], circles = [];
+    for (const it of this.items.slice(0, upTo)) {
+      if (it.t === 'c') circles.push([it.x, it.z, it.r]);
+      else if (it.t === 's' && !it.poly) segs.push([it.ax, it.az, it.bx, it.bz]);
+      else if (it.t === 's' && it.poly) polys.add(it.poly);
+    }
+    return { polys: [...polys].map((p) => ({ pts: p.pts, solid: p.solid })), segs, circles };
   }
 
   static inside(pts, x, z) {
