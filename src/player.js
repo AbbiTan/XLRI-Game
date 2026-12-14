@@ -75,10 +75,12 @@ export class Player {
       this.speed = 0; this.char.update(dt); this.mode = 'seated'; this.phoneIK(dt); this.updateProp(); return;
     }
     if (!this.locked && len > 0.08) {
-      const fast = this.runMode || (input.analog && len > 0.85);
-      if (input.sprint) { target = fast ? SPEED.sprint : SPEED.jog; mode = fast ? 'sprint' : 'jog'; }
-      else if (!fast || len < 0.55) { target = SPEED.walk; mode = 'walk'; }
-      else { target = SPEED.jog; mode = 'jog'; }
+      // Shift runs at full speed; C makes full-speed running the default (then Shift eases to a jog)
+      const run = this.runMode ? !input.sprint : input.sprint, jogOnly = this.runMode && input.sprint;
+      if (input.analog && !this.runMode) { target = len < 0.55 ? SPEED.walk : input.sprint || len > 0.85 ? SPEED.sprint : SPEED.jog; mode = target === SPEED.sprint ? 'sprint' : target === SPEED.jog ? 'jog' : 'walk'; }
+      else if (run && len >= 0.55) { target = SPEED.sprint; mode = 'sprint'; }
+      else if (jogOnly && len >= 0.55) { target = SPEED.jog; mode = 'jog'; }
+      else { target = SPEED.walk; mode = 'walk'; }
       const want = Math.atan2(input.mx, input.mz);
       let d = want - this.heading; d = Math.atan2(Math.sin(d), Math.cos(d));
       const rate = this.onGround ? 11 : 4;
@@ -217,12 +219,12 @@ export class Player {
     const ch = b('Spine2') || b('Spine1'); if (!ch || !b('RightArm')) return;
     this.root.updateMatrixWorld(true);
     const h = this.heading, f = new THREE.Vector3(Math.sin(h), 0, Math.cos(h)), left = new THREE.Vector3(Math.cos(h), 0, -Math.sin(h));
-    const c = ch.getWorldPosition(new THREE.Vector3()).addScaledVector(f, 0.3); c.y -= 0.06;
+    const c = ch.getWorldPosition(new THREE.Vector3()).addScaledVector(f, 0.32); c.y += 0.08;   // up near her chest: she glances down, not slumps
     const w = THREE.MathUtils.smoothstep(this.phoneW, 0, 1);
     for (const [side, s] of [['Right', -1], ['Left', 1]]) {
       const sh = b(side + 'Arm').getWorldPosition(new THREE.Vector3());
       const pole = sh.clone().addScaledVector(left, 0.3 * s).addScaledVector(f, -0.1); pole.y -= 0.5;
-      twoBoneIK(b(side + 'Arm'), b(side + 'ForeArm'), b(side + 'Hand'), c.clone().addScaledVector(left, 0.045 * s), pole, w);
+      twoBoneIK(b(side + 'Arm'), b(side + 'ForeArm'), b(side + 'Hand'), c.clone().addScaledVector(left, 0.065 * s), pole, w);
     }
     this.phoneLook = true; this.lookTarget = this.props?.phone?.position || null;
   }

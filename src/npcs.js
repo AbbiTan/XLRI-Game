@@ -24,6 +24,9 @@ export const GROUPS = [
 ];
 
 export class NPCs {
+  // walkers step up onto entrance steps and porches (eased, so a riser reads as a step, not a pop)
+  stepY(c, x, z, dt) { const t = this.world.stepAt(x, z), y = c.root.position.y; return Math.abs(t - y) < 0.005 ? t : y + (t - y) * Math.min(1, dt * 14); }
+
   constructor(scene, world, nav, quality) {
     this.scene = scene; this.world = world; this.nav = nav; this.q = quality;
     this.story = []; this.peds = []; this.groups = [];
@@ -140,7 +143,7 @@ export class NPCs {
       }
       for (const m of p.members) {
         const pos = m.agent.position(), v = m.agent.velocity(), sp = Math.hypot(v.x, v.z), c = m.c;
-        c.root.position.set(pos.x, 0, pos.z);
+        c.root.position.set(pos.x, this.stepY(c, pos.x, pos.z, dt), pos.z);
         if (sp > 0.12) { let d = Math.atan2(v.x, v.z) - c.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); c.root.rotation.y += d * Math.min(1, dt * 5); }
         if (sp > 0.25) c.play('Walk', { speed: Math.min(1.35, Math.max(0.6, sp / 1.35)), fade: 0.35 });
         else c.play('Idle', { fade: 0.45 });
@@ -216,7 +219,7 @@ export class NPCs {
       p.members.forEach((c, m) => {
         const off = p.side * (p.lane + m * 0.75);
         const x = a2.x + dx * p.t + nx * off, z = a2.z + dz * p.t + nz * off;
-        c.root.position.set(x, 0, z);
+        c.root.position.set(x, this.stepY(c, x, z, dt), z);
         let d = hd - c.root.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d));
         c.root.rotation.y += d * Math.min(1, dt * 6);
         const dist = Math.hypot(x - px, z - pz);

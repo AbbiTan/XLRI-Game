@@ -38,7 +38,7 @@ const SIGNS = {
 };
 const SKIP_BUILD = new Set(['gate_circuit_house', 'gate_marine_e', 'guard_old']);
 // Openings in the boundary wall: [E, N, half width]
-const CLEAR = [[18, -181, 11], [22, -311, 9], [-80, -242, 7], [92, -292, 9], [10, 287, 14], [44, -258, 8], [-35, -245, 5], [136, -212, 11], [-2.5, -258, 6], [119, -170, 6], [45, -180.5, 5, 1], [55, -180.5, 5, 1], [65, -180.5, 5, 1]];   // 4th: palms too   // ... the library corridor
+const CLEAR = [[18, -181, 11], [22, -311, 9], [-80, -242, 7], [-81.7, -283.5, 6], [92, -292, 9], [10, 287, 14], [44, -258, 8], [-35, -245, 5], [136, -212, 11], [-2.5, -258, 6], [119, -170, 6], [45, -180.5, 5, 1], [55, -180.5, 5, 1], [65, -180.5, 5, 1]];   // 4th: palms too   // ... the library corridor
 // avenue rows: species cycle, spacing, offset behind the kerb, height and crown radius ranges
 const AVENUES = {
   'Main avenue': { sp: ['neem', 'mango'], every: 11, off: 3.6, h: [14, 17], r: [7, 8.5] },

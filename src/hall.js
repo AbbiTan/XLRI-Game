@@ -24,7 +24,7 @@ const TOP = ROWS * RISE;          // height of the rear landing
 export const HALL_DOOR = { x: 0, z: BACK - 0.9 };   // stand here (inside) to leave
 // the balcony, as in the old single-screen halls: raked rows over the back of the stalls, reached by its own stairs
 // (doors at the back of the stalls lead up; the doors at the back of the balcony lead down)
-const BF = 7, B0 = 5.8, BR = 0.28, BROWS = 8, BZ0 = 8;   // parapet z, front aisle floor, rise per row, rows, first row z
+const BF = 7, B0 = 7.2, BR = 0.28, BROWS = 8, BZ0 = 8;   // parapet z, front aisle floor, rise per row, rows, first row z
 const BTOP = B0 + BROWS * BR;                                // the rear walkway behind the last row
 const BDOORS = [-11, 11];                                     // stair doors, x, on the rear wall (both levels)
 export function balconyAt(x, z) { void x; return B0 + THREE.MathUtils.clamp((z - BZ0 + 0.5) * BR, 0, BROWS * BR); }
@@ -76,6 +76,8 @@ export class Hall {
     this.col = new Collision(); this.camCol = new Collision();
     this.level = 'stalls'; this.colS = this.col; this.colB = new Collision();
     this.groundAt = (x, z) => (this.level === 'balcony' ? balconyAt(x, z) : groundAt(x, z));
+    // the camera stays under the balcony's soffit at the back of the stalls (2.8 m above the rear landing), and under the roof
+    this.ceilAt = (x, z) => (this.level !== 'balcony' && z > BF - 0.3 ? B0 - 0.8 : CEIL - 0.3);
     this.door = HALL_DOOR; this.entry = { x: HALL_DOOR.x, z: HALL_DOOR.z - 2.4, bearing: 0 };
     this.title = 'Tata Auditorium'; this.sub = 'The induction talk has started. Find a seat, or press E at the doors to leave.';
     this.exitLabel = 'leave the auditorium';
@@ -169,7 +171,7 @@ export class Hall {
     exitS.position.set(0, TOP + 2.85, BACK - 0.1); exitS.rotation.y = Math.PI;
     // projection booth window
     const booth = add(new THREE.PlaneGeometry(4, 0.9), new THREE.MeshStandardMaterial({ color: 0x0c0d10, emissive: 0x3a4a66, emissiveIntensity: 0.6, roughness: 0.1 }), { shadow: false });
-    booth.position.set(0, 10.4, BACK - 0.02); booth.rotation.y = Math.PI;
+    booth.position.set(0, 11.0, BACK - 0.02); booth.rotation.y = Math.PI;
 
     this.balcony(M, add, mtx);
 

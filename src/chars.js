@@ -102,6 +102,7 @@ function mergeParts(root) {
 
 const ARM_TUCK = -0.16, _fwd = new THREE.Vector3(), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qd = new THREE.Quaternion();
 const _pa = new THREE.Vector3(), _pb = new THREE.Vector3(), _pc = new THREE.Vector3();
+const _qg1 = new THREE.Quaternion(), _qg2 = new THREE.Quaternion();
 const RELAX = [['LeftUpLeg', 0.8], ['RightUpLeg', 0.8], ['LeftLeg', 0.85], ['RightLeg', 0.85], ['LeftFoot', 0.7], ['RightFoot', 0.7],
   ['Hips', 0.5], ['Spine', 0.6], ['Spine1', 0.6], ['Spine2', 0.5], ['Neck', 0.4], ['LeftForeArm', 0.45], ['RightForeArm', 0.45]];
 
@@ -133,6 +134,9 @@ export class Character {
     // bind pose, used to tidy the standing idle (see relaxIdle)
     this.rest = {}; for (const [n, b] of Object.entries(this.bones)) this.rest[n] = { q: b.quaternion.clone(), p: b.position.clone() };
     this.footRest = null; this.measureFeet();
+    // the stock students and staff have cartoon-sized heads next to the heroes: shrink the head (the clips key
+    // bone scale, so update() re-applies it after the mixer)
+    if (!t.hero) { this.head = this.bones.Head || this.bones.mixamorigHead || this.bones['mixamorig:Head']; if (this.head) { this.headK = 0.64; this.head.scale.setScalar(this.headK); } }
   }
 
   // The library idle is a wide, slightly crouched stance; on a slim figure it reads as hunched.
@@ -173,14 +177,25 @@ export class Character {
   // walks on air and the body jumps up when she sets off), and every gait lifts the collarbones (a shrug).
   // After the mixer has posed her: ease the collarbones back to the bind pose and drop the hips by the
   // walk's float, both scaled by how much those clips are playing, so the idle -> walk blend stays level.
-  fixGait(drop = GAIT_DROP, shrug = 0.9) {
+  fixGait(drop = GAIT_DROP, shrug = 0) {
     let d = 0, w = 0, idle = 0;
     for (const [n, a] of Object.entries(this.actions)) { const e = a.getEffectiveWeight(); if (e < 0.005) continue; if (drop[n]) d += drop[n] * e; if (GAITS.has(n)) w += e; if (n === 'Idle') idle = e; }
     const bone = (n) => this.bones[n] || this.bones['mixamorig' + n] || this.bones['mixamorig:' + n];
     // the collarbones' pose while standing is the target (sampled the first time she stands fully in Idle)
     if (!this.calmShoulders && idle > 0.99) this.calmShoulders = ['LeftShoulder', 'RightShoulder'].map((n) => bone(n)?.quaternion.clone());
     if (w < 0.01 && d < 1e-4) return;
-    ['LeftShoulder', 'RightShoulder'].forEach((n, i) => { const b = bone(n), q = this.calmShoulders?.[i] || (b && this.rest[b.name]?.q); if (b && q) b.quaternion.slerp(q, shrug * Math.min(1, w)); });
+    // lower the collarbones, but keep each upper arm's animated world rotation: the swing stays as the clip has it
+    // (re-parenting the arm onto a rotated collarbone is what pulled the arms stiffly behind her)
+    if (shrug > 0 && w > 0.01) {
+      this.root.updateMatrixWorld(true);
+      ['Left', 'Right'].forEach((side, i) => {
+        const sh = bone(side + 'Shoulder'), arm = bone(side + 'Arm'), q = this.calmShoulders?.[i] || (sh && this.rest[sh.name]?.q);
+        if (!sh || !arm || !q) return;
+        arm.getWorldQuaternion(_qg1);
+        sh.quaternion.slerp(q, shrug * Math.min(1, w)); sh.updateMatrixWorld(true);
+        sh.getWorldQuaternion(_qg2).invert(); arm.quaternion.copy(_qg2.multiply(_qg1));
+      });
+    }
     const hips = bone('Hips');
     if (d > 1e-4 && hips?.parent) { this.root.updateMatrixWorld(true); hips.getWorldPosition(_pa); _pa.y -= d; hips.parent.worldToLocal(_pa); hips.position.copy(_pa); }
   }
@@ -219,7 +234,7 @@ export class Character {
     a.play(); this.mixer.setTime(a.getClip().duration * t);
   }
 
-  update(dt) { this.mixer.update(dt); }
+  update(dt) { this.mixer.update(dt); if (this.headK) this.head.scale.setScalar(this.headK); }
 }
 
 // Factory used by landmarks for statues: returns a posed, static Object3D

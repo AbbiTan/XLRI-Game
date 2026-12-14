@@ -481,7 +481,7 @@ async function enterHall(door = doors[0]) {
   if (player.bike) player.dismount(scene);
   hall = builtInteriors[door.key] ||= INTERIORS[door.key].make(); curDoor = door; hall.setLevel?.('stalls');
   hall.scene.add(player.root);
-  player.col = hall.col; player.groundAt = hall.groundAt; cam.col = hall.camCol; cam.groundAt = hall.groundAt;
+  player.col = hall.col; player.groundAt = hall.groundAt; cam.col = hall.camCol; cam.groundAt = hall.groundAt; cam.ceilAt = hall.ceilAt || null;
   player.place(hall.entry.x, hall.entry.z, hall.entry.bearing); cam.dist = hall.camDist ?? 3.6; cam.snapBehind(player);
   activeScene = hall.scene; inside = true; nearBike = null; game.replay = null;
   post?.setIndoor(true); renderer.toneMappingExposure = 1.0; audio.indoor(true);
@@ -497,7 +497,7 @@ async function leaveHall() {
   await fade(true);
   if (player.seat) standUp(true);
   scene.add(player.root);
-  player.col = world.col; player.groundAt = world.stepAt; player.floor = 0; cam.col = world.col; cam.groundAt = world.stepAt;
+  player.col = world.col; player.groundAt = world.stepAt; player.floor = 0; cam.col = world.col; cam.groundAt = world.stepAt; cam.ceilAt = null;
   activeScene = scene; inside = false; hallNear = null;
   post?.setIndoor(false); setNight(!!settings.night); audio.indoor(false);
   $('minimap-wrap').style.visibility = '';
@@ -539,7 +539,7 @@ function standUp(instant = false) {
   if (instant) { seatAnim = null; return seatDone(seat); }
   game.busy = true; hud.prompt(null);
   if (!seat.direct) player.char.play('StandUp', { once: true, fade: 0.2 });
-  player.phoneOn = false; player.phoneW = 0; player.holdProp(null); if (player.phoneLook) { player.lookTarget = null; player.phoneLook = false; }
+  player.phoneOn = false; player.phoneW = 0; cam.prePhone = null; player.holdProp(null); if (player.phoneLook) { player.lookTarget = null; player.phoneLook = false; }
   seatAnim = { mode: 'up', t: seat.direct ? 0.6 : 0, seat, from: seat.direct ? 0 : player.seatLift };
 }
 function seatDone(seat) {
@@ -580,9 +580,21 @@ function buildBenches() {
   }
 }
 function freeBench(x, z, maxD = 1.3) { let b = null, bd = maxD; for (const s of benches) { if (s.taken) continue; const d = Math.hypot(s.x - x, s.z - z); if (d < bd) { bd = d; b = s; } } return b; }
+function phoneView() {
+  const h = player.heading, f = new THREE.Vector3(Math.sin(h), 0, Math.cos(h)), right = new THREE.Vector3(-Math.cos(h), 0, Math.sin(h));
+  player.root.updateMatrixWorld(true);
+  const hb = player.char.bones.Head || player.char.bones.mixamorigHead, head = hb ? hb.getWorldPosition(new THREE.Vector3()) : player.root.position.clone().setY(player.root.position.y + 1.2);
+  // in front of her and a little to her right, just over the row ahead: her face, her hands and the lit screen
+  const pos = head.clone().addScaledVector(f, 1.3).addScaledVector(right, 0.55); pos.y += 0.22;
+  const at = head.clone().addScaledVector(f, 0.1); at.y -= 0.3;
+  return { pos, at, k: 3, free: true };
+}
 function togglePhone() {
   if (!player.seat || player.seat.direct || seatAnim?.mode === 'down' || seatAnim?.mode === 'up' || game.busy) return;
   player.setPhone(!player.phoneOn); hud.prompt(player.phoneOn ? `<kbd>${IS_TOUCH ? 'PHONE' : 'Q'}</kbd> put the phone away` : null);
+  // on the phone: look over her right shoulder at the screen; put away: back to the seat's view
+  if (player.phoneOn) { cam.prePhone = cam.cine; cam.cine = phoneView(); if (inside) hall.clearView?.(cam.cine.pos, 1.3); }
+  else if (cam.prePhone) { cam.cine = cam.prePhone; cam.prePhone = null; cam.cine.started = false; }
   if (player.phoneOn) setTimeout(() => { if (player.phoneOn) hud.prompt(null); }, 2500);
 }
 // the auditorium's balcony: its own stairs, behind the doors at the back of each level
@@ -765,7 +777,8 @@ function step(dt) {
   // she glances where the camera looks (or at whatever a scene points her to), less so when running
   {
     const [lfx, lfz] = cam.forward(); const hp = player.pos;
-    const tgt = player.lookTarget || _look.set(hp.x + lfx * 12, 1.5 + Math.max(-0.4, Math.min(0.3, -cam.pitch * 0.6)) * 4, hp.z + lfz * 12);
+    const eye = (player.seat ? player.seat.y + 1.15 : player.floor + 1.5);   // her eye level: indoors the floor can be metres up
+    const tgt = player.lookTarget || _look.set(hp.x + lfx * 12, eye + Math.max(-0.4, Math.min(0.3, -cam.pitch * 0.6)) * 4, hp.z + lfz * 12);
     player.look.update(dt, game.state === 'play' || player.lookTarget ? tgt : null, player.speed > 2.5 ? 0.25 : player.speed > 0.3 ? 0.6 : 0.9);
   }
   cam.update(dt, player);
@@ -873,6 +886,7 @@ window.__XLRI__ = {
   doors() { return doors.map((d) => ({ key: d.key, at: [+d.x.toFixed(2), +(-d.z).toFixed(2)], out: d.out })); },
   hallState() { return { inside, level: hall?.level, place: seatPlace(), seatAnim: seatAnim?.mode || null, task: currentStop()?.task?.sit || null, seated: !!player.seat, near: hallNear, phase: hall?.phase, people: hall?.people.length, seats: hall?.seats.length, floor: +player.floor.toFixed(2), y: +player.y.toFixed(2) }; },
   hallTeleport(x, z, bearing = 0) { player.place(x, z, bearing); cam.snapBehind(player); cam.update(0.016, player); },
+  phone() { togglePhone(); return player.phoneOn; },
   hallApplause() { if (hall) hall.next = hall.t; },
   sit() { if (!inside) return false; const s = hall.nearestSeat(player.pos.x, player.pos.z, 3); if (s) sitDown(s); return !!s; },
   stand() { standUp(); },

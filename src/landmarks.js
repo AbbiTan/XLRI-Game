@@ -182,6 +182,7 @@ export class Landmarks {
     A.enright = this.entrance([-11.6, -264.0], [-10.7, -283.6], 0.99, { kind: 'porch', w: 2.6, pw: 5.6, depth: 3.6, h: 3.6, sign: 'FR ENRIGHT RESIDENCE', signFg: '#7a1f1f' });
     A.nilima = this.entrance(...face('nilima', 3, 0), 0.5, { kind: 'porch', w: 2.2, pw: 5, depth: 3, h: 3.4, sign: 'NILIMA ACHARJEE RESIDENCE', signFg: '#7a1f1f' });
     this.entrance(...face('infirmary', 0, 1), 0.3, { kind: 'porch', w: 2.4, pw: 5, depth: 3.4, h: 3.5, sign: 'INFIRMARY', signFg: '#b3261e', signBg: '#ffffff' });
+    A.teresa = this.entrance(...face('mother_teresa', 0, 1), 0.5, { kind: 'porch', w: 2.6, pw: 6, depth: 3.6, h: 3.8, cols: 2, sign: 'MOTHER TERESA RESIDENCE', signFg: '#7a1f1f' });
     A.thomas = this.entrance([-129.7, -313.0], [-131.4, -297.2], 0.47, { kind: 'grand', w: 3.0, pw: 8, depth: 5, h: 6.4, sign: 'ST. THOMAS RESIDENCE', signFg: '#1d3f8c' });
     this.entrance(...face('gymnasium', 4, 5), 0.38, { kind: 'porch', w: 2.8, pw: 5.6, depth: 3, h: 3.6, sign: 'BADMINTON COURTS', signFg: '#1d3f8c', signBg: '#ffffff' });
     // LC1: the grand front between the two statues, and the covered back path from the hostel road
@@ -481,6 +482,7 @@ export class Landmarks {
     this.prop('cooler', A.lc1, -2.5, 0.45, 0.4); this.prop('board', A.lc1, 2.55, 0.45, 0.28);
     this.prop('cooler', A.enright, -2.2, 0.3, 0.4);
     this.prop('cooler', A.nilima, -1.9, 0.3, 0.4);
+    this.prop('cooler', A.teresa, -2.3, 0.3, 0.4); this.prop('board', A.teresa, 2.4, 0.3, 0.28);
     this.prop('cooler', A.thomas, -2.6, 0.45, 0.4); this.prop('board', A.thomas, 2.9, 0.45, 0.28);
   }
 

@@ -66,6 +66,7 @@ export class ChaseCam {
     this.curDist += (allowed - this.curDist) * Math.min(1, dt * (allowed < this.curDist ? 18 : 3));
     this.pos.copy(pivot).addScaledVector(dir, this.curDist);
     const gy = this.groundAt ? this.groundAt(this.pos.x, this.pos.z) : 0; if (this.pos.y < gy + 0.35) this.pos.y = gy + 0.35;
+    const cy = this.ceilAt ? this.ceilAt(this.pos.x, this.pos.z) : Infinity; if (this.pos.y > cy) this.pos.y = cy;
     this.cam.position.copy(this.pos);
     if (this.shake > 0) { this.shake -= dt; this.cam.position.y += Math.sin(performance.now() * 0.05) * 0.01; }
     this.cam.lookAt(pivot.x, pivot.y + 0.05, pivot.z);

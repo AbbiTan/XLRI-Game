@@ -269,6 +269,7 @@ Facts from the reference files that are relevant to the open requests:
 
 | Commit | Change |
 |---|---|
+| (this batch) | User report fixes: audi balcony raised (hall.js B0 7.2, 2.8 m headroom over the rear stalls) and the camera kept under the balcony (`hall.ceilAt` → `cam.ceilAt`); seated look target at seat + 1.15 m (head no longer bowed); phone camera `phoneView()` in front of her so the phone is visible; C auto-run now runs at Shift speed (Shift while auto-running jogs); arms: `fixGait` no longer re-poses the collarbones (shrug 0), which had pinned the arms behind her; NPCs follow `world.stepAt` onto porches/steps (`NPCs.stepY`); stock NPC heads scaled 0.64 (`Character.headK`, re-applied after the mixer); Mother Teresa Residence porch (north face, `A.teresa`, cooler + notice board, CLEAR lawn in front) |
 | 1d644ef | Walk-start lift fixed: `Character.fixGait()` (chars.js) drops the hips by the walk clip's 8.3 cm float and eases the collarbones to the standing pose; LC1 marigold stretch (world.js, buildFlora) |
 | 9102216 | Tata balcony (hall.js `balcony()`): 8 raked rows over the rear stalls, parapet, stair doors BALCONY/STALLS at x = ±11 on the rear wall; `hall.level` switches `groundAt`, collision (`colS`/`colB`) and which seats are offered; main.js `changeLevel()` |
 | b41bfaf | Abhinav sidekick (src/sidekick.js): attached after the Tata meeting (`joinSidekick`), `progress.metAbhinav` persists; follows her breadcrumb trail, rides side-saddle on the cycle carrier, takes a free bench beside her, hidden indoors; playtest check added |
@@ -390,7 +391,15 @@ The user sent 16 annotated screenshots and said more are coming. **Refer to the 
 
 **Note from the user's first screenshot:** "Forma", an open-source Rust 3D modelling engine for AI agents (MCP + CLI, exports GLB, GPL-3.0). This is a possible tool for generating watertight props such as stands, counters and railings. Evaluate it only if there is a real advantage; the code-built geometry already works fine. It is GPL, which is fine for the generated asset files.
 
+**User report of 14 Dec (late):** fixed in the batch above. Still to do from that message: three new scenes
+- a class in LC (Reet beside Abhinav, other students, professor lecturing)
+- MDP hostel room chill: Reet and Abhinav on the bed watching Netflix on a laptop, chatting, smoking
+- a hostel room party with friends (music, lights, dancing)
+
 ## 10. Pitfalls and lessons learned
+
+- **Bone scale keyed by clips:** the mixer overwrites bone scale every frame, so any scale tweak (NPC heads) must be re-applied after `mixer.update` (see `Character.update`).
+- **Do not rotate a parent bone after the clip without compensating the children:** easing the collarbones dragged the upper arms behind the back.
 
 - **Seated and sitting logic runs on simulation time** (`updateSeat` in step). Never use setTimeout chains for game logic, because tests hold real time.
 - **`reachStop`** can be re-entered when `arrive()` resolves without awaiting. Keep the `reaching` guard.
