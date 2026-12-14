@@ -636,6 +636,18 @@ export class World {
         }
       }
     }
+    // LC1: a long stretch of marigolds between the stone path and the building, broken only where the
+    // walk from the grand entrance meets the path
+    {
+      const [ax, az] = W(-71, -198), [bx, bz] = W(-63, -262.01), L = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / L, uz = (bz - az) / L;
+      const nx = uz, nz = -ux, off = -3.2, rot = Math.atan2(-uz, ux);   // (nx, nz) points east: off < 0 is the LC1 side
+      for (let d = 6; d < L - 4; d += 5.6) {
+        const x = ax + ux * d + nx * off, z = az + uz * d + nz * off, n = -z;
+        if (n < -236 && n > -248.5) continue;   // the porch walk
+        if (this.inBuilding(x, z, 0.5) || this.nearRoad(x, z, 1.2)) continue;
+        F.bed(x, z, rot, 5.2, 1.5);
+      }
+    }
     // litter under every avenue tree, spilling onto the road
     for (const [x, z, , cr] of this.avenueTrees || []) for (let i = 0; i < 6; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * cr * 0.8; F.litter(x + Math.cos(a) * d, z + Math.sin(a) * d); }
     // bougainvillea against the boundary wall near the main gate

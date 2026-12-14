@@ -848,6 +848,12 @@ window.__XLRI__ = {
   },
   collisionDump: () => world.col.dump(world.col.staticCount),
   objective() { const st = currentStop(); return st ? { name: st.name, at: st.at, r: st.r } : null; },
+  bonesY() { // heights (m above her origin) of the hips, chest, neck and shoulders, and the active clips' weights
+    const c = player.char, b = (n) => c.bones[n] || c.bones['mixamorig' + n] || c.bones['mixamorig:' + n], v = new THREE.Vector3(), r = player.root.position.y, o = {};
+    for (const n of ['Hips', 'Spine2', 'Neck', 'Head', 'LeftArm', 'RightArm', 'LeftShoulder', 'LeftFoot', 'RightFoot', 'LeftToeBase', 'RightToeBase']) { const k = b(n); if (k) o[n] = +(k.getWorldPosition(v).y - r).toFixed(3); }
+    o.w = Object.fromEntries(Object.entries(c.actions).filter(([, a]) => a.getEffectiveWeight() > 0.01).map(([k, a]) => [k, +a.getEffectiveWeight().toFixed(2)]));
+    return o;
+  },
   feet() { // lowest ankle height above the ground (m): catches sinking or floating feet
     const c = player.char, b = (n) => c.bones[n] || c.bones['mixamorig' + n], v = new THREE.Vector3();
     c.root.updateMatrixWorld(true);

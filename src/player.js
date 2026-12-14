@@ -120,7 +120,7 @@ export class Player {
       c.play(this.idleAnim || 'Idle', { fade: this.landed > 0 ? 0.25 : 0.3 });
     }
     if (this.landed > 0) this.landed -= dt;
-    c.update(dt);
+    c.update(dt); c.fixGait();
     this.mode = mode;
     if (this.hasBag) this.attachBag();
   }

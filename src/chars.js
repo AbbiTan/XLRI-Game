@@ -110,6 +110,8 @@ export function randomLook(r = Math.random, female = false) {
 }
 
 // A posable, animatable character instance.
+const GAITS = new Set(['Walk', 'WalkBrisk', 'WalkFormal', 'Jog', 'Sprint']);
+const GAIT_DROP = { Walk: 0.083, WalkBrisk: 0.083 };   // metres the walk floats above the ground (measured: lowest ankle 0.10 vs 0.02 standing)
 export class Character {
   constructor(model, { height = null, look = null, merge = true } = {}) {
     const t = templates.get(model);
@@ -165,6 +167,22 @@ export class Character {
         hips.getWorldPosition(_pa); _pa.y += dy; hips.parent.worldToLocal(_pa); hips.position.copy(_pa);
       }
     }
+  }
+
+  // The retargeted locomotion clips carry two faults: the walk floats (ankles never come below ~10 cm, so she
+  // walks on air and the body jumps up when she sets off), and every gait lifts the collarbones (a shrug).
+  // After the mixer has posed her: ease the collarbones back to the bind pose and drop the hips by the
+  // walk's float, both scaled by how much those clips are playing, so the idle -> walk blend stays level.
+  fixGait(drop = GAIT_DROP, shrug = 0.9) {
+    let d = 0, w = 0, idle = 0;
+    for (const [n, a] of Object.entries(this.actions)) { const e = a.getEffectiveWeight(); if (e < 0.005) continue; if (drop[n]) d += drop[n] * e; if (GAITS.has(n)) w += e; if (n === 'Idle') idle = e; }
+    const bone = (n) => this.bones[n] || this.bones['mixamorig' + n] || this.bones['mixamorig:' + n];
+    // the collarbones' pose while standing is the target (sampled the first time she stands fully in Idle)
+    if (!this.calmShoulders && idle > 0.99) this.calmShoulders = ['LeftShoulder', 'RightShoulder'].map((n) => bone(n)?.quaternion.clone());
+    if (w < 0.01 && d < 1e-4) return;
+    ['LeftShoulder', 'RightShoulder'].forEach((n, i) => { const b = bone(n), q = this.calmShoulders?.[i] || (b && this.rest[b.name]?.q); if (b && q) b.quaternion.slerp(q, shrug * Math.min(1, w)); });
+    const hips = bone('Hips');
+    if (d > 1e-4 && hips?.parent) { this.root.updateMatrixWorld(true); hips.getWorldPosition(_pa); _pa.y -= d; hips.parent.worldToLocal(_pa); hips.position.copy(_pa); }
   }
 
   // ankle height above the character's origin in the bind pose (feet flat on the ground)

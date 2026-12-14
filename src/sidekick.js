@@ -73,7 +73,7 @@ export class Sidekick {
     // indoors (the auditorium, her room): he waits outside, out of sight
     if (inside) { if (this.c.root.visible) { this.leaveBike(); this.leaveSeat(); this.c.root.visible = false; } this.hidden = true; return; }
     if (this.hidden) { this.hidden = false; this.snap(player); }
-    this.c.update(dt);
+    this.c.update(dt); if (this.mode === 'follow') this.c.fixGait();
     if (this.mode === 'bike') { if (player.bike !== this.bike) this.leaveBike(); return; }
     if (this.mode === 'seat') { if (!player.seat) this.leaveSeat(); return; }
 
