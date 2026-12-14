@@ -24,6 +24,7 @@ import { Audio } from './audio.js';
 import * as TX from './textures.js';
 import { Post } from './post.js';
 import { Character } from './chars.js';
+import { Sidekick } from './sidekick.js';
 
 const $ = (id) => document.getElementById(id);
 const Q = new URLSearchParams(location.search);
@@ -90,6 +91,7 @@ const draw = () => (post ? post.render(activeScene, camera) : renderer.render(ac
 addEventListener('resize', () => { renderer.setPixelRatio(pixelRatio()); renderer.setSize(innerWidth, innerHeight); post?.setSize(); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
 
 const audio = new Audio(); audio.setVolume(settings.volume);
+let side = null; // Abhinav, once they have met
 let world, marks, player, cam, nav, npcs, hud, grass, effects, meeting = null, bikes = [], nearBike = null;
 let hall = null, inside = false, hallNear = null; // Tata Auditorium interior (built on first visit)
 // the auditorium doors on campus: stand on the top step to go in; she comes back out a little further south
@@ -136,6 +138,11 @@ async function load() {
   { const [tx, tz] = W(...TATA_DOOR), [ox, oz] = W(TATA_OUT[0], TATA_OUT[1]); doors = [{ key: 'tata', x: tx, z: tz, out: [ox, oz, TATA_OUT[2]] }, { key: 'lc', ...marks.lc2Door }, { key: 'hostel', ...marks.hostelDoor }]; }
   world.applyReflections(); // landmarks and vehicles exist now
   player = new Player(scene, world);
+  side = new Sidekick(scene, {
+    groundAt: (x, z) => world.stepAt(x, z), sitClipHip: CLIP_HIP.SitIdle,
+    // the free bench beside hers (same side of the table, next place along)
+    seatNear: (seat) => { let b = null, bd = 3.2; for (const s of benches) { if (s.taken || s === seat) continue; const d = Math.hypot(s.x - seat.x, s.z - seat.z) + (s.heading !== seat.heading ? 1 : 0); if (d < bd) { bd = d; b = s; } } return b; },   // beside her, else across the table
+  });
   bikes = PARKED.map(([e, n, b], i) => { const k = new Bike([0x1d1f24, 0x7a1f24, 0x1f3a5f, 0x2d4a2b, 0x1d1f24][i % 5]); const [x, z] = W(e, n); k.root.position.set(x, 0, z); k.root.rotation.y = Math.PI - b * Math.PI / 180; scene.add(k.root); return k; });
   player.onStep = (k) => { audio.step(k, world.onRoad(player.pos.x, player.pos.z) ? 'road' : 'grass'); effects.step(player); };
   cam = new ChaseCam(camera, world); cam.sens = 0.0024 * settings.sens; cam.invertY = settings.invertY;
@@ -149,7 +156,7 @@ async function load() {
       if (!world.inBuilding(qx, qz, 0.8) && world.insideCampus(qx, qz, 1)) { px = qx; pz = qz; break search; }
     }
     const b = ((Math.PI - player.heading) * 180 / Math.PI + 360) % 360;
-    openMap(false); player.place(px, pz, b); cam.snapBehind(player); cam.update(0.016, player);
+    openMap(false); player.place(px, pz, b); cam.snapBehind(player); cam.update(0.016, player); side?.snap(player);
     world.followSun(player.pos); world.shadowJump = true; audio.ui();
   };
   if (post) { post.setSun(world.sun, world.sunDir); world.post = post; scene.fog.near = 1e4; scene.fog.far = 2e4; }
@@ -190,7 +197,7 @@ async function startChapter(ci, opts = {}) {
   game.chapter = ci; game.stop = opts.stop || 0; game.free = false;
   npcs.clearStory(); for (const st of ch.stops) npcs.addStory(st);
   const [sx, sz] = W(...ch.start.at);
-  player.place(sx, sz, ch.start.heading); player.locked = false; cam.snapBehind(player);
+  player.place(sx, sz, ch.start.heading); player.locked = false; cam.snapBehind(player); placeSidekick();
   game.t0 = performance.now(); game.dist0 = player.distance; game.jumps0 = player.jumps;
   enterPlay();
   await fade(false);
@@ -203,9 +210,23 @@ function startFree() {
   game.free = true; game.chapter = -1;
   npcs.clearStory();
   hud.chapter('Free roam', ''); hud.setRoute(null); hud.setBlip(null);
+  placeSidekick();
   hud.blips = CHAPTERS.flatMap((c) => c.stops.map((s) => { const [x, z] = W(...s.at); return { x, z, color: '#7cc6ff', stop: s }; }));
   enterPlay();
   hud.objective('Explore the campus. Blue dots on the map are places from the videos: walk up to one and press <em>E</em> to watch it.');
+}
+
+// from the meeting on, Abhinav goes wherever Reet goes
+function joinSidekick(sNpc) {
+  npcs.story = npcs.story.filter((s) => s !== sNpc);
+  for (const it of world.col.items) if (it.t === 'c' && it.x === sNpc.x && it.z === sNpc.z) it.r = 0;   // his standing spot stops blocking
+  side.attach(sNpc.c);
+  if (!progress.metAbhinav) { progress.metAbhinav = true; store.set('progress', progress); }
+}
+// at a chapter start / free roam: with her if they have met (chapter 1 introduces him, so not before that scene)
+function placeSidekick() {
+  const meetsHim = game.chapter >= 0 && CHAPTERS[game.chapter].stops.slice(game.stop).some((s) => s.npc?.role === 'arjun');
+  if (progress.metAbhinav && !meetsHim) side.spawn(player); else side.remove();
 }
 
 function currentStop() { return game.chapter >= 0 ? CHAPTERS[game.chapter].stops[game.stop] : null; }
@@ -238,6 +259,7 @@ async function arrive(st) {
     await new Promise((res) => { const chk = () => (meeting.phase === 'talk' ? res() : setTimeout(chk, 50)); chk(); });
     if (st.dialogue) await dialogue(st.dialogue, sNpc);
     meeting.end(); meeting = null; cam.snapBehind(player);
+    if (st.npc.role === 'arjun') joinSidekick(sNpc);
     player.locked = false; game.busy = false; return;
   }
   if (sNpc) {
@@ -674,6 +696,7 @@ function step(dt) {
   if (Math.hypot(input.mx, input.mz) > 1) { const l = Math.hypot(input.mx, input.mz); input.mx /= l; input.mz /= l; }
   if (game.state === 'play' || game.state === 'cutscene' || game.state === 'title') {
     player.update(dt, input);
+    side?.update(dt, player, { inside, busy: game.busy && !player.seat });
     if (!inside) { npcs.update(dt, player, camera); meeting?.update(dt); }
     else if (hall.update(dt, player.pos) === 'applause') {
       audio.applause(4);
@@ -772,7 +795,8 @@ window.__XLRI__ = {
       speed: +player.speed.toFixed(2), distance: +player.distance.toFixed(1), quality: settings.quality, fps: +fps.toFixed(1), t: +simT.toFixed(2) };
   },
   stats() { const i = renderer.info; return { resScale: +resScale.toFixed(2), stepMs: +cpu.step.toFixed(2), renderMs: +cpu.render.toFixed(2), calls: i.render.calls, tris: i.render.triangles, geometries: i.memory.geometries, textures: i.memory.textures, programs: i.programs?.length ?? 0 }; },
-  teleport(e, n, bearing = 0) { const [x, z] = W(e, n); player.place(x, z, bearing); cam.snapBehind(player); cam.update(0.016, player); },
+  teleport(e, n, bearing = 0) { const [x, z] = W(e, n); player.place(x, z, bearing); cam.snapBehind(player); cam.update(0.016, player); side?.snap(player); },
+  sidekick(on) { if (on === true) { progress.metAbhinav = true; side.spawn(player); } else if (on === false) side.remove(); const r = side?.c?.root; const w = r ? r.getWorldPosition(new THREE.Vector3()) : null; return { mode: side?.mode, anim: side?.anim, at: w ? [+w.x.toFixed(2), +(-w.z).toFixed(2)] : null, y: w ? +w.y.toFixed(2) : null, gap: w ? +Math.hypot(w.x - player.pos.x, w.z - player.pos.z).toFixed(2) : null, visible: !!r?.visible }; },
   celebrate() { effects.celebrate(player.pos); },
   fxDebug() { const f = effects; return [f.leaves, f.dust, f.confetti, ...f.steam].map((s) => ({ p: s.particles.slice(0, 3).map((q) => [q.position.x, q.position.y, q.position.z, q.size?.x ?? q.size, q.color?.w].map((v) => +(+v).toFixed(2))), n: s.particleNum, rate: s.emissionOverTime?.value, pos: s.emitter.position.toArray().map(Math.round) })); },
   view(name) { const v = VIEWS[name]; if (!v) throw new Error('no view ' + name); this.teleport(...v); return v; },

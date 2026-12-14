@@ -113,6 +113,17 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); if (!
   check('walkers use the navmesh and move', w1.navmesh && w1.count >= 8 && moved >= w1.count * 0.5, `${w1.count} walkers, ${moved} moved >2 m in 6 s`);
   check('no walker inside a building', w1.inBuilding === 0, `${w1.inBuilding} inside`);
 
+  // Abhinav: follows her trail, then rides on her cycle's carrier (in free roam, once the story scene above is over)
+  await X(() => __XLRI__.free());
+  for (let i = 0; i < 40 && (await X(() => __XLRI__.state().busy)); i++) { await p.waitForTimeout(300); await X(() => __XLRI__.advance(0.5)); }
+  await X(() => { __XLRI__.bike(false); __XLRI__.teleport(24, -300, 0); __XLRI__.sidekick(true); __XLRI__.input({ fx: 1 }); __XLRI__.advance(3); });
+  const ab1 = await X(() => __XLRI__.sidekick());
+  await X(() => { __XLRI__.input({ fx: 0 }); __XLRI__.advance(2); __XLRI__.bike(true); __XLRI__.advance(3); });
+  const ab2 = await X(() => __XLRI__.sidekick());
+  await X(() => { __XLRI__.bike(false); __XLRI__.advance(0.5); });
+  const ab3 = await X(() => __XLRI__.sidekick());
+  check('Abhinav follows and rides pillion', ab1.anim === 'Walk' && ab1.gap < 4 && ab2.mode === 'bike' && ab2.anim === 'SitIdle' && ab2.gap < 1.2 && ab3.mode === 'follow',
+    `walking ${ab1.gap} m behind, then ${ab2.mode}/${ab2.anim}, then ${ab3.mode}`);
   check('no console or page errors', errs.length === 0, errs.slice(0, 5).join(' | '));
   fs.writeFileSync(`${OUT}/report.json`, JSON.stringify({ quality: q, when: new Date().toISOString(), worst, results, errors: errs }, null, 2));
   console.log(failed ? `${failed} check(s) failed` : 'all checks passed');
