@@ -36,7 +36,7 @@ const IS_TOUCH = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in wi
 const PRESETS = {
   low: { grass: null, npcFar: 60, shadows: 0, shadowExtent: 50, far: 260, trees: 0.45, peds: 10, pixel: 1, aa: false, msaa: 0, ao: false, shafts: false, treeNear: 18, treeMid: 70, treeFar: 140 },
   medium: { grass: { near: 12, far: 30, nearDensity: 55, farDensity: 7 }, npcFar: 72, shadows: 2048, shadowExtent: 60, far: 380, trees: 0.75, peds: 24, pixel: 1.25, aa: true, msaa: 4, ao: true, shafts: true, shaftSteps: 16, treeNear: 35, treeMid: 110, treeFar: 180 },
-  high: { grass: { near: 16, far: 40, nearDensity: 70, farDensity: 9 }, npcFar: 110, shadows: 4096, shadowExtent: 80, far: 520, trees: 1, peds: 40, pixel: 2, aa: true, msaa: 4, ao: true, shafts: true, shaftSteps: 24, treeNear: 50, treeMid: 140, treeFar: 230 },
+  high: { grass: { near: 16, far: 40, nearDensity: 70, farDensity: 9 }, npcFar: 110, shadows: 4096, shadowExtent: 80, far: 520, trees: 1, peds: 40, pixel: 1.5, aa: true, msaa: 4, ao: true, shafts: true, shaftSteps: 24, treeNear: 50, treeMid: 140, treeFar: 230 },
   // PC-first: desktop GPUs and Apple Silicon. Sharper and longer shadows, denser and wider grass, full-detail
   // trees and people much further out. Shadow size and MSAA are clamped to what the GPU supports below.
   ultra: { grass: { near: 22, far: 58, nearDensity: 82, farDensity: 11 }, npcFar: 150, shadows: 8192, shadowExtent: 110, far: 720, trees: 1, peds: 56, pixel: 2, aa: true, msaa: 8, ao: true, shafts: true, shaftSteps: 32, treeNear: 75, treeMid: 200, treeFar: 330 },
