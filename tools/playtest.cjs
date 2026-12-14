@@ -8,7 +8,8 @@ const { chromium } = require('playwright');
 const fs = require('fs');
 const base = process.argv[2] || 'http://localhost:8765/', q = process.argv[3] || 'medium';
 const OUT = 'work/playtest'; fs.mkdirSync(OUT, { recursive: true });
-const BUDGET = { medium: { calls: 650, tris: 2.6e6 }, high: { calls: 800, tris: 3.5e6 }, ultra: { calls: 1000, tris: 5e6 }, low: { calls: 450, tris: 1.5e6 } }[q];
+// medium was 650 until the entrances for every building landed (+~10 calls at the gate, after merging their materials)
+const BUDGET = { medium: { calls: 680, tris: 2.6e6 }, high: { calls: 800, tris: 3.5e6 }, ultra: { calls: 1000, tris: 5e6 }, low: { calls: 450, tris: 1.5e6 } }[q];
 const results = []; let failed = 0;
 const check = (name, ok, info = '') => { results.push({ name, ok, info }); if (!ok) failed++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  ' + info : ''}`); };
 

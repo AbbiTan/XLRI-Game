@@ -1,5 +1,5 @@
 // XLRI: Campus Days. Entry point: renderer, loading, menus, story and game loop.
-import { SEED } from './rng.js'; // must stay the first import (seeds Math.random for tests)
+import { SEED, reseed } from './rng.js'; // must stay the first import (seeds Math.random for tests)
 import * as THREE from 'three';
 import data from './data/campus.json';
 import { CHAPTERS } from './data/missions.js';
@@ -129,6 +129,7 @@ async function load() {
   await charsP;
   marks.addStatues(statue);
   nav = new Nav(world);
+  reseed(7001);
   npcs = new NPCs(scene, world, nav, quality);
   try { npcs.crowd = await CampusCrowd.create(world, quality.peds * 2 + 4); } catch (e) { console.warn('navmesh unavailable, walkers use the road graph', e); }
   npcs.build(); buildBenches();
