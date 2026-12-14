@@ -418,7 +418,7 @@ async function sitDown(seat) {
   player.pos.set(seat.x - 0.21, 0, seat.z - 0.53);
   const a = player.char.play('SitDown', { once: true, fade: 0.05 });
   seatAnim = { mode: 'down', t: 0, dur: a ? a.getClip().duration : 2, seat };
-  cam.cine = hall.seatView(seat);
+  cam.cine = hall.seatView(seat); hall.clearView(cam.cine.pos);
   fade(false);
 }
 function standUp(instant = false) {
@@ -429,7 +429,7 @@ function standUp(instant = false) {
   seatAnim = { mode: 'up', t: 0, seat };
 }
 function seatDone(seat) {
-  const p = hall.aisleBeside(seat); seat.taken = false; player.seat = null; player.seatLift = 0; player.lockAnim = false; player.locked = false;
+  const p = hall.aisleBeside(seat); seat.taken = false; hall.showAll(); player.seat = null; player.seatLift = 0; player.lockAnim = false; player.locked = false;
   player.place(p.x, p.z, 0); player.char.play('Idle', { fade: 0.1 }); cam.cine = null; cam.dist = 3.6; cam.snapBehind(player);
 }
 function updateSeat(dt) {

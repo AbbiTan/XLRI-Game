@@ -256,8 +256,12 @@ export class Hall {
 
   // the seated view: over her right shoulder, towards the stage
   seatView(seat) {
-    return { pos: new THREE.Vector3(seat.x + 0.5, seat.y + 1.8, seat.z + 1.3), at: new THREE.Vector3(seat.x * 0.35, STAGE_Y + 2.4, -15.5), k: 2.2 };
+    return { pos: new THREE.Vector3(seat.x + 0.6, seat.y + 2.25, seat.z + 2.0), at: new THREE.Vector3(seat.x * 0.35, STAGE_Y + 2.4, -15.5), k: 2.2 };
   }
+
+  // people whose heads would fill the seated view (the row behind her) step out of shot while she sits
+  clearView(pos, r = 1.6) { for (const c of this.people) { const q = c.root.position; c.root.visible = Math.hypot(q.x - pos.x, q.z - pos.z) > r; } }
+  showAll() { for (const c of this.people) c.root.visible = true; }
 
   nearestSeat(x, z, maxD = 1.7) {
     let best = null, bd = maxD;
