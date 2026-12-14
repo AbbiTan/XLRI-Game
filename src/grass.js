@@ -55,6 +55,8 @@ export class Grass {
     const ground = TX.photo('Grass004_Color'), macro = TX.macroNoise();
     this.uniforms = {
       uCam: { value: new THREE.Vector3() }, uPlayer: { value: new THREE.Vector3(1e5, 0, 1e5) }, uMask: { value: this.mask }, uMaskXf: { value: new THREE.Vector4(X0, Z0, 1 / MW, 1 / MH) },
+      // the ground blend map: no blades on worn soil, sparse ones through leaf litter
+      uSplat: { value: world.splat?.tex || new THREE.DataTexture(new Uint8Array(4), 1, 1) }, uSplatBox: { value: world.splat?.box || new THREE.Vector4(0, 0, 1, 1) },
       uGround: { value: ground }, uMacro: { value: macro }, uTime: treeUniforms.uTime, uSunDirV: treeUniforms.uSunDirV, uTransCol: treeUniforms.uTransCol,
     };
     const G = quality.grass;
@@ -81,7 +83,7 @@ export class Grass {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
         attribute vec2 aOff;
         uniform vec3 uCam, uPlayer; uniform float uS, uTime, uInner, uOuter, uH, uW, uBend;
-        uniform sampler2D uMask; uniform vec4 uMaskXf;
+        uniform sampler2D uMask, uSplat; uniform vec4 uMaskXf, uSplatBox;
         varying float vT; varying vec2 vRoot; varying float vLawn; varying float vVar;
         float gh(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         float gn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -94,6 +96,8 @@ export class Grass {
         vec4 mk = texture2D(uMask, (wp - uMaskXf.xy) * uMaskXf.zw);
         float clump = gn(wp * 0.35) * 0.7 + gn(wp * 1.9) * 0.3;
         float h = uH * mix(1.9, 1.0, mk.g) * (0.55 + 0.6 * r1) * (0.55 + 0.9 * clump) * fade * smoothstep(0.35, 0.65, mk.r);
+        vec4 sp = texture2D(uSplat, (wp - uSplatBox.xy) * uSplatBox.zw);
+        h *= (1.0 - smoothstep(0.3, 0.6, sp.r + (r2 - 0.5) * 0.3)) * (1.0 - 0.8 * smoothstep(0.35, 0.75, sp.b + (r3 - 0.5) * 0.4));
         float t = position.y;
         float yaw = r2 * 6.2832;
         vec2 dir = vec2(cos(yaw), sin(yaw)), fwd = vec2(-dir.y, dir.x);

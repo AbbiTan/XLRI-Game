@@ -7,3 +7,4 @@
 - **Video clips** (`assets/clips/`): the project owner's own MiniMax renders of the campus.
 - **Campus layout data**: the project owner's own model (`reference/`).
 - **3D text font**: Droid Sans Bold, (c) The Android Open Source Project, Apache License 2.0 (trimmed to capitals and digits).
+- Ground077, Ground078 (laterite soil, leaf litter): ambientCG, CC0 — https://ambientcg.com

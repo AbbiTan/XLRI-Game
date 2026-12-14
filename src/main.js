@@ -90,7 +90,7 @@ async function load() {
   let charFrac = 0;
   world = new World(scene, data, quality, renderer);
   const steps = [['Sky', 'buildSky'], ['Ground', 'buildGround'], ['Roads', 'buildRoads'], ['Lawns', 'buildAreas'], ['Buildings', 'buildBuildings'],
-    ['Boundary wall', 'buildBoundary'], ['Trees', 'buildTrees'], ['Lamps and benches', 'buildProps'], ['Parked vehicles', 'buildVehicles']];
+    ['Boundary wall', 'buildBoundary'], ['Trees', 'buildTrees'], ['Ground wear', 'paintSplat'], ['Lamps and benches', 'buildProps'], ['Parked vehicles', 'buildVehicles']];
   for (let i = 0; i < steps.length; i++) { set(i / (steps.length + 4), `Building the campus: ${steps[i][0].toLowerCase()}…`); await nextFrame(); await world[steps[i][1]](); }
   set(0.72, 'Landmarks…'); await nextFrame();
   marks = new Landmarks(scene, world); marks.build();

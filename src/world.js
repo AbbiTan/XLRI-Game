@@ -61,7 +61,7 @@ export class World {
     const steps = [
       ['sky', () => this.buildSky()], ['ground', () => this.buildGround()], ['roads', () => this.buildRoads()],
       ['areas', () => this.buildAreas()], ['buildings', () => this.buildBuildings()], ['boundary', () => this.buildBoundary()],
-      ['trees', () => this.buildTrees()], ['props', () => this.buildProps()], ['vehicles', () => this.buildVehicles()],
+      ['trees', () => this.buildTrees()], ['splat', () => this.paintSplat()], ['props', () => this.buildProps()], ['vehicles', () => this.buildVehicles()],
     ];
     steps.forEach(([n, f], i) => { f(); onProgress((i + 1) / steps.length, n); });
   }
@@ -215,6 +215,34 @@ export class World {
     this.lampLights.forEach((l, k) => { const h = this.lampHeads[near[k][1]]; l.position.set(h.x, h.y - 0.3, h.z); l.intensity = 50; });
   }
 
+  // the blend map: R = worn soil, B = leaf litter, over the box SPLAT.uSplatBox (0.83 m per pixel)
+  paintSplat() {
+    const Wd = 820, Hd = 1376, [x0, z0] = [-340, -570], sx = Wd / 680, sz = Hd / 1140;
+    const c = document.createElement('canvas'); c.width = Wd; c.height = Hd; const g = c.getContext('2d');
+    g.fillStyle = '#000'; g.fillRect(0, 0, Wd, Hd);
+    const P = (x, z) => [(x - x0) * sx, (z - z0) * sz];
+    g.globalCompositeOperation = 'lighter'; g.lineCap = 'round'; g.lineJoin = 'round';
+    // soil: a worn margin along every road and path edge (wider and stronger beside roads)
+    g.filter = 'blur(3px)';
+    for (const r of this.roadLines || []) {
+      g.strokeStyle = r.kind === 'road' ? 'rgb(190,0,0)' : 'rgb(120,0,0)'; g.lineWidth = (r.w + (r.kind === 'road' ? 3.2 : 1.8)) * sx;
+      g.beginPath(); r.xz.forEach(([x, z], i) => { const [u, v] = P(x, z); i ? g.lineTo(u, v) : g.moveTo(u, v); }); g.stroke();
+    }
+    // bare patches where people cut across lawns, and around bench/lamp feet
+    for (const [, e, n] of this.data.lamps) { const [u, v] = P(...W(e, n)); g.fillStyle = 'rgb(140,0,0)'; g.beginPath(); g.arc(u, v, 1.3 * sx, 0, 7); g.fill(); }
+    // leaf litter under every canopy
+    g.filter = 'none';
+    for (const t of [...(this.treeSpots || []), ...(this.avenueTrees || [])]) {
+      const [x, z, , r] = t; const [u, v] = P(x, z); const rr = Math.max(2.5, r * 1.1) * sx;
+      const gr = g.createRadialGradient(u, v, 0, u, v, rr);
+      gr.addColorStop(0, 'rgba(0,0,235,1)'); gr.addColorStop(0.5, 'rgba(0,0,170,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr; g.fillRect(u - rr, v - rr, rr * 2, rr * 2);
+    }
+    g.filter = 'none';
+    const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4;
+    SPLAT.uSplat.value = t; this.splat = { tex: t, box: SPLAT.uSplatBox.value };
+  }
+
   // ---------- ground ----------
   buildGround() {
     const size = 1800;
@@ -222,7 +250,7 @@ export class World {
     const mat = new THREE.MeshStandardMaterial({ color: 0xcfd296, map: TX.photo('Grass004_Color'), normalMap: TX.photo('Grass004_NormalGL', { srgb: false }), roughness: 1 });
     worldUV(g, 3.2);
     mat.color.setRGB(1.0, 1.06, 0.6);
-    addMacro(mat, 0.028, 0.55);
+    groundSplat(mat, 0.028, 0.55);
     const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.position.z = 0; this.group.add(m);
   }
 
@@ -294,7 +322,7 @@ export class World {
   buildAreas() {
     const grass = new THREE.MeshStandardMaterial({ color: 0xc9d585, map: TX.photo('Grass004_Color'), normalMap: TX.photo('Grass004_NormalGL', { srgb: false }), roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 });
     grass.color.setRGB(1.05, 1.12, 0.6);
-    addMacro(grass, 0.05, 0.4);
+    groundSplat(grass, 0.05, 0.4);
     const dirt = new THREE.MeshStandardMaterial({ color: 0xc8a27a, map: TX.photo('Ground037_Color'), roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 });
     const courtG = new THREE.MeshStandardMaterial({ color: 0x2f7f62, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -1 });
     const courtR = new THREE.MeshStandardMaterial({ color: 0xb4584a, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -1 });
@@ -503,6 +531,7 @@ export class World {
     }
     this.treeCount = shade.length + palm.length + narrow.length;
     // real trees (src/trees.js): neem-like, mango-like and eucalyptus-like, with LOD + impostors
+    this.treeSpots = [...shade, ...palm, ...narrow];   // for the leaf litter in the ground blend map
     this.forest = new Forest(this.scene, this.q); this.forest.prepare();
     this.sun.shadow.camera.layers.enable(1); // shadow-only proxies (near trees) live on layer 1
     await this.forest.ready();
@@ -733,6 +762,47 @@ function addMacro(mat, freq, amount, desat = 0) {
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))) * vec3(1.0, 0.98, 0.95), ${desat.toFixed(2)});`);
   };
   mat.customProgramCacheKey = () => 'macro' + freq + amount + desat;
+}
+
+// ---------- ground blending (after Terrain3D's ideas) ----------
+// A blend map painted over the campus (soil along road edges, leaf litter under trees) picks between grass,
+// laterite soil and leaf litter; the textures blend by their own height (brighter = higher) so grass
+// tufts poke through soil instead of cross-fading; every layer is de-tiled with a second, rotated sample.
+const SPLAT = { uSplat: { value: null }, uSplatBox: { value: new THREE.Vector4(-340, -570, 1 / 680, 1 / 1140) }, uSoil: { value: null }, uLitter: { value: null } };
+function groundSplat(mat, freq = 0.05, amount = 0.4, soilScale = 0.32) {
+  const macro = TX.macroNoise();
+  SPLAT.uSoil.value = TX.photo('Ground077_Color'); SPLAT.uLitter.value = TX.photo('Ground078_Color');
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uMacro = { value: macro }; Object.assign(sh.uniforms, SPLAT);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed,1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vWPos; uniform sampler2D uMacro, uSplat, uSoil, uLitter; uniform vec4 uSplatBox;
+      float lum(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
+      // two samples, the second rotated and rescaled, mixed by a slow noise: no visible tiling
+      vec3 detile(sampler2D t, vec2 uv, float n){ vec3 a = texture2D(t, uv).rgb; vec3 b = texture2D(t, mat2(0.81, -0.59, 0.59, 0.81) * uv * 0.77 + 0.37).rgb; return mix(a, b, smoothstep(0.38, 0.62, n)); }`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        vec2 wp = vWPos.xz;
+        float n1 = texture2D(uMacro, wp * 0.021).r, n2 = texture2D(uMacro, wp * 0.13 + 0.5).r;
+        #ifdef USE_MAP
+          vec3 g2 = texture2D(map, mat2(0.81, -0.59, 0.59, 0.81) * vMapUv * 0.71 + 0.31).rgb;
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * g2, smoothstep(0.4, 0.6, n1));
+        #endif
+        float mN = texture2D(uMacro, wp * ${freq.toFixed(4)}).r * 0.6 + texture2D(uMacro, wp * ${(freq * 0.23).toFixed(4)}).r * 0.4;
+        diffuseColor.rgb *= mix(1.0, 0.55 + mN * 0.9, ${amount.toFixed(2)});
+        // sun-dried patches
+        float dry = smoothstep(0.52, 0.72, texture2D(uMacro, wp * 0.0071 + 0.2).r + (n2 - 0.5) * 0.25);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.32, 1.08, 0.58) + vec3(0.03, 0.02, 0.0), dry * 0.75);
+        vec4 sp = texture2D(uSplat, (wp - uSplatBox.xy) * uSplatBox.zw);
+        float hg = lum(diffuseColor.rgb);
+        vec3 soil = detile(uSoil, wp * ${soilScale.toFixed(3)}, n1) * vec3(1.05, 0.92, 0.85);
+        vec3 lit = detile(uLitter, wp * 0.42, n2) * vec3(0.95, 0.9, 0.82);
+        float aS = clamp(sp.r * 1.5 - 0.25 + (lum(soil) - hg) * 1.2 + (n2 - 0.5) * 0.6, 0.0, 1.0);
+        diffuseColor.rgb = mix(diffuseColor.rgb, soil, smoothstep(0.35, 0.65, aS));
+        float aL = clamp(sp.b * 1.35 - 0.2 + (lum(lit) - lum(diffuseColor.rgb)) * 1.0 + (n1 - 0.5) * 0.7, 0.0, 1.0);
+        diffuseColor.rgb = mix(diffuseColor.rgb, lit, smoothstep(0.4, 0.62, aL) * 0.9);`);
+  };
+  mat.customProgramCacheKey = () => 'splat' + freq + amount + soilScale;
 }
 
 function ribbon(xz, w, y, tile) {
