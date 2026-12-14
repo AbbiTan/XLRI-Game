@@ -15,7 +15,7 @@ A third-person walk around XLRI Jamshedpur in the browser. Walk the campus tour 
 | Jump | Space | JUMP |
 | Talk, watch a clip, skip | E | E |
 | Get on / off a parked cycle (gate, Bishu, hostels) | F | E |
-| Go inside (Tata Auditorium, LC2 classroom, your room in Fr Enright Residence); sit, lie down, get up | E | E |
+| Go inside (Tata Auditorium, LC2 classroom, your room in MDP Residence); sit, lie down, get up | E | E |
 | Map | M | |
 | Pause | Esc | ☰ |
 

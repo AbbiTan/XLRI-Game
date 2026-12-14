@@ -38,14 +38,14 @@ const SIGNS = {
 };
 const SKIP_BUILD = new Set(['gate_circuit_house', 'gate_marine_e', 'guard_old']);
 // Openings in the boundary wall: [E, N, half width]
-const CLEAR = [[18, -181, 11], [22, -311, 9], [-80, -242, 7], [92, -292, 9], [10, 287, 14], [44, -258, 8], [-35, -245, 5], [141, -206, 7]];
+const CLEAR = [[18, -181, 11], [22, -311, 9], [-80, -242, 7], [92, -292, 9], [10, 287, 14], [44, -258, 8], [-35, -245, 5], [136, -212, 11], [-2.5, -258, 6], [119, -170, 6]];
 // avenue rows: species cycle, spacing, offset behind the kerb, height and crown radius ranges
 const AVENUES = {
   'Main avenue': { sp: ['neem', 'mango'], every: 11, off: 3.6, h: [14, 17], r: [7, 8.5] },
   'Tata south road': { sp: ['neem', 'neem', 'mango'], every: 12, off: 3.8, h: [15, 18], r: [7.5, 9] },
 };
 let TANK_GEO = null, TANK_MAT = null;
-const KERB_GAPS = [[16, -184, 7], [10, 287, 6]];
+const KERB_GAPS = [[16, -184, 7], [10, 287, 6], [15, -251, 2.2]];  // [E, N, r]: kerbs open where a path crosses
 export const GATES = [[22.2, -311.7, 4.2], [37, 398.2, 6]];
 
 export class World {
@@ -344,7 +344,50 @@ export class World {
       if (m === courtG || m === courtR) this.fence(xz, 3.2);
     }
     for (const [m, gs] of buckets) { const mesh = new THREE.Mesh(mergeGeometries(gs), m); mesh.receiveShadow = true; this.group.add(mesh); }
+    // the jogging / walking track: a laterite loop just inside the football ground's edge
+    const fg = this.areaPolys.find((a) => a.name.startsWith('Football ground (open'));
+    if (fg) {
+      const c = fg.xz.reduce((a, p) => [a[0] + p[0] / fg.xz.length, a[1] + p[1] / fg.xz.length], [0, 0]);
+      let loop = fg.xz.map(([x, z]) => { const dx = c[0] - x, dz = c[1] - z, L = Math.hypot(dx, dz); return [x + (dx / L) * 4.5, z + (dz / L) * 4.5]; });
+      for (let k = 0; k < 3; k++) { const o = []; for (let i = 0; i < loop.length; i++) { const a = loop[i], b = loop[(i + 1) % loop.length]; o.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); } loop = o; }
+      loop.push(loop[0], loop[1]);
+      const track = new THREE.MeshStandardMaterial({ color: 0xb06a4a, map: TX.photo('Ground037_Color'), roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 });
+      const tm = new THREE.Mesh(ribbon(loop, 3.2, 0.045, 3), track); tm.receiveShadow = true; this.group.add(tm);
+      this.trackLoop = loop;
+    }
   }
+
+  // push a point off every road and path (trees, lamps, poles): to the verge, `clear` metres past the edge
+  offRoad(x, z, clear = 0.8) {
+    for (let it = 0; it < 3; it++) {
+      let moved = false;
+      for (const r of this.roadLines) for (let s = 0; s < r.xz.length - 1; s++) {
+        const a = r.xz[s], b = r.xz[s + 1], want = r.w / 2 + clear, d = distSeg(x, z, a, b);
+        if (d >= want) continue;
+        const dx = b[0] - a[0], dz = b[1] - a[1], L2 = dx * dx + dz * dz, t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / L2));
+        const px = a[0] + dx * t, pz = a[1] + dz * t; let nx = x - px, nz = z - pz, L = Math.hypot(nx, nz);
+        if (L < 1e-3) { nx = -dz; nz = dx; L = Math.hypot(nx, nz); }
+        x = px + (nx / L) * want; z = pz + (nz / L) * want; moved = true;
+      }
+      if (!moved) break;
+    }
+    return [x, z];
+  }
+
+  // raised ground outside (entrance steps, plinths): oriented boxes with a top height; the player and camera stand on them
+  addStep(matrixWorld, cx, cz, w, d, top) {
+    const inv = new THREE.Matrix4().copy(matrixWorld).invert(), c = new THREE.Vector3(cx, 0, cz).applyMatrix4(matrixWorld);
+    (this.steps ||= []).push({ inv, cx, cz, hw: w / 2, hd: d / 2, top, x: c.x, z: c.z, r: Math.hypot(w, d) / 2 + 0.5 });
+  }
+  stepAt = (x, z) => {
+    let h = 0; if (!this.steps) return 0; const v = this._sv ||= new THREE.Vector3();
+    for (const s of this.steps) {
+      if (Math.abs(x - s.x) > s.r || Math.abs(z - s.z) > s.r || s.top <= h) continue;
+      v.set(x, 0, z).applyMatrix4(s.inv);
+      if (Math.abs(v.x - s.cx) <= s.hw && Math.abs(v.z - s.cz) <= s.hd) h = s.top;
+    }
+    return h;
+  };
 
   fence(xz, h) {
     const c = document.createElement('canvas'); c.width = 64; c.height = 64; const g = c.getContext('2d');
@@ -486,8 +529,10 @@ export class World {
     for (const [type, e, n, h, r] of this.data.trees) {
       const [x, z] = W(e, n);
       if (type !== 'palm' && this.inClear(x, z)) continue;
-      (type === 'palm' ? palm : type === 'conifer' ? narrow : shade).push([x, z, h, r]);
+      const [ox, oz] = this.offRoad(x, z, Math.max(0.8, r * 0.08));   // rows of trunks run beside the road, never in it
+      (type === 'palm' ? palm : type === 'conifer' ? narrow : shade).push([ox, oz, h, r]);
     }
+    if (this.data.landm.bodhi) { const [bx, bz] = W(...this.data.landm.bodhi); this.bodhi = [bx, bz]; }
     const free = (x, z, m) => !this.nearRoad(x, z, m) && !this.inBuilding(x, z, 4) && !this.inCourt(x, z) && !this.inClear(x, z);
     // avenue trees along roads (the campus is very green)
     // the two avenues of the first walk get regular rows of big trees leaning over the road
@@ -542,7 +587,9 @@ export class World {
     const pick = (x, z) => { const h = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1; return h < 0.55 ? 'neem' : h < 0.88 ? 'mango' : 'euca'; };
     // keep generic trees off the avenue rows
     const clearOfAvenue = ([x, z]) => !avenue.some((a) => Math.hypot(a[0] - x, a[1] - z) < 6);
-    this.forest.plant([...avenue, ...shade.filter(clearOfAvenue).map(([x, z, h, r]) => [x, z, h, r, pick(x, z)]), ...narrow.map(([x, z, h, r]) => [x, z, h * 1.3, r, 'euca'])]);
+    const bodhi = this.bodhi ? [[this.bodhi[0], this.bodhi[1], 17, 10, 'mango']] : [];   // the Bodhi tree between Fr Enright and Admin: broad and old
+    this.forest.plant([...avenue, ...bodhi, ...shade.filter(clearOfAvenue).map(([x, z, h, r]) => [x, z, h, r, pick(x, z)]), ...narrow.map(([x, z, h, r]) => [x, z, h * 1.3, r, 'euca'])]);
+    if (this.bodhi) this.col.addCircle(this.bodhi[0], this.bodhi[1], 0.7);
     this.addPalms(palm);
     for (const [x, z, , r] of [...avenue, ...shade, ...palm, ...narrow]) if (this.insideCampus(x, z, -2)) this.col.addCircle(x, z, Math.max(0.3, r * 0.06));
   }
@@ -675,7 +722,7 @@ export class World {
     const iP = new THREE.InstancedMesh(poleGeo, mP, lamps.length), iH = new THREE.InstancedMesh(head, mH, lamps.length);
     const o = new THREE.Object3D();
     lamps.forEach(([, e, n, side], i) => {
-      const [x, z] = W(e, n);
+      const [x, z] = this.offRoad(...W(e, n), 0.6);   // no pole left standing in a road
       // point the arm toward the nearest road
       let ang = 0, best = 1e9;
       for (let a = 0; a < 8; a++) { const t = (a / 8) * Math.PI * 2; const dx = Math.cos(t) * 4, dz = -Math.sin(t) * 4; if (this.nearRoad(x + dx, z + dz, 0) && 1 < best) { best = 1; ang = t; } }
@@ -728,6 +775,7 @@ export class World {
     // two-wheelers lean on their side stands; three in four are scooters
     this.data.twow.forEach(([e, n, rot, c], i) => { const [x, z] = W(e, n); lists[i % 4 === 3 ? 'moto' : 'scooter'].push([x, z, rot + Math.PI / 2, c, 0.13]); });
     this.data.cyc.forEach(([e, n, rot, c]) => { const [x, z] = W(e, n); lists.cycle.push([x, z, rot, c, 0.1]); });
+    V.cycles = lists.cycle;
     for (const k in lists) V.place(k, lists[k]);
   }
 }

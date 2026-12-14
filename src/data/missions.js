@@ -104,7 +104,7 @@ export const CHAPTERS = [
       { id: 'chai', name: 'Chai at Bishu', sub: 'Bishu Canteen', at: [44, -260], r: 3, task: { sit: 'bench', hint: 'Back to <em>Bishu</em> for a chai: sit at a free bench' },
         dialogue: [['Bishu Da', 'Garam chai for the new batch! How was the first class?'],
                    ['You', 'Good. Long, but good. Exactly what I needed now.']] },
-      { id: 'room', name: 'Your room', sub: 'Fr Enright Residence', at: [12.58, -287.03], r: 3, task: { sit: 'hostel', clip: 'LieRead', hint: 'Head to <em>Fr Enright Residence</em>, go up to your room and lie down with a book' } },
+      { id: 'room', name: 'Your room', sub: 'MDP Residence', at: [119.2, -169.4], r: 3, task: { sit: 'hostel', clip: 'LieRead', hint: 'Head to <em>MDP Residence</em> (through MDP Reception), go up to your room and lie down with a book' } },
     ],
     outro: 'Day one, done. Induction, a first class, chai, and a quiet hour with a book.',
   },

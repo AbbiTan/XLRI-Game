@@ -4,7 +4,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-export function batchStatic(root, { exclude = [], cell = 90 } = {}) {
+// cellFor(material): optional per-material cell size (e.g. one campus-wide mesh for small shared-material details)
+export function batchStatic(root, { exclude = [], cell = 90, cellFor = null } = {}) {
   root.updateMatrixWorld(true);
   const skip = new Set(exclude), buckets = new Map(), inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), c = new THREE.Vector3();
   root.traverse((o) => {
@@ -15,7 +16,8 @@ export function batchStatic(root, { exclude = [], cell = 90 } = {}) {
     const sig = Object.entries(g.attributes).map(([k, a]) => `${k}${a.itemSize}${a.normalized ? 'n' : ''}${a.array.constructor.name}`).sort().join(',') + (g.index ? 'I' : 'N');
     if (!g.boundingSphere) g.computeBoundingSphere();
     c.copy(g.boundingSphere.center).applyMatrix4(o.matrixWorld);
-    const key = `${o.material.uuid}|${o.castShadow}|${o.receiveShadow}|${o.renderOrder}|${sig}|${Math.floor(c.x / cell)},${Math.floor(c.z / cell)}`;
+    const cs = cellFor?.(o.material) || cell;
+    const key = `${o.material.uuid}|${o.castShadow}|${o.receiveShadow}|${o.renderOrder}|${sig}|${Math.floor(c.x / cs)},${Math.floor(c.z / cs)}`;
     if (!buckets.has(key)) buckets.set(key, []);
     buckets.get(key).push(o);
   });

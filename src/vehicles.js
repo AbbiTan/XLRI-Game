@@ -242,10 +242,20 @@ export class Vehicles {
         _m.compose(_p.set(x, tilt ? Math.abs(Math.sin(tilt)) * 0.02 : 0, z), _q, _s.set(1, 1, 1)); im.setMatrixAt(i, _m);
         if (part === 'main') im.setColorAt(i, col.set(c));
       });
+      if (kind === 'cycle') list.forEach((v, i) => { (v.parts ||= []).push([im, i]); });
       im.castShadow = part === 'main'; im.receiveShadow = true; im.computeBoundingSphere(); im.name = 'veh-' + kind + '-' + part;
-      im.userData.far = kind === 'cycle' || kind === 'scooter' || kind === 'moto' ? 70 : 140;
+      im.userData.far = kind === 'cycle' || kind === 'scooter' || kind === 'moto' ? 70 : part === 'main' ? 140 : 80;   // glass and lamps: too small to see past 80 m
       this.group.add(im); this.meshes.push(im);
     }
+  }
+  // any parked cycle can be ridden: hand back the nearest one within maxD and hide its instance (a real Bike takes its place)
+  takeCycle(x, z, maxD = 1.6, peek = false) {
+    let best = null, bd = maxD;
+    for (const v of this.cycles || []) { if (v.gone) continue; const d = Math.hypot(v[0] - x, v[1] - z); if (d < bd) { bd = d; best = v; } }
+    if (!best || peek) return best;
+    best.gone = true;
+    for (const [im, i] of best.parts || []) { im.getMatrixAt(i, _m); _m.scale(_s.set(0, 0, 0)); im.setMatrixAt(i, _m); im.instanceMatrix.needsUpdate = true; }
+    return best;
   }
   update(dt, cam) {
     this.acc = (this.acc || 0) + dt; if (this.acc < 0.3) return; this.acc = 0;

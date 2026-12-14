@@ -1,5 +1,5 @@
-// Her hostel room in Fr Enright Residence: a single room with a bed by the window, a study table, a
-// wardrobe, a ceiling fan and a few posters. She can lie on the bed and read, or sit at the table and write.
+// Her hostel room in MDP Residence: a single room with a bed by the window, a counter desk built into the
+// right-hand wall, an almirah built into the left wall, a ceiling fan and a few posters. She can lie on the bed and read, or sit at the table and write.
 // Same interface as the auditorium (hall.js). Room frame: x across, z from the window (-z) to the door (+z).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -25,7 +25,7 @@ export class HostelRoom {
     this.col = new Collision(); this.camCol = new Collision();
     this.groundAt = () => 0;
     this.door = { x: 1.2, z: ZD - 0.55 }; this.entry = { x: 1.2, z: ZD - 0.9, bearing: 0 };
-    this.title = 'Your room, Fr Enright Residence'; this.sub = 'Lie down with a book, or sit at the table and write. Press E at the door to leave.';
+    this.title = 'Your room, MDP Residence'; this.sub = 'Lie down with a book, or sit at the table and write. Press E at the door to leave.';
     this.exitLabel = 'leave your room'; this.camDist = 2.0;
     this.people = []; this.t = 0;
     // the bed: lie along it, head to the window; the study chair faces the table on the right-hand wall
@@ -72,19 +72,23 @@ export class HostelRoom {
     add(boxAt(0.92, 0.03, 1.3, -1.38, 0.49, -1.0), M.sheet);
     add(boxAt(0.6, 0.1, 0.35, -1.38, 0.53, -2.15), M.pillow);
     // study table, chair, laptop, books, a lamp; wardrobe; a shelf of books; posters
-    add(mergeGeometries([boxAt(0.6, 0.04, 1.2, 1.55, 0.75, -1.75), boxAt(0.04, 0.73, 1.2, 1.83, 0.37, -1.75), boxAt(0.56, 0.04, 0.04, 1.55, 0.37, -2.33)]), M.wood);
+    // the desk is a counter built into the right-hand wall: a thick slab on a closed plinth, an open shelf above
+    add(mergeGeometries([boxAt(0.58, 0.05, 2.25, HX - 0.29, 0.76, -1.33), boxAt(0.04, 0.12, 2.25, HX - 0.56, 0.69, -1.33), boxAt(0.58, 0.03, 2.25, HX - 0.29, 1.62, -1.33), boxAt(0.04, 0.3, 2.25, HX - 0.02, 1.47, -1.33)]), M.wood);
+    add(boxAt(0.5, 0.62, 0.04, HX - 0.27, 0.31, -2.43), M.wall, false); add(boxAt(0.5, 0.62, 0.04, HX - 0.27, 0.31, -0.23), M.wall, false);
     add(mergeGeometries([boxAt(0.44, 0.05, 0.42, 0.95, 0.47, -1.75), boxAt(0.05, 0.5, 0.42, 0.75, 0.75, -1.75), boxAt(0.04, 0.45, 0.04, 1.13, 0.23, -1.94), boxAt(0.04, 0.45, 0.04, 1.13, 0.23, -1.56), boxAt(0.04, 0.45, 0.04, 0.77, 0.23, -1.94), boxAt(0.04, 0.45, 0.04, 0.77, 0.23, -1.56)]), M.dark);
     const lap = add(boxAt(0.3, 0.02, 0.22, 1.55, 0.78, -1.95), M.black); lap.rotation.y = 0.2;
     const scr = add(boxAt(0.3, 0.2, 0.01, 1.66, 0.88, -1.97), M.black); scr.rotation.set(0, Math.PI / 2 + 0.2, -0.3);
     const cols = [0xb3261e, 0x1d3f8c, 0x2e6b46, 0xe0a030, 0x5b2a86];
     for (let i = 0; i < 5; i++) add(boxAt(0.17, 0.03, 0.24, 1.6, 0.785 + i * 0.03, -1.35 + (i % 2) * 0.02), new THREE.MeshStandardMaterial({ color: cols[i], roughness: 0.7 }));
-    add(boxAt(0.6, 2.0, 0.95, -1.6, 1.0, 1.95), M.wood);
-    add(boxAt(0.02, 1.2, 0.01, -1.29, 1.1, 1.95), M.metal);
-    add(boxAt(0.9, 0.03, 0.25, -1.75, 1.7, 0.6), M.wood);
-    for (let i = 0; i < 9; i++) add(boxAt(0.04 + (i % 3) * 0.01, 0.22 + (i % 2) * 0.04, 0.17, -1.76 + 0.02, 1.83, 0.25 + i * 0.075), new THREE.MeshStandardMaterial({ color: cols[i % 5], roughness: 0.7 }));
+    // almirah built into the left wall: flush teak doors in a frame, a loft cupboard above, steel handles
+    add(mergeGeometries([boxAt(0.06, 2.3, 0.06, -HX + 0.03, 1.15, 0.2), boxAt(0.06, 2.3, 0.06, -HX + 0.03, 1.15, 2.05), boxAt(0.06, 0.06, 1.91, -HX + 0.03, 2.3, 1.125), boxAt(0.06, 0.06, 1.91, -HX + 0.03, 2.92, 1.125), boxAt(0.06, 0.06, 1.91, -HX + 0.03, 0.03, 1.125)]), M.dark);
+    add(mergeGeometries([boxAt(0.03, 2.22, 0.88, -HX + 0.02, 1.15, 0.67), boxAt(0.03, 2.22, 0.88, -HX + 0.02, 1.15, 1.58), boxAt(0.03, 0.54, 0.88, -HX + 0.02, 2.61, 0.67), boxAt(0.03, 0.54, 0.88, -HX + 0.02, 2.61, 1.58)]), M.wood);
+    add(mergeGeometries([boxAt(0.04, 0.32, 0.02, -HX + 0.05, 1.15, 1.08), boxAt(0.04, 0.32, 0.02, -HX + 0.05, 1.15, 1.17), boxAt(0.04, 0.02, 0.16, -HX + 0.05, 2.45, 0.67), boxAt(0.04, 0.02, 0.16, -HX + 0.05, 2.45, 1.58)]), M.metal);
+    add(boxAt(0.25, 0.03, 0.9, -HX + 0.13, 1.9, -1.45), M.wood);   // a shelf over the bed
+    for (let i = 0; i < 9; i++) add(boxAt(0.17, 0.22 + (i % 2) * 0.04, 0.04 + (i % 3) * 0.01, -HX + 0.12, 2.03, -1.82 + i * 0.075), new THREE.MeshStandardMaterial({ color: cols[i % 5], roughness: 0.7 }));
     const poster = (lines, bg, w, h, x, y, z, ry) => { const t = TX.signTexture(lines, { bg, w: 512, h: Math.round(512 * h / w) }).texture; const p = add(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: t, roughness: 0.8 }), false); p.position.set(x, y, z); p.rotation.y = ry; };
     poster([{ text: 'ENSEMBLE', font: '900 92px "Segoe UI",Arial', color: '#ffd166' }, { text: 'XLRI cultural fest', font: '600 40px "Segoe UI",Arial', color: '#ffffff' }], '#5b2a86', 0.6, 0.8, -HX + 0.01, 1.7, -0.4, Math.PI / 2);
-    poster([{ text: 'Week 1', font: '800 60px Georgia,serif', color: '#1b1b1f' }, { text: 'Marketing: case 1', font: '500 34px Georgia,serif', color: '#333' }, { text: 'Stats: quiz Fri', font: '500 34px Georgia,serif', color: '#333' }, { text: 'Chai with Abhinav', font: 'italic 500 34px Georgia,serif', color: '#b3261e' }], '#fbf7ea', 0.5, 0.6, HX - 0.01, 1.45, -1.75, -Math.PI / 2);
+    poster([{ text: 'Week 1', font: '800 60px Georgia,serif', color: '#1b1b1f' }, { text: 'Marketing: case 1', font: '500 34px Georgia,serif', color: '#333' }, { text: 'Stats: quiz Fri', font: '500 34px Georgia,serif', color: '#333' }, { text: 'Chai with Abhinav', font: 'italic 500 34px Georgia,serif', color: '#b3261e' }], '#fbf7ea', 0.5, 0.6, HX - 0.01, 1.45, 0.35, -Math.PI / 2);
     // door, a mirror on the wardrobe side, the fan and the tube light
     add(boxAt(0.95, 2.1, 0.05, 1.2, 1.05, ZD - 0.03), M.dark);
     add(boxAt(0.03, 0.05, 0.12, 0.8, 1.0, ZD - 0.08), M.metal);
@@ -105,9 +109,9 @@ export class HostelRoom {
     const outline = [[-HX, ZW], [HX, ZW], [HX, ZD], [-HX, ZD]];
     for (const c of [this.col, this.camCol]) c.addPolygon(outline, { solid: false });
     this.col.addPolygon([[-HX, -2.45], [-0.9, -2.45], [-0.9, -0.37], [-HX, -0.37]]);    // bed
-    this.col.addPolygon([[1.2, -2.4], [HX, -2.4], [HX, -1.1], [1.2, -1.1]]);            // table
+    this.col.addPolygon([[HX - 0.58, -2.45], [HX, -2.45], [HX, -0.21], [HX - 0.58, -0.21]]);   // counter desk
     this.col.addPolygon([[0.7, -2.0], [1.2, -2.0], [1.2, -1.5], [0.7, -1.5]]);          // chair
-    this.col.addPolygon([[-HX, 1.45], [-1.28, 1.45], [-1.28, ZD], [-HX, ZD]]);           // wardrobe
+
   }
 
   populate() {}

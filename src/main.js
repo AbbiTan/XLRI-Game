@@ -32,7 +32,7 @@ const IS_TOUCH = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in wi
 // ---------------- settings & progress ----------------
 const PRESETS = {
   low: { grass: null, npcFar: 60, shadows: 0, shadowExtent: 50, far: 260, trees: 0.45, peds: 10, pixel: 1, aa: false, msaa: 0, ao: false, shafts: false, treeNear: 18, treeMid: 70, treeFar: 140 },
-  medium: { grass: { near: 12, far: 30, nearDensity: 55, farDensity: 7 }, npcFar: 85, shadows: 2048, shadowExtent: 60, far: 380, trees: 0.75, peds: 24, pixel: 1.25, aa: true, msaa: 4, ao: true, shafts: true, shaftSteps: 16, treeNear: 35, treeMid: 110, treeFar: 180 },
+  medium: { grass: { near: 12, far: 30, nearDensity: 55, farDensity: 7 }, npcFar: 72, shadows: 2048, shadowExtent: 60, far: 380, trees: 0.75, peds: 24, pixel: 1.25, aa: true, msaa: 4, ao: true, shafts: true, shaftSteps: 16, treeNear: 35, treeMid: 110, treeFar: 180 },
   high: { grass: { near: 16, far: 40, nearDensity: 70, farDensity: 9 }, npcFar: 110, shadows: 4096, shadowExtent: 80, far: 520, trees: 1, peds: 40, pixel: 2, aa: true, msaa: 4, ao: true, shafts: true, shaftSteps: 24, treeNear: 50, treeMid: 140, treeFar: 230 },
 };
 const store = {
@@ -119,7 +119,7 @@ async function load() {
   set(0.76, 'Hedges and flower beds…'); await nextFrame();
   world.buildFlora(NPC_SPOTS);
   // merge everything that never moves (fans and flags animate, so they stay separate)
-  const b1 = batchStatic(world.group), b2 = batchStatic(marks.group, { exclude: [...(marks.fans || []), ...(marks.flags || [])] }), b3 = batchStatic(world.flora.group);
+  const b1 = batchStatic(world.group), b2 = batchStatic(marks.group, { cellFor: (m) => (Landmarks.detailMats.has(m) ? 5000 : 0), exclude: [...(marks.fans || []), ...(marks.flags || [])] }), b3 = batchStatic(world.flora.group);
   console.info('static batching', b1, b2, b3);
   world.col.staticCount = world.col.items.length; // everything after this moves or is a person
   grass = new Grass(scene, world, quality);
@@ -139,6 +139,7 @@ async function load() {
   player.onStep = (k) => { audio.step(k, world.onRoad(player.pos.x, player.pos.z) ? 'road' : 'grass'); effects.step(player); };
   cam = new ChaseCam(camera, world); cam.sens = 0.0024 * settings.sens; cam.invertY = settings.invertY;
   hud = new HUD(world);
+  player.groundAt = cam.groundAt = world.stepAt;   // entrance steps and porch floors are walkable
   hud.onPick = (x, z) => { // click the big map: go straight there (the nearest open ground, off roofs)
     if (game.busy || inside || player.seat) return;
     let px = x, pz = z;
@@ -427,7 +428,7 @@ async function leaveHall() {
   await fade(true);
   if (player.seat) standUp(true);
   scene.add(player.root);
-  player.col = world.col; player.groundAt = null; player.floor = 0; cam.col = world.col; cam.groundAt = null;
+  player.col = world.col; player.groundAt = world.stepAt; player.floor = 0; cam.col = world.col; cam.groundAt = world.stepAt;
   activeScene = scene; inside = false; hallNear = null;
   post?.setIndoor(false); setNight(!!settings.night); audio.indoor(false);
   $('minimap-wrap').style.visibility = '';
@@ -532,6 +533,10 @@ function nearDoor() { return doors.find((d) => Math.hypot(player.pos.x - d.x, pl
 function toggleBike() {
   if (game.state !== 'play' || game.busy || inside) return;
   if (player.bike) { player.dismount(scene); cam.dist = 4.2; hud.prompt(null); return; }
+  if (nearBike && !nearBike.root) { // a stand cycle: swap the parked instance for a rideable one
+    const v = world.vehicles.takeCycle(nearBike[0], nearBike[1], 0.01); if (!v) return;
+    const k = new Bike(new THREE.Color(v[3]).getHex()); k.root.position.set(v[0], 0, v[1]); k.root.rotation.y = v[2] + Math.PI / 2; scene.add(k.root); bikes.push(k); nearBike = k;
+  }
   if (nearBike) { player.mount(nearBike); nearBike = null; cam.dist = 5.2; hud.prompt('<kbd>F</kbd> get off'); setTimeout(() => { if (player.bike) hud.prompt(null); }, 2500); }
 }
 
@@ -724,6 +729,7 @@ function step(dt) {
     }
     if (!game.busy && !player.bike) {
       let nb = null; for (const k of bikes) if (k.root.parent === scene && Math.hypot(k.root.position.x - player.pos.x, k.root.position.z - player.pos.z) < 1.8) nb = k;
+      if (!nb) nb = world.vehicles?.takeCycle(player.pos.x, player.pos.z, 1.6, true) || null;   // a cycle parked in a stand
       if (nb !== nearBike) { nearBike = nb; if (!game.replay) hud.prompt(nb ? `<kbd>${IS_TOUCH ? 'ACT' : 'F'}</kbd> ride the cycle` : null); }
     }
     taskCheck();
@@ -744,6 +750,19 @@ const VIEWS = {
 };
 window.__XLRI__ = {
   seed: SEED, views: Object.keys(VIEWS),
+  // draw calls in view, grouped by the named object nearest the scene root (for budget hunting)
+  calls(depth = 2) {
+    const f = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)), out = {};
+    activeScene.traverseVisible((o) => {
+      if (!(o.isMesh || o.isPoints || o.isLine) || (o.frustumCulled && !(o.geometry.boundingSphere || o.geometry.computeBoundingSphere(), f.intersectsObject(o)))) return;
+      let k = o; const path = [];
+      while (k && k !== activeScene) { path.push(k.name || k.type); k = k.parent; }
+      const m = Array.isArray(o.material) ? o.material[0] : o.material;
+      const key = path.reverse().slice(0, depth).join('/') + ' ' + (m?.name || '') + (m?.color ? ' #' + m.color.getHexString() : '') + (m?.map ? ' tex' : '');
+      out[key] = (out[key] || 0) + (Array.isArray(o.material) ? o.material.length : 1);
+    });
+    return Object.entries(out).sort((a, b) => b[1] - a[1]);
+  },
   state() {
     if (!player) return { state: game.state };
     const b = ((Math.PI - player.heading) * 180 / Math.PI + 360) % 360;
