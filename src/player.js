@@ -15,7 +15,7 @@ export class Player {
     this.char = new Character('Hero_Girl', { height: 1.62 });
     this.root = this.char.root; scene.add(this.root);
     this.pos = new THREE.Vector3(); this.vy = 0; this.y = 0; this.onGround = true;
-    this.heading = 0; this.speed = 0; this.runMode = false; // walking is the default; Shift runs, C makes running the default this.locked = false;
+    this.heading = 0; this.speed = 0; this.runMode = false; this.locked = false; // walking is the default; Shift runs, C makes running the default
     this.landTimer = 0; this.distance = 0; this.jumps = 0;
     this.stepPhase = 0; this.onStep = null;
     // (old code-made shoulder bag, only for the placeholder character)

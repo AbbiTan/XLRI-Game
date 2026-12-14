@@ -241,6 +241,9 @@ export class World {
     g.filter = 'none';
     const t = new THREE.CanvasTexture(c); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4;
     SPLAT.uSplat.value = t; this.splat = { tex: t, box: SPLAT.uSplatBox.value };
+    const px = g.getImageData(0, 0, Wd, Hd).data;
+    // how worn the ground is here (0 = lawn, 1 = bare soil): footstep dust uses it
+    this.soilAt = (x, z) => { const u = Math.round((x - x0) * sx), v = Math.round((z - z0) * sz); return u < 0 || v < 0 || u >= Wd || v >= Hd ? 0 : px[(v * Wd + u) * 4] / 255; };
   }
 
   // ---------- ground ----------

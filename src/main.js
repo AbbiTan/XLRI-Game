@@ -7,6 +7,7 @@ import { World, W } from './world.js';
 import { Landmarks } from './landmarks.js';
 import { batchStatic } from './batch.js';
 import { Grass } from './grass.js';
+import { Effects } from './fx.js';
 import { loadCharacters, statue } from './chars.js';
 import { Player } from './player.js';
 import { ChaseCam } from './camera.js';
@@ -79,7 +80,7 @@ const draw = () => (post ? post.render(scene, camera) : renderer.render(scene, c
 addEventListener('resize', () => { renderer.setPixelRatio(pixelRatio()); renderer.setSize(innerWidth, innerHeight); post?.setSize(); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
 
 const audio = new Audio(); audio.setVolume(settings.volume);
-let world, marks, player, cam, nav, npcs, hud, grass;
+let world, marks, player, cam, nav, npcs, hud, grass, effects;
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
 // ---------------- loading ----------------
@@ -101,6 +102,7 @@ async function load() {
   console.info('static batching', b1, b2, b3);
   world.col.staticCount = world.col.items.length; // everything after this moves or is a person
   grass = new Grass(scene, world, quality);
+  effects = new Effects(scene, world, marks, quality);
   set(0.8, 'People…'); await nextFrame();
   while (charFrac < 1) { set(0.8 + charFrac * 0.12, 'People…'); await nextFrame(); }
   await charsP;
@@ -111,7 +113,7 @@ async function load() {
   npcs.build();
   world.applyReflections(); // landmarks and vehicles exist now
   player = new Player(scene, world);
-  player.onStep = (k) => audio.step(k, world.onRoad(player.pos.x, player.pos.z) ? 'road' : 'grass');
+  player.onStep = (k) => { audio.step(k, world.onRoad(player.pos.x, player.pos.z) ? 'road' : 'grass'); effects.step(player); };
   cam = new ChaseCam(camera, world); cam.sens = 0.0024 * settings.sens; cam.invertY = settings.invertY;
   hud = new HUD(world);
   if (post) { post.setSun(world.sun, world.sunDir); world.post = post; scene.fog.near = 1e4; scene.fog.far = 2e4; }
@@ -222,6 +224,7 @@ function chapterComplete() {
   const best = progress.best[ch.id]; if (!best || secs < best) progress.best[ch.id] = secs;
   store.set('progress', progress);
   audio.complete(); hud.setBlip(null); hud.setRoute(null);
+  effects.celebrate(player.pos);
   hud.banner('Chapter complete', ch.outro, `Time ${fmt(secs)} &nbsp;·&nbsp; Walked ${dist} m &nbsp;·&nbsp; Jumps ${player.jumps - game.jumps0}`, 6500);
   const next = game.chapter + 1;
   setTimeout(() => {
@@ -490,6 +493,7 @@ function step(dt) {
   world.flora?.update(dt, camera.position);
   world.vehicles?.update(dt, camera.position);
   grass?.update(camera, player?.pos);
+  effects?.update(dt, player?.pos);
   if (playing) {
     hud.area(player, dt);
     updateRoute(dt);
@@ -531,6 +535,8 @@ window.__XLRI__ = {
   },
   stats() { const i = renderer.info; return { resScale: +resScale.toFixed(2), stepMs: +cpu.step.toFixed(2), renderMs: +cpu.render.toFixed(2), calls: i.render.calls, tris: i.render.triangles, geometries: i.memory.geometries, textures: i.memory.textures, programs: i.programs?.length ?? 0 }; },
   teleport(e, n, bearing = 0) { const [x, z] = W(e, n); player.place(x, z, bearing); cam.snapBehind(player); cam.update(0.016, player); },
+  celebrate() { effects.celebrate(player.pos); },
+  fxDebug() { const f = effects; return [f.leaves, f.dust, f.confetti, ...f.steam].map((s) => ({ p: s.particles.slice(0, 3).map((q) => [q.position.x, q.position.y, q.position.z, q.size?.x ?? q.size, q.color?.w].map((v) => +(+v).toFixed(2))), n: s.particleNum, rate: s.emissionOverTime?.value, pos: s.emitter.position.toArray().map(Math.round) })); },
   view(name) { const v = VIEWS[name]; if (!v) throw new Error('no view ' + name); this.teleport(...v); return v; },
   camera(o = {}) { if (o.yaw != null) cam.yaw += o.yaw; if (o.pitch != null) cam.pitch = o.pitch; if (o.dist != null) cam.dist = cam.curDist = o.dist; cam.idle = -100; },
   input(o = {}) { Object.assign(botInput, o); },

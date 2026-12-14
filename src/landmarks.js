@@ -226,6 +226,7 @@ export class Landmarks {
     const wood = mat(0x8a6a48, { map: TX.photo('Wood049_Color') });
     for (const [x, z] of [[-2.4, -1.6], [2.4, -1.6], [-2.4, 1.6], [2.4, 1.6]]) {
       box(1.6, 0.06, 0.8, wood, x, 0.76, z, g); box(0.08, 0.74, 0.08, wood, x, 0.37, z, g);
+      g.updateMatrixWorld(true); (this.steamSpots ||= []).push(g.localToWorld(new THREE.Vector3(x + 0.35, 0.86, z - 0.12)));   // a chai glass on each table
       for (const s of [-1, 1]) { box(1.5, 0.05, 0.3, wood, x, 0.45, z + s * 0.65, g); }
     }
     // Nescafe kiosk
