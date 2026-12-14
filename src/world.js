@@ -125,7 +125,9 @@ export class World {
   followSun(p) {
     const snap = 2;
     const cx = Math.round(p.x / snap) * snap, cz = Math.round(p.z / snap) * snap;
-    this.sun.target.position.set(cx, 0, cz);
+    const t = this.sun.target.position;
+    if (Math.abs(cx - t.x) > 6 || Math.abs(cz - t.z) > 6) this.shadowJump = true;   // teleport or cut: redraw the shadow map this frame
+    t.set(cx, 0, cz);
     this.sun.position.set(cx + this.sunDir.x * 150, this.sunDir.y * 150, cz + this.sunDir.z * 150);
   }
 

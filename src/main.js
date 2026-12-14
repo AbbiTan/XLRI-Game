@@ -421,15 +421,25 @@ $('pausemenu').addEventListener('click', (e) => {
 const clock = new THREE.Clock();
 let frames = 0, fpsT = 0, fps = 60, simT = 0, held = false;
 const botInput = { fx: 0, sx: 0, sprint: false, jump: false };
+const cpu = { step: 0, render: 0 };
 function loop() {
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, clock.getDelta());
   frames++; fpsT += dt; if (fpsT > 1) { fps = frames / fpsT; frames = 0; fpsT = 0; }
   if (!player || held) return; // held: the test API drives time itself (see __XLRI__.advance)
-  step(dt); render();
+  const a = performance.now(); step(dt); const b = performance.now(); render(); const c = performance.now();
+  cpu.step += (b - a - cpu.step) * 0.05; cpu.render += (c - b - cpu.render) * 0.05; // smoothed ms per frame
   if (game.state === 'play') dynamicResolution(dt);
 }
-function render() { renderer.info.reset(); draw(); }
+// The sun's shadow map is redrawn every second frame (about 190 draw calls saved on High). It moves with the
+// player, but a one-frame-old map with its own matrix is still consistent, so nothing visibly lags.
+const SHADOW_EVERY = Math.max(1, +(Q.get('shadowEvery') ?? 2) || 2);
+let shadowFrame = 0;
+function render() {
+  renderer.info.reset();
+  if (renderer.shadowMap.enabled) { renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = shadowFrame++ % SHADOW_EVERY === 0 || !!world?.shadowJump; if (world) world.shadowJump = false; }
+  draw();
+}
 // one simulation step; the real-time loop and the test API both call this
 function step(dt) {
   simT += dt; const t = simT;
@@ -502,7 +512,7 @@ window.__XLRI__ = {
       at: [+player.pos.x.toFixed(2), +(-player.pos.z).toFixed(2)], bearing: +b.toFixed(1), anim: player.char.currentName,
       speed: +player.speed.toFixed(2), distance: +player.distance.toFixed(1), quality: settings.quality, fps: +fps.toFixed(1), t: +simT.toFixed(2) };
   },
-  stats() { const i = renderer.info; return { resScale: +resScale.toFixed(2), calls: i.render.calls, tris: i.render.triangles, geometries: i.memory.geometries, textures: i.memory.textures, programs: i.programs?.length ?? 0 }; },
+  stats() { const i = renderer.info; return { resScale: +resScale.toFixed(2), stepMs: +cpu.step.toFixed(2), renderMs: +cpu.render.toFixed(2), calls: i.render.calls, tris: i.render.triangles, geometries: i.memory.geometries, textures: i.memory.textures, programs: i.programs?.length ?? 0 }; },
   teleport(e, n, bearing = 0) { const [x, z] = W(e, n); player.place(x, z, bearing); cam.snapBehind(player); cam.update(0.016, player); },
   view(name) { const v = VIEWS[name]; if (!v) throw new Error('no view ' + name); this.teleport(...v); return v; },
   camera(o = {}) { if (o.yaw != null) cam.yaw += o.yaw; if (o.pitch != null) cam.pitch = o.pitch; if (o.dist != null) cam.dist = cam.curDist = o.dist; cam.idle = -100; },

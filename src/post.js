@@ -145,12 +145,14 @@ void main(){
   // near-field shafts: lit air between camera and surface glows toward the sun
   float near = 1.0 - exp(-min(t, 120.0) * fogA * 0.9);
   col += sunCol * sunScatter * 0.2 * hg(mu, 0.6) * lit * near;
-  gl_FragColor = vec4(max(col, 0.0), 1.0);
+  vec3 cc = max(col, 0.0); cc /= 1.0 + cc;   // compressed: bilinear taps then average what the Kuwahara compares
+  float y = dot(cc, vec3(0.2126, 0.7152, 0.0722));
+  gl_FragColor = vec4(cc, y * y);
 }`;
 
 const DOWN_FRAG = /* glsl */`
 uniform sampler2D src; uniform vec2 texel; uniform float karis; varying vec2 vUv;
-vec3 T(float x, float y){ return texture(src, vUv + vec2(x, y) * texel).rgb; }
+vec3 T(float x, float y){ vec3 c = texture(src, vUv + vec2(x, y) * texel).rgb; return karis > 0.5 ? c / max(1.0 - c, vec3(1.0 / 13.0)) : c; }   // first pass reads the compressed lit target
 float kw(vec3 c){ return 1.0 / (1.0 + dot(c, vec3(0.2126, 0.7152, 0.0722))); }
 void main(){
   vec3 a=T(-2.,2.), b=T(0.,2.), c=T(2.,2.), d=T(-2.,0.), e=T(0.,0.), f=T(2.,0.), g=T(-2.,-2.), h=T(0.,-2.), i=T(2.,-2.), j=T(-1.,1.), k=T(1.,1.), l=T(-1.,-1.), m=T(1.,-1.);
@@ -175,34 +177,36 @@ const FINAL_FRAG = /* glsl */`
 uniform sampler2D tLit, tBloom;
 uniform highp sampler2D tDepth;
 uniform vec2 res;
+uniform sampler2D tNoise;
+uniform float kStep;
 uniform float cNear, cFar, radius, inkStrength, paperStrength, wobble, vignette, bloomStrength, contrast, sat, splitAmt;
 uniform vec3 wb, inkColor, paperColor, shadowTone, highTone;
 varying vec2 vUv;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
-float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { s += a * vnoise(p); p *= 2.03; a *= 0.5; } return s; }
 float linDepth(vec2 uv) { float d = texture2D(tDepth, uv).x; return cNear * cFar / max(cFar - d * (cFar - cNear), 1e-6); }
+vec3 expand(vec3 c){ return c / max(vec3(1e-4), 1.0 - c); }
+// Kuwahara over four 3x3 quadrants, each read as four bilinear taps (tent weights): 16 taps instead of 25,
+// variance on luma (alpha holds luma^2), on the compressed colour the lit pass wrote
 vec3 kuwahara(vec2 uv) {
-  vec2 px = 1.0 / res; vec3 m[4]; vec3 s[4];
-  for (int k = 0; k < 4; k++) { m[k] = vec3(0.0); s[k] = vec3(0.0); }
-  int R = int(radius); float n = float((R + 1) * (R + 1));
-  for (int j = -3; j <= 3; j++) { if (abs(j) > R) continue;
-    for (int i = -3; i <= 3; i++) { if (abs(i) > R) continue;
-      vec3 c = texture2D(tLit, uv + vec2(float(i), float(j)) * px).rgb; c = c / (1.0 + c);
-      vec3 c2 = c * c;
-      if (i <= 0 && j <= 0) { m[0] += c; s[0] += c2; } if (i >= 0 && j <= 0) { m[1] += c; s[1] += c2; }
-      if (i <= 0 && j >= 0) { m[2] += c; s[2] += c2; } if (i >= 0 && j >= 0) { m[3] += c; s[3] += c2; } } }
+  vec2 px = 1.0 / res; float a = 0.5, b = 0.5 + kStep;
   float best = 1e9; vec3 o = vec3(0.0);
-  for (int k = 0; k < 4; k++) { vec3 mu = m[k] / n; vec3 v = abs(s[k] / n - mu * mu); float sv = v.r + v.g + v.b; if (sv < best) { best = sv; o = mu; } }
-  return o / max(vec3(1e-4), 1.0 - o);
+  for (int k = 0; k < 4; k++) {
+    vec2 sg = vec2(k == 1 || k == 3 ? 1.0 : -1.0, k >= 2 ? 1.0 : -1.0) * px;
+    vec4 m = (texture2D(tLit, uv + vec2(a, a) * sg) + texture2D(tLit, uv + vec2(b, a) * sg) + texture2D(tLit, uv + vec2(a, b) * sg) + texture2D(tLit, uv + vec2(b, b) * sg)) * 0.25;
+    float mu = dot(m.rgb, vec3(0.2126, 0.7152, 0.0722)); float v = m.a - mu * mu;
+    if (v < best) { best = v; o = m.rgb; }
+  }
+  return expand(o);
 }
 vec3 softLight(vec3 b, vec3 s){ vec3 r1 = 2.0*b*s + b*b*(1.0 - 2.0*s), r2 = sqrt(max(b, 0.0))*(2.0*s - 1.0) + 2.0*b*(1.0 - s); return mix(r1, r2, step(0.5, s)); }
 void main() {
   vec2 px = 1.0 / res;
-  vec2 w = (vec2(fbm(vUv * 9.0 + 3.1), fbm(vUv * 9.0 - 7.7)) - 0.5) * wobble * px * 2.0;
+  vec4 nz = texture2D(tNoise, vUv);   // baked once per resize: wobble xy, grain, blotch
+  vec2 w = (nz.xy - 0.5) * wobble * px * 2.0;
   vec2 uv = vUv + w;
-  vec3 col = radius > 0.5 ? kuwahara(uv) : texture2D(tLit, uv).rgb;
+  vec3 col = radius > 0.5 ? kuwahara(uv) : expand(texture2D(tLit, uv).rgb);
   // ink: depth discontinuities, thin and broken, fading with distance
   float d0 = linDepth(uv);
   vec2 o = px * mix(1.4, 0.8, smoothstep(4.0, 40.0, d0));
@@ -226,13 +230,25 @@ void main() {
   c = mix(c, softLight(c, mix(vec3(0.5), shadowTone, 1.0 - tl)), splitAmt);
   c = mix(c, softLight(c, mix(vec3(0.5), highTone, tl)), splitAmt);
   // paper and vignette
-  float grain = fbm(gl_FragCoord.xy * 0.45) * 0.6 + fbm(gl_FragCoord.xy * vec2(0.04, 0.9)) * 0.4;
-  float blotch = fbm(vUv * vec2(3.0, 2.0) + 11.0);
+  float grain = nz.z, blotch = nz.w;
   c *= mix(1.0, 0.93 + 0.1 * grain, paperStrength);
   c = mix(c, c * paperColor, paperStrength * (0.5 + 0.5 * blotch));
   vec2 q = vUv - 0.5;
   c *= 1.0 - vignette * smoothstep(0.3, 0.9, length(q * vec2(1.1, 1.0)));
   gl_FragColor = vec4(c, 1.0);
+}`;
+
+// the paper and brush-wobble noise never changes for a given screen size, so it is drawn once into a texture
+const NOISE_FRAG = /* glsl */`
+uniform vec2 res; varying vec2 vUv;
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { s += a * vnoise(p); p *= 2.03; a *= 0.5; } return s; }
+void main() {
+  vec2 fc = vUv * res;
+  gl_FragColor = vec4(fbm(vUv * 9.0 + 3.1), fbm(vUv * 9.0 - 7.7),
+    fbm(fc * 0.45) * 0.6 + fbm(fc * vec2(0.04, 0.9)) * 0.4, fbm(vUv * vec2(3.0, 2.0) + 11.0));
 }`;
 
 export const LOOKS = {
@@ -256,6 +272,7 @@ export class Post {
     const near = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter };
     this.ao = rt(1, 1, near); this.ao2 = rt(1, 1, near); this.vol = rt(1, 1, near); this.vol2 = rt(1, 1, near);
     this.lit = rt(1, 1);
+    this.noise = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     this.mips = []; for (let i = 0; i < 6; i++) this.mips.push(rt(1, 1, { wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping }));
 
     const cam = { proj: { value: new THREE.Matrix4() }, projInv: { value: new THREE.Matrix4() }, camWorld: { value: new THREE.Matrix4() },
@@ -275,7 +292,8 @@ export class Post {
     this.mDown = M(DOWN_FRAG, { src: { value: null }, texel: { value: new THREE.Vector2() }, karis: { value: 0 } });
     this.mUp = M(UP_FRAG, { src: { value: null }, r: { value: new THREE.Vector2() } }, { blending: THREE.AdditiveBlending, transparent: true });
     const L = LOOKS[look] || LOOKS.subtle;
-    this.mFinal = M(FINAL_FRAG, { tLit: { value: this.lit.texture }, tBloom: { value: this.mips[0].texture }, tDepth: { value: this.scene.depthTexture },
+    this.mNoise = M(NOISE_FRAG, { res: { value: size.clone() } });
+    this.mFinal = M(FINAL_FRAG, { tLit: { value: this.lit.texture }, tNoise: { value: this.noise.texture }, kStep: { value: Math.max(1, L.radius - 1) }, tBloom: { value: this.mips[0].texture }, tDepth: { value: this.scene.depthTexture },
       res: { value: size.clone() }, cNear: cam.cNear, cFar: cam.cFar,
       radius: { value: L.radius }, inkStrength: { value: L.inkStrength }, paperStrength: { value: L.paperStrength }, wobble: { value: L.wobble }, vignette: { value: L.vignette },
       bloomStrength: { value: 0.03 }, contrast: { value: 0.94 }, sat: { value: 1.05 }, splitAmt: { value: 0.25 },
@@ -305,6 +323,7 @@ export class Post {
     this.lit.setSize(s.x, s.y);
     let w = s.x, h = s.y; for (const m of this.mips) { w = Math.max(1, w >> 1); h = Math.max(1, h >> 1); m.setSize(w, h); }
     this.cam.fullRes.value.copy(s); this.mFinal.uniforms.res.value.copy(s);
+    this.noise.setSize(s.x, s.y); this.mNoise.uniforms.res.value.copy(s); this.noiseDirty = true;
   }
 
   pass(mat, target) { this.quad.material = mat; this.r.setRenderTarget(target); this.r.render(this.qScene, this.qCam); }
@@ -320,6 +339,7 @@ export class Post {
     c.proj.value.copy(camera.projectionMatrix); c.projInv.value.copy(camera.projectionMatrixInverse); c.camWorld.value.copy(camera.matrixWorld);
     c.cNear.value = camera.near; c.cFar.value = camera.far;
     const prevAuto = r.autoClear;
+    if (this.noiseDirty) { this.pass(this.mNoise, this.noise); this.noiseDirty = false; }
     r.setRenderTarget(this.scene); r.render(scene, camera);
     if (this.useAO) { this.pass(this.mAO, this.ao); this.blur(this.ao, this.ao2); }
     if (this.useVol && this.sun?.shadow?.map?.depthTexture) {
