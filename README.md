@@ -15,7 +15,7 @@ A third-person walk around XLRI Jamshedpur in the browser. Walk the campus tour 
 | Jump | Space | JUMP |
 | Talk, watch a clip, skip | E | E |
 | Get on / off a parked cycle (gate, Bishu, hostels) | F | E |
-| Go inside the Tata Auditorium, sit down / stand up (auditorium seats, Bishu benches) | E | E |
+| Go inside (Tata Auditorium, LC2 classroom), sit down / stand up (seats, desks, Bishu benches) | E | E |
 | Map | M | |
 | Pause | Esc | ☰ |
 

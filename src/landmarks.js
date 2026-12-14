@@ -221,8 +221,14 @@ export class Landmarks {
     const sm = signMat([{ text: 'XLRI', font: '900 110px Georgia,serif', color: '#1d3f8c' }, { text: 'LEARNING CENTRE', font: '700 64px "Segoe UI",Arial', color: '#1d3f8c' }], { bg: '#f6f4ee', w: 1024, h: 300 });
     plane(4.2, 1.25, sm, 0, 12.3, 5.31, g);
     box(18, 0.5, 2.6, mat(0xd9d2c6, { map: TX.photo('Concrete034_Color') }), 0, 0.25, 1.6, g);
+    // glass entrance doors in the middle of the atrium (they lead to a classroom: classroom.js)
+    box(3.6, 3.0, 0.12, mat(0x2b2f33, { roughness: 0.4, metalness: 0.6 }), 0, 0.5 + 1.5, 0.3, g);
+    for (const s of [-1, 1]) { box(1.6, 2.8, 0.05, GLASS, s * 0.85, 0.5 + 1.42, 0.38, g); box(0.04, 0.9, 0.06, mat(0xdedede, { metalness: 0.7, roughness: 0.3 }), s * 0.15, 0.5 + 1.1, 0.44, g); }
     g.updateMatrixWorld(true);
     for (const s of [-9, -3, 3, 9]) { const v = new THREE.Vector3(s, 0, 4.2).applyMatrix4(g.matrixWorld); this.world.col.addCircle(v.x, v.z, 0.5); }
+    // where to stand to go in, and where she comes back out (world x, z, and the compass bearing facing away)
+    const d = new THREE.Vector3(0, 0, 1.6).applyMatrix4(g.matrixWorld), o = new THREE.Vector3(0, 0, 5.6).applyMatrix4(g.matrixWorld);
+    this.lc2Door = { x: d.x, z: d.z, out: [o.x, o.z, ((Math.PI - Math.atan2(o.x - d.x, o.z - d.z)) * 180 / Math.PI + 360) % 360] };
   }
 
   // ---------------- Bishu canteen pergola + Nescafe kiosk ----------------

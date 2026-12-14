@@ -31,7 +31,7 @@ export function groundAt(x, z) {
 }
 
 // world-space UVs so one texture tiles evenly over boxes of any size
-function worldUV(geo, s = 0.5) {
+export function worldUV(geo, s = 0.5) {
   const p = geo.attributes.position, n = geo.attributes.normal, uv = new Float32Array(p.count * 2);
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i), ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i));
@@ -41,9 +41,9 @@ function worldUV(geo, s = 0.5) {
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   return geo;
 }
-const boxAt = (w, h, d, x, y, z, rx = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (rx) g.rotateX(rx); g.translate(x, y, z); return g; };
+export const boxAt = (w, h, d, x, y, z, rx = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (rx) g.rotateX(rx); g.translate(x, y, z); return g; };
 
-function carpetTexture() {
+export function carpetTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
   g.fillStyle = '#4a1c22'; g.fillRect(0, 0, 256, 256);
   const img = g.getImageData(0, 0, 256, 256), d = img.data;
@@ -69,6 +69,9 @@ export class Hall {
     this.scene.background = new THREE.Color(0x0b0908);
     this.col = new Collision(); this.camCol = new Collision();
     this.groundAt = groundAt;
+    this.door = HALL_DOOR; this.entry = { x: HALL_DOOR.x, z: HALL_DOOR.z - 2.4, bearing: 0 };
+    this.title = 'Tata Auditorium'; this.sub = 'The induction talk has started. Find a seat, or press E at the doors to leave.';
+    this.exitLabel = 'leave the auditorium';
     this.seats = []; this.people = []; this.mixers = [];
     this.t = 0; this.phase = 'talk'; this.next = 14 + Math.random() * 8;
     this.build();

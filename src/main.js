@@ -10,7 +10,8 @@ import { Grass } from './grass.js';
 import { Effects } from './fx.js';
 import { Meeting } from './meet.js';
 import { Bike, PARKED } from './bike.js';
-import { Hall, HALL_DOOR } from './hall.js';
+import { Hall } from './hall.js';
+import { Classroom } from './classroom.js';
 import { loadCharacters, statue } from './chars.js';
 import { Player } from './player.js';
 import { ChaseCam } from './camera.js';
@@ -88,6 +89,13 @@ let world, marks, player, cam, nav, npcs, hud, grass, effects, meeting = null, b
 let hall = null, inside = false, hallNear = null; // Tata Auditorium interior (built on first visit)
 // the auditorium doors on campus: stand on the top step to go in; she comes back out a little further south
 const TATA_DOOR = [92.23, -288.58], TATA_OUT = [92.71, -291.95, 172];
+// interiors: each is its own scene behind a door on campus (doors[] is filled in once the landmarks exist)
+const HALL_PEOPLE = { low: 40, medium: 110, high: 170 }, CLASS_PEOPLE = { low: 16, medium: 30, high: 38 };
+const INTERIORS = {
+  tata: { label: 'go inside the Tata Auditorium', make: () => { const h = new Hall(quality); h.populate(HALL_PEOPLE[settings.quality] ?? 110); return h; } },
+  lc: { label: 'go into a classroom', make: () => { const c = new Classroom(quality); c.populate(CLASS_PEOPLE[settings.quality] ?? 30); return c; } },
+};
+let doors = [], nearDoorAt = null, curDoor = null; const builtInteriors = {};
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
 // ---------------- loading ----------------
@@ -118,6 +126,7 @@ async function load() {
   npcs = new NPCs(scene, world, nav, quality);
   try { npcs.crowd = await CampusCrowd.create(world, quality.peds * 2 + 4); } catch (e) { console.warn('navmesh unavailable, walkers use the road graph', e); }
   npcs.build(); buildBenches();
+  { const [tx, tz] = W(...TATA_DOOR), [ox, oz] = W(TATA_OUT[0], TATA_OUT[1]); doors = [{ key: 'tata', x: tx, z: tz, out: [ox, oz, TATA_OUT[2]] }, { key: 'lc', ...marks.lc2Door }]; }
   world.applyReflections(); // landmarks and vehicles exist now
   player = new Player(scene, world);
   bikes = PARKED.map(([e, n, b], i) => { const k = new Bike([0x1d1f24, 0x7a1f24, 0x1f3a5f, 0x2d4a2b, 0x1d1f24][i % 5]); const [x, z] = W(e, n); k.root.position.set(x, 0, z); k.root.rotation.y = Math.PI - b * Math.PI / 180; scene.add(k.root); return k; });
@@ -375,23 +384,22 @@ function openMap(on) {
 }
 
 // ---------------- Tata Auditorium, inside ----------------
-const HALL_PEOPLE = { low: 40, medium: 110, high: 170 };
-async function enterHall() {
+async function enterHall(door = doors[0]) {
   if (inside || game.busy) return;
   game.busy = true; player.locked = true; hud.prompt(null);
   await fade(true);
   if (player.bike) player.dismount(scene);
-  if (!hall) { hall = new Hall(quality); hall.populate(HALL_PEOPLE[settings.quality] ?? 44); }
+  hall = builtInteriors[door.key] ||= INTERIORS[door.key].make(); curDoor = door;
   hall.scene.add(player.root);
   player.col = hall.col; player.groundAt = hall.groundAt; cam.col = hall.camCol; cam.groundAt = hall.groundAt;
-  player.place(HALL_DOOR.x, HALL_DOOR.z - 2.4, 0); cam.dist = 3.6; cam.snapBehind(player);
+  player.place(hall.entry.x, hall.entry.z, hall.entry.bearing); cam.dist = 3.6; cam.snapBehind(player);
   activeScene = hall.scene; inside = true; nearBike = null; game.replay = null;
   post?.setIndoor(true); renderer.toneMappingExposure = 1.0; audio.indoor(true);
   $('minimap-wrap').style.visibility = 'hidden';
   cam.update(0.016, player); renderer.compile(hall.scene, camera);
   player.locked = false; game.busy = false;
   await fade(false);
-  hud.banner('Tata Auditorium', 'The induction talk has started. Find a seat, or press E at the doors to leave.', '', 3600);
+  hud.banner(hall.title, hall.sub, '', 3600);
 }
 async function leaveHall() {
   if (!inside) return;
@@ -403,7 +411,7 @@ async function leaveHall() {
   activeScene = scene; inside = false; hallNear = null;
   post?.setIndoor(false); setNight(!!settings.night); audio.indoor(false);
   $('minimap-wrap').style.visibility = '';
-  const [x, z] = W(TATA_OUT[0], TATA_OUT[1]); player.place(x, z, TATA_OUT[2]); cam.dist = 4.2; cam.snapBehind(player); cam.update(0.016, player);
+  const [x, z, b] = curDoor.out; player.place(x, z, b); cam.dist = 4.2; cam.snapBehind(player); cam.update(0.016, player);
   world.followSun(player.pos); world.shadowJump = true;
   player.locked = false; game.busy = false;
   await fade(false);
@@ -478,10 +486,10 @@ function freeBench(x, z, maxD = 1.3) { let b = null, bd = maxD; for (const s of 
 function hallAction() {
   if (!inside || game.state !== 'play' || game.busy) return;
   if (player.seat) { if (seatAnim && seatAnim.mode !== 'down' && seatAnim.mode !== 'up') seatAnim = null; return standUp(); }
-  if (Math.hypot(player.pos.x - HALL_DOOR.x, player.pos.z - HALL_DOOR.z) < 1.7) return leaveHall();
+  if (Math.hypot(player.pos.x - hall.door.x, player.pos.z - hall.door.z) < 1.7) return leaveHall();
   const s = hall.nearestSeat(player.pos.x, player.pos.z); if (s) sitDown(s);
 }
-function nearTataDoor() { const [x, z] = W(...TATA_DOOR); return Math.hypot(player.pos.x - x, player.pos.z - z) < 2.6; }
+function nearDoor() { return doors.find((d) => Math.hypot(player.pos.x - d.x, player.pos.z - d.z) < 2.6) || null; }
 
 function toggleBike() {
   if (game.state !== 'play' || game.busy || inside) return;
@@ -501,7 +509,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyE' && game.state === 'play' && !game.busy) {
     if (inside) hallAction();
     else if (player.seat) { if (seatAnim && seatAnim.mode !== 'down' && seatAnim.mode !== 'up') seatAnim = null; standUp(); }
-    else if (hallNear === 'door' && !player.bike) enterHall();
+    else if (hallNear === 'door' && nearDoorAt && !player.bike) enterHall(nearDoorAt);
     else if (hallNear === 'bench' && nearBench && !player.bike) sitDown(nearBench);
     else if (game.replay) { const st = game.replay; game.replay = null; arrive(st); }
   }
@@ -647,10 +655,10 @@ function step(dt) {
     // prompts: leave at the doors, sit when a free seat is beside her
     let p = null;
     if (!game.busy && !player.seat) {
-      if (Math.hypot(player.pos.x - HALL_DOOR.x, player.pos.z - HALL_DOOR.z) < 1.7) p = 'exit';
+      if (Math.hypot(player.pos.x - hall.door.x, player.pos.z - hall.door.z) < 1.7) p = 'exit';
       else if (hall.nearestSeat(player.pos.x, player.pos.z)) p = 'seat';
     }
-    if (p !== hallNear) { hallNear = p; hud.prompt(p === 'exit' ? `<kbd>${IS_TOUCH ? 'ACT' : 'E'}</kbd> leave the auditorium` : p === 'seat' ? `<kbd>${IS_TOUCH ? 'ACT' : 'E'}</kbd> sit down` : null); }
+    if (p !== hallNear) { hallNear = p; hud.prompt(p === 'exit' ? `<kbd>${IS_TOUCH ? 'ACT' : 'E'}</kbd> ${hall.exitLabel}` : p === 'seat' ? `<kbd>${IS_TOUCH ? 'ACT' : 'E'}</kbd> sit down` : null); }
   }
   if (playing && !inside) {
     hud.area(player, dt);
@@ -664,8 +672,8 @@ function step(dt) {
     // the auditorium doors, a free bench at Bishu
     if (!game.busy && !player.bike && !player.seat) {
       nearBench = freeBench(player.pos.x, player.pos.z);
-      const d = nearTataDoor() ? 'door' : nearBench ? 'bench' : null;
-      if (d !== hallNear) { hallNear = d; if (d) game.replay = null; const k = `<kbd>${IS_TOUCH ? 'ACT' : 'E'}</kbd>`; hud.prompt(d === 'door' ? `${k} go inside the Tata Auditorium` : d === 'bench' ? `${k} sit down for a chai` : null); }
+      const nd = nearDoor(); const d = nd ? 'door' : nearBench ? 'bench' : null;
+      if (d !== hallNear || nd !== nearDoorAt) { nearDoorAt = nd; hallNear = d; if (d) game.replay = null; const k = `<kbd>${IS_TOUCH ? 'ACT' : 'E'}</kbd>`; hud.prompt(d === 'door' ? `${k} ${INTERIORS[nd.key].label}` : d === 'bench' ? `${k} sit down for a chai` : null); }
     } else if (player.seat) hallNear = null;
     // replay spots in free roam
     if (game.free && !game.busy && !hallNear && !player.seat) {
@@ -714,7 +722,8 @@ window.__XLRI__ = {
   chapter(i = 0, stop = 0) { return startChapter(i, { stop }); },
   meeting() { return meeting && { phase: meeting.phase, t: +meeting.t.toFixed(2), ik: +meeting.ik.toFixed(2), gap: +meeting.frame().toFixed(2), dbg: meeting.dbg }; },
   free() { startFree(); },
-  hall(on = true) { return on ? enterHall() : leaveHall(); },
+  hall(on = true, key = 'tata') { return on ? enterHall(doors.find((d) => d.key === key)) : leaveHall(); },
+  doors() { return doors.map((d) => ({ key: d.key, at: [+d.x.toFixed(2), +(-d.z).toFixed(2)], out: d.out })); },
   hallState() { return { inside, seated: !!player.seat, near: hallNear, phase: hall?.phase, people: hall?.people.length, seats: hall?.seats.length, floor: +player.floor.toFixed(2), y: +player.y.toFixed(2) }; },
   hallTeleport(x, z, bearing = 0) { player.place(x, z, bearing); cam.snapBehind(player); cam.update(0.016, player); },
   hallApplause() { if (hall) hall.next = hall.t; },
