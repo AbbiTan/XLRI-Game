@@ -63,6 +63,24 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); if (!
   const r2 = await X(() => __XLRI__.advance(0.3));
   check('rides a parked cycle', r0.anim === 'Ride' && r1.distance - r0.distance > 7 && r2.anim !== 'Ride', `${r0.anim}, ${(r1.distance - r0.distance).toFixed(1)} m in 3 s, then ${r2.anim}`);
   await X(() => __XLRI__.advance(0.5));
+
+  // the Tata Auditorium: E at the doors goes in, E by a seat sits her down, E at the exit comes back out
+  await X(() => { __XLRI__.teleport(92.3, -289.9, 352); __XLRI__.advance(0.4); });
+  await p.keyboard.press('KeyE'); await p.waitForFunction(() => __XLRI__.hallState().inside, null, { timeout: 60000 }); await p.waitForTimeout(800);
+  const h0 = await X(() => __XLRI__.advance(0.5));
+  await X(() => { __XLRI__.hallTeleport(-5.25, 0.1, 0); __XLRI__.advance(0.4); });
+  await p.keyboard.press('KeyE'); await p.waitForTimeout(800);
+  for (let i = 0; i < 6; i++) await X(() => __XLRI__.advance(0.5));
+  const h1 = await X(() => ({ ...__XLRI__.hallState(), anim: __XLRI__.state().anim }));
+  await p.screenshot({ path: `${OUT}/hall_seated.png` });
+  await p.keyboard.press('KeyE'); for (let i = 0; i < 4; i++) { await p.waitForTimeout(400); await X(() => __XLRI__.advance(0.3)); }
+  await p.waitForTimeout(1000);
+  const h2 = await X(() => __XLRI__.hallState());
+  await X(() => { __XLRI__.hallTeleport(0, 17.6, 180); __XLRI__.advance(0.3); });
+  await p.keyboard.press('KeyE'); await p.waitForFunction(() => !__XLRI__.hallState().inside, null, { timeout: 30000 }); await p.waitForTimeout(800);
+  const h3 = await X(() => __XLRI__.advance(0.3));
+  check('auditorium: enter, sit, stand, leave', h0.anim && h1.seated && /Sit/.test(h1.anim) && !h2.seated && h2.inside && h3.state === 'play',
+    `${h1.people} people, seated anim ${h1.anim}, back out at [${h3.at}]`);
   await p.keyboard.press('Escape'); await p.waitForTimeout(300);
   const paused = (await X(() => __XLRI__.state())).state;
   check('Esc pauses', paused === 'paused', paused);

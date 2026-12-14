@@ -80,7 +80,7 @@ export class Hall {
     const M = {
       carpet: new THREE.MeshStandardMaterial({ map: carpetTexture(), roughness: 1 }),
       wood: new THREE.MeshStandardMaterial({ map: wood, normalMap: woodN, color: 0xd6a878, roughness: 0.55 }),
-      stage: new THREE.MeshStandardMaterial({ map: wood, normalMap: woodN, color: 0x9a6a44, roughness: 0.35 }),
+      stage: new THREE.MeshStandardMaterial({ map: wood, normalMap: woodN, color: 0x8a5e3c, roughness: 0.55 }),
       dark: new THREE.MeshStandardMaterial({ color: 0x1b1615, roughness: 0.9 }),
       wall: new THREE.MeshStandardMaterial({ color: 0x3a2b24, roughness: 0.95 }),
       plaster: new THREE.MeshStandardMaterial({ map: TX.photo('Plaster001_Color'), color: 0xcfc4b2, roughness: 0.95 }),
@@ -214,14 +214,14 @@ export class Hall {
       if (shadow && this.q.shadows) { l.castShadow = true; l.shadow.mapSize.set(1024, 1024); l.shadow.bias = -0.0005; l.shadow.normalBias = 0.03; }
       S.add(l); S.add(l.target); return l;
     };
-    spot(0, 10.5, -3, 0, STAGE_Y, -15, 520, true);
+    spot(0, 10.5, -3, 0, STAGE_Y, -15, 340, true);
     spot(-8, 10.5, -4, -4, STAGE_Y, -16, 300); spot(8, 10.5, -4, 6, STAGE_Y, -14, 340);
     for (const [x, z] of [[-8, -2], [8, -2], [-8, 9], [8, 9], [0, 15]]) { const p = new THREE.PointLight(0xffd6a0, 55, 30, 1.2); p.position.set(x, 9.2, z); S.add(p); }
     const glow = new THREE.PointLight(0x8aa4ff, 12, 18, 1.5); glow.position.set(0, 5, -18.5); S.add(glow);
 
     // ---- collision: walls for the camera; walls, stage edge and seat blocks for her ----
     const outline = [[-HW, BACK], [HW, BACK], [HW, PROS], [13, PROS], [13, STAGE_BACK], [-13, STAGE_BACK], [-13, PROS], [-HW, PROS]];
-    for (const c of [this.col, this.camCol]) { c.addPolygon(outline, { solid: false }); c.addSegment([-13, PROS], [-11, PROS]); c.addSegment([11, PROS], [13, PROS]); }
+    for (const c of [this.col, this.camCol]) { c.addPolygon(outline, { solid: false }); for (const g of [-1, 1]) c.addPolygon([[g * 11, PROS - 0.3], [g * HW, PROS - 0.3], [g * HW, PROS + 0.3], [g * 11, PROS + 0.3]]); }   // the arch's side walls
     const C = this.col;
     C.addSegment([STAIRS[0][1], STAGE_Z], [STAIRS[1][0], STAGE_Z]); C.addSegment([-HW, STAGE_Z], [STAIRS[0][0], STAGE_Z]); C.addSegment([STAIRS[1][1], STAGE_Z], [HW, STAGE_Z]);
     for (const [a, b] of STAIRS) for (const x of [a, b]) C.addSegment([x, STAGE_Z], [x, STAGE_Z + STAIR_D]);
