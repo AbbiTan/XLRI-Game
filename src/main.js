@@ -197,7 +197,7 @@ function setStopObjective() {
   const st = currentStop(); if (!st) return;
   const [x, z] = W(...st.at);
   hud.setBlip(x, z); routeTimer = 0;
-  hud.objective(`Go to <em>${st.name}</em>`);
+  hud.objective(st.task ? st.task.hint : `Go to <em>${st.name}</em>`);
   hud.chapter(`Chapter ${game.chapter + 1} · ${CHAPTERS[game.chapter].title}`, `${game.stop} / ${CHAPTERS[game.chapter].stops.length}`);
 }
 
@@ -233,12 +233,15 @@ async function arrive(st) {
   if (st.clip) await cutscene(st.clip, st.name, st.sub);
   if (st.dialogue) await dialogue(st.dialogue, sNpc);
   if (sNpc) sNpc.c.play(sNpc.anim === 'Wave' ? 'Idle' : sNpc.anim, { fade: 0.4 });
-  player.locked = false; game.busy = false;
+  player.locked = !!player.seat; game.busy = false;
 }
 
+let reaching = false; // a stop with no dialogue resolves after a microtask: don't count it twice meanwhile
 async function reachStop() {
+  if (reaching) return;
   const ch = CHAPTERS[game.chapter], st = currentStop();
-  await arrive(st);
+  reaching = true;
+  try { await arrive(st); } finally { reaching = false; }
   game.stop++;
   hud.chapter(`Chapter ${game.chapter + 1} · ${ch.title}`, `${game.stop} / ${ch.stops.length}`);
   if (game.stop >= ch.stops.length) return chapterComplete();
@@ -300,7 +303,7 @@ function dialogue(lines, sNpc) {
       const [sp, text] = lines[i];
       hud.subtitle(sp, text); audio.talk();
       if (sNpc) sNpc.c.play(sp === 'You' ? 'Idle' : 'Talk', { fade: 0.3 });
-      player.char.play(sp === 'You' ? 'Talk' : 'Idle', { fade: 0.3 }); player.lockAnim = true;
+      if (!player.seat) { player.char.play(sp === 'You' ? 'Talk' : 'Idle', { fade: 0.3 }); player.lockAnim = true; }   // seated: keep her pose
       hud.prompt(`<kbd>${IS_TOUCH ? 'TAP' : 'E'}</kbd> continue`);
       timer = setTimeout(next, 2500 + text.length * 45);
     };
@@ -308,7 +311,7 @@ function dialogue(lines, sNpc) {
     const onPtr = (e) => { if (!e.target.closest('#tbtns,#stick')) next(); };
     addEventListener('keydown', onKey); setTimeout(() => addEventListener('pointerdown', onPtr), 200);
     next();
-  }).then(() => { player.lockAnim = false; });
+  }).then(() => { if (!player.seat) player.lockAnim = false; });
 }
 
 // ---------------- panels ----------------
@@ -498,6 +501,12 @@ function hallAction() {
   if (Math.hypot(player.pos.x - hall.door.x, player.pos.z - hall.door.z) < 1.7) return leaveHall();
   const s = hall.nearestSeat(player.pos.x, player.pos.z); if (s) sitDown(s);
 }
+// task stops (chapter 4): done once she has settled into the right kind of seat
+function seatPlace() { return !player.seat ? null : inside ? curDoor?.key : 'bench'; }
+function taskCheck() {
+  const st = currentStop(); if (!st?.task || game.busy || game.free || seatAnim) return;
+  if (seatPlace() === st.task.sit && (!st.task.clip || player.seat.clip === st.task.clip)) reachStop();
+}
 function nearDoor() { return doors.find((d) => Math.hypot(player.pos.x - d.x, player.pos.z - d.z) < 2.6) || null; }
 
 function toggleBike() {
@@ -667,6 +676,7 @@ function step(dt) {
       if (Math.hypot(player.pos.x - hall.door.x, player.pos.z - hall.door.z) < 1.7) p = 'exit';
       else if ((nearSeat = hall.nearestSeat(player.pos.x, player.pos.z))) p = 'seat:' + (nearSeat.label || 'sit down');
     }
+    taskCheck();
     if (p !== hallNear) { hallNear = p; hud.prompt(p === 'exit' ? `<kbd>${IS_TOUCH ? 'ACT' : 'E'}</kbd> ${hall.exitLabel}` : p?.startsWith('seat') ? `<kbd>${IS_TOUCH ? 'ACT' : 'E'}</kbd> ${p.slice(5)}` : null); }
   }
   if (playing && !inside) {
@@ -676,7 +686,7 @@ function step(dt) {
     const st = currentStop();
     if (st && !game.busy && !game.free) {
       const [x, z] = W(...st.at);
-      if (Math.hypot(player.pos.x - x, player.pos.z - z) < st.r) reachStop();
+      if (!st.task && Math.hypot(player.pos.x - x, player.pos.z - z) < st.r) reachStop();
     }
     // the auditorium doors, a free bench at Bishu
     if (!game.busy && !player.bike && !player.seat) {
@@ -694,6 +704,7 @@ function step(dt) {
       let nb = null; for (const k of bikes) if (k.root.parent === scene && Math.hypot(k.root.position.x - player.pos.x, k.root.position.z - player.pos.z) < 1.8) nb = k;
       if (nb !== nearBike) { nearBike = nb; if (!game.replay) hud.prompt(nb ? `<kbd>${IS_TOUCH ? 'ACT' : 'F'}</kbd> ride the cycle` : null); }
     }
+    taskCheck();
     hud.drawMinimap(player, cam.yaw);
   }
   audio.update(dt, settings.night || inside);
@@ -733,7 +744,7 @@ window.__XLRI__ = {
   free() { startFree(); },
   hall(on = true, key = 'tata') { return on ? enterHall(doors.find((d) => d.key === key)) : leaveHall(); },
   doors() { return doors.map((d) => ({ key: d.key, at: [+d.x.toFixed(2), +(-d.z).toFixed(2)], out: d.out })); },
-  hallState() { return { inside, seated: !!player.seat, near: hallNear, phase: hall?.phase, people: hall?.people.length, seats: hall?.seats.length, floor: +player.floor.toFixed(2), y: +player.y.toFixed(2) }; },
+  hallState() { return { inside, place: seatPlace(), seatAnim: seatAnim?.mode || null, task: currentStop()?.task?.sit || null, seated: !!player.seat, near: hallNear, phase: hall?.phase, people: hall?.people.length, seats: hall?.seats.length, floor: +player.floor.toFixed(2), y: +player.y.toFixed(2) }; },
   hallTeleport(x, z, bearing = 0) { player.place(x, z, bearing); cam.snapBehind(player); cam.update(0.016, player); },
   hallApplause() { if (hall) hall.next = hall.t; },
   sit() { if (!inside) return false; const s = hall.nearestSeat(player.pos.x, player.pos.z, 3); if (s) sitDown(s); return !!s; },

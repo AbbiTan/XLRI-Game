@@ -86,6 +86,28 @@ export const CHAPTERS = [
     ],
     outro: 'That is the whole campus, end to end. Free roam is unlocked.',
   },
+  {
+    // Stops with a task finish when she does it (sit in a given place) instead of on arrival; "at" is the door
+    // or bench the route leads to. task.sit: 'tata' | 'lc' | 'hostel' (interiors) or 'bench' (Bishu).
+    id: 'c4',
+    title: 'Induction Week',
+    objective: 'Your first real day: induction, first class, chai, and back to your room',
+    blurb: 'Take a seat at the induction in the Tata Auditorium, sit through your first class in LC2, have a chai at Bishu, then put your feet up in your room.',
+    poster: 'c1_08_tata_auditorium',
+    start: { at: [92, -300], heading: 355 },
+    stops: [
+      { id: 'induction', name: 'Induction, Tata Auditorium', sub: 'Find a seat', at: [92.23, -288.58], r: 3, task: { sit: 'tata', hint: 'Go into the <em>Tata Auditorium</em> and take a seat for the induction' },
+        dialogue: [['Speaker', 'Welcome to XLRI, everyone. Look around: these are the people you will learn the most from.'],
+                   ['Speaker', 'Two years go fast. Ask questions, take part, and look after each other.']] },
+      { id: 'class', name: 'First class, LC2', sub: 'Marketing Management I', at: [10.34, 285.56], r: 3, task: { sit: 'lc', hint: 'Cross campus to <em>Learning Centre 2</em> and take a seat in class (a parked cycle helps)' },
+        dialogue: [['Professor', 'Good morning. Name cards up, please. Let us begin with a simple question: what is a market?']] },
+      { id: 'chai', name: 'Chai at Bishu', sub: 'Bishu Canteen', at: [44, -260], r: 3, task: { sit: 'bench', hint: 'Back to <em>Bishu</em> for a chai: sit at a free bench' },
+        dialogue: [['Bishu Da', 'Garam chai for the new batch! How was the first class?'],
+                   ['You', 'Good. Long, but good. Exactly what I needed now.']] },
+      { id: 'room', name: 'Your room', sub: 'Fr Enright Residence', at: [12.58, -287.03], r: 3, task: { sit: 'hostel', clip: 'LieRead', hint: 'Head to <em>Fr Enright Residence</em>, go up to your room and lie down with a book' } },
+    ],
+    outro: 'Day one, done. Induction, a first class, chai, and a quiet hour with a book.',
+  },
 ];
 
 // Named spots for the GTA-style area names (bottom right) while exploring.
