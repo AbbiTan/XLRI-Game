@@ -48,6 +48,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;color:var(--ink);
 
 /* HUD */
 #hud{position:fixed;inset:0;z-index:10;pointer-events:none}
+#coopchip{position:absolute;left:18px;top:16px;padding:6px 12px;border-radius:14px;background:rgba(20,22,28,.6);color:#fff;font-size:14px;font-weight:600;display:none}
+#coopchip.on{display:block}
+.coopform input,.coopform select{font:inherit;padding:6px 8px;border-radius:8px;border:1px solid #bbb;min-width:180px}
 #minimap-wrap{position:absolute;left:26px;bottom:26px;width:220px;height:220px;border-radius:50%;
   box-shadow:0 0 0 3px rgba(0,0,0,.55),0 0 0 5px rgba(255,255,255,.18),0 8px 30px rgba(0,0,0,.5);overflow:hidden}
 #minimap{width:100%;height:100%;display:block}

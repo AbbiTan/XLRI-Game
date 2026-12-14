@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "recast-navigation": "^0.44.0",
-    "three.quarks": "^0.18.0"
+    "three.quarks": "^0.18.0",
+    "trystero": "^0.27.0"
   }
 }

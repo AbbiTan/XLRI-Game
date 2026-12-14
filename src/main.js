@@ -6,6 +6,7 @@ import { CHAPTERS } from './data/missions.js';
 import { World, W } from './world.js';
 import { Landmarks } from './landmarks.js';
 import { loadProps } from './props.js';
+import { Coop, LOOKS } from './coop.js';
 import { batchStatic } from './batch.js';
 import { Grass } from './grass.js';
 import { Effects } from './fx.js';
@@ -373,6 +374,7 @@ function panel(html, ctx = {}) {
     if (go === 'next') { show('panel', false); startChapter(ctx.next); return; }
     if (go === 'free') { show('panel', false); show('title', false); startFree(); return; }
     if (go === 'title') { show('panel', false); toTitle(); return; }
+    if (ctx.on?.[go]) ctx.on[go](box);
   };
   box.onchange = (e) => {
     const el = e.target; const k = el.dataset.set; if (!k) return;
@@ -424,6 +426,42 @@ function settingsPanel() {
     <p class="note" style="opacity:.7;font-size:13px">Changing graphics reloads the page.</p>
     <div class="menu"><button data-go="back" class="back">Back</button></div>`);
 }
+
+// ---------------- play together (co-op) ----------------
+const coop = new Coop();
+const coopSet = Object.assign({ room: '', name: '', look: 'reet' }, store.get('coop', {}));
+if (Q.get('room')) coopSet.room = Q.get('room');
+coop.onChange = () => {
+  const el = $('coopchip'), n = coop.count;
+  el.classList.toggle('on', coop.connected);
+  el.textContent = coop.connected ? `Room "${coop.roomName}" · ${n ? n + (n > 1 ? ' friends here' : ' friend here') : 'waiting for friends…'}` : '';
+  if (document.querySelector('.coopform')) coopPanel(true);
+};
+function coopPanel(refresh = false) {
+  const opt = (v, l, cur) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${l}</option>`;
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const friends = [...coop.peers.values()].filter((p) => p.s).map((p) => `<div class="row"><b>${esc(p.name)}</b><span>${LOOKS[p.look].label}${p.s.space === 'campus' ? '' : ' · indoors'}</span></div>`).join('');
+  const html = `<h2>Play together</h2><div class="coopform">
+    <p style="opacity:.8;font-size:14px;margin-top:0">Everyone types the same room name and password. Your game connects straight to theirs (peer to peer); there is no server and nothing is stored.</p>
+    <div class="row"><b>Room</b><input data-k="room" maxlength="40" placeholder="e.g. pgdm-batch" value="${esc(coopSet.room)}" ${coop.connected ? 'disabled' : ''}></div>
+    <div class="row"><b>Password</b><input data-k="password" type="password" maxlength="64" placeholder="shared secret" ${coop.connected ? 'disabled' : ''}></div>
+    <div class="row"><b>Your name</b><input data-k="name" maxlength="18" placeholder="shown above you" value="${esc(coopSet.name)}" ${coop.connected ? 'disabled' : ''}></div>
+    <div class="row"><b>Friends see you as</b><select data-k="look" ${coop.connected ? 'disabled' : ''}>${Object.entries(LOOKS).map(([k, v]) => opt(k, v.label, coopSet.look)).join('')}</select></div>
+    ${coop.connected ? `<p class="note" style="font-size:14px">In room "${esc(coop.roomName)}". ${friends ? '' : 'Waiting for friends to join…'}</p>${friends}` : '<p class="note" style="font-size:14px;opacity:.7"></p>'}
+    </div><div class="menu">${coop.connected ? '<button data-go="coopleave">Leave room</button>' : '<button data-go="coopjoin" class="primary">Join room</button>'}<button data-go="back" class="back">Back</button></div>`;
+  if (refresh) { $('panelbox').innerHTML = html; return; }
+  panel(html, { on: {
+    coopjoin: (box) => {
+      const v = (k) => box.querySelector(`[data-k="${k}"]`).value.trim();
+      const room = v('room'), password = v('password');
+      if (!room || !password) { box.querySelector('.note').textContent = 'Type a room name and a password.'; return; }
+      Object.assign(coopSet, { room, name: v('name'), look: v('look') }); store.set('coop', coopSet);
+      coop.join({ room, password, name: coopSet.name || 'Friend', look: coopSet.look });
+    },
+    coopleave: () => coop.leave(),
+  } });
+}
+setInterval(() => { if (coop.connected) coop.onChange(); }, 3000);   // friends' names and places in the menu
 
 function pause(on) {
   if (on && game.state === 'play') { game.state = 'paused'; show('pause', true); document.exitPointerLock?.(); }
@@ -662,6 +700,7 @@ $('pausemenu').addEventListener('click', (e) => {
   if (a === 'chapters') { show('pause', false); game.state = 'paused'; chaptersPanel(); }
   if (a === 'controls') { show('pause', false); controlsPanel(); }
   if (a === 'settings') { show('pause', false); settingsPanel(); }
+  if (a === 'coop') { show('pause', false); coopPanel(); }
   if (a === 'quit') { show('pause', false); toTitle(); }
 });
 
@@ -715,6 +754,7 @@ function step(dt) {
   if (game.state === 'play' || game.state === 'cutscene' || game.state === 'title') {
     player.update(dt, input);
     side?.update(dt, player, { inside, busy: game.busy && !player.seat });
+    coop.update(dt, player, inside ? curDoor?.key || 'inside' : 'campus', activeScene);
     if (!inside) { npcs.update(dt, player, camera); meeting?.update(dt); }
     else if (hall.update(dt, player.pos) === 'applause') {
       audio.applause(4);
@@ -793,6 +833,7 @@ const VIEWS = {
   admin: [-40, -215, 220], bishu: [44, -258, 40], lc2: [10, 292, 180], lawn: [-20, -150, 0],
 };
 window.__XLRI__ = {
+  coop(o) { if (o === false) coop.leave(); else if (o) coop.join(o); return coop.info(); },
   seed: SEED, views: Object.keys(VIEWS),
   // draw calls in view, grouped by the named object nearest the scene root (for budget hunting)
   calls(depth = 2) {

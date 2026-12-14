@@ -383,7 +383,7 @@ The user sent 16 annotated screenshots and said more are coming. **Refer to the 
 
 **F. After all of the above, continue the backlog:**
 - #13 ground detail, character polish, camera, presets
-- #25 co-op with Trystero (WebRTC P2P, password rooms)
+- #25 co-op with Trystero (WebRTC P2P, password rooms). **Done 14 Dec:** `src/coop.js` + pause menu "Play together" (room, password, name, Reet/Abhinav look; `?room=` pre-fills the room). Trystero 0.27 (Nostr signalling; the password encrypts the handshake, a wrong one never connects). 12 Hz state packets `[x,y,z,rotY,lean,anim,speed,mode,space]`; friends shown only in the same space (campus or the same interior), smoothed, with a cycle when riding and a fixed-size name tag. Test: `__XLRI__.coop({room,password,name,look})`, `__XLRI__.coop()` for info, `__XLRI__.coop(false)` to leave; scratch test drove three headless browsers (two connect, a wrong password sees nobody). Not in tools/playtest.cjs because it needs public relays. Each player still plays Reet locally; the look only changes how friends see them.
 - #26 PC-first Ultra quality tier plus Hunyuan3D props. **Done 14 Dec:** Ultra preset; props pipeline (`src/props.js`, `Landmarks.placeProps`, tools/tripo_*.py, tools/prop_clean.py). Hunyuan3D 2.1's free ZeroGPU quota (~270 s/day with the HF token) covers about one textured prop a day, so the first three props were made with Tripo (30 credits each; ~245 credits left). Tripo materials arrive fully metallic: set metalness per prop and mark `userData.ownEnv` so `World.applyReflections` leaves them alone.
 - #20 Mac orchestrator plus real-GPU testing
 - Optional: retarget CMU clips onto NPCs
