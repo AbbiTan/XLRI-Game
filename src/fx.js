@@ -91,8 +91,9 @@ export class Effects {
   // a footfall: a puff of dust when running, or when walking on worn soil / the dusty roadside
   step(player) {
     const sp = player.speed || 0, x = player.pos.x, z = player.pos.z;
+    if (this.world.onRoad?.(x, z, -1, -0.15)) return; // asphalt and paved paths: no dust
     const soil = this.world.soilAt?.(x, z) || 0;
-    const amount = Math.max(sp > 2.6 ? 0.6 + (sp - 2.6) * 0.3 : 0, soil * (0.35 + sp * 0.15));
+    const amount = Math.max(sp > 3.4 ? 0.45 + (sp - 3.4) * 0.2 : 0, soil * (0.35 + sp * 0.15));
     if (amount < 0.1) return;
     this.dust.emitter.position.set(x, 0.05, z); this.dustT = 0.08; this.dustRate = 110 * amount;
   }

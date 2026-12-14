@@ -58,16 +58,20 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.aa, powerP
 const pixelRatio = () => Math.min(devicePixelRatio, quality.pixel, Math.max(1, 1920 / innerWidth)) * resScale;
 // Dynamic resolution: hold ~60 fps by trimming the render size in small steps (never below 65%),
 // and grow it back when there is headroom. Off for automated runs (?seed) and with ?dynres=0.
-let resScale = 1, resT = 0, resFrames = 0;
+// A resize reallocates every render target (one black frame), so it must be rare: shrink only on a clear
+// drop, grow only after a long steady stretch, and never grow back soon after shrinking (that flip-flop
+// every 1.5 s was the periodic black flicker).
+let resScale = 1, resT = 0, resFrames = 0, resGood = 0, resHold = 0;
 const DYNRES = !Q.has('seed') && Q.get('dynres') !== '0';
 function dynamicResolution(dt) {
   if (!DYNRES) return;
-  resT += dt; resFrames++;
-  if (resT < 1.5) return;
+  resT += dt; resFrames++; resHold -= dt;
+  if (resT < 2) return;
   const f = resFrames / resT; resT = 0; resFrames = 0;
   const prev = resScale;
-  if (f < 54) resScale = Math.max(0.65, resScale * (f < 40 ? 0.85 : 0.93));
-  else if (f > 59 && resScale < 1) resScale = Math.min(1, resScale * 1.05);
+  resGood = f > 58 ? resGood + 1 : 0;
+  if (f < 48 && resHold <= 0) { resScale = Math.max(0.65, resScale * (f < 36 ? 0.85 : 0.92)); resHold = 6; }
+  else if (resGood >= 5 && resScale < 1 && resHold <= -20) { resScale = Math.min(1, resScale * 1.06); resGood = 0; resHold = 0; }
   if (resScale !== prev) { renderer.setPixelRatio(pixelRatio()); renderer.setSize(innerWidth, innerHeight); post?.setSize(); }
 }
 renderer.setPixelRatio(pixelRatio());
@@ -135,6 +139,17 @@ async function load() {
   player.onStep = (k) => { audio.step(k, world.onRoad(player.pos.x, player.pos.z) ? 'road' : 'grass'); effects.step(player); };
   cam = new ChaseCam(camera, world); cam.sens = 0.0024 * settings.sens; cam.invertY = settings.invertY;
   hud = new HUD(world);
+  hud.onPick = (x, z) => { // click the big map: go straight there (the nearest open ground, off roofs)
+    if (game.busy || inside || player.seat) return;
+    let px = x, pz = z;
+    search: for (let r = 0; r < 40; r += 1.5) for (let a = 0; a < 6.28; a += r ? 0.5 / r + 0.2 : 7) {
+      const qx = x + Math.cos(a) * r, qz = z + Math.sin(a) * r;
+      if (!world.inBuilding(qx, qz, 0.8) && world.insideCampus(qx, qz, 1)) { px = qx; pz = qz; break search; }
+    }
+    const b = ((Math.PI - player.heading) * 180 / Math.PI + 360) % 360;
+    openMap(false); player.place(px, pz, b); cam.snapBehind(player); cam.update(0.016, player);
+    world.followSun(player.pos); world.shadowJump = true; audio.ui();
+  };
   if (post) { post.setSun(world.sun, world.sunDir); world.post = post; scene.fog.near = 1e4; scene.fog.far = 2e4; }
   setNight(!!settings.night);
   set(0.96, 'Warming up the GPU…'); await nextFrame();
@@ -442,7 +457,7 @@ async function sitDown(seat) {
     const a = player.char.play('SitDown', { once: true, fade: 0.05 });
     seatAnim = { mode: 'down', t: 0, dur: a ? a.getClip().duration : 2, seat };
   }
-  cam.cine = inside ? hall.seatView(seat) : benchView(seat); if (inside) hall.clearView(cam.cine.pos);
+  cam.cine = inside ? hall.seatView(seat) : benchView(seat); cam.cine.free = true; if (inside) hall.clearView(cam.cine.pos);
   fade(false);
 }
 function benchView(seat) { // over her right shoulder, across the table
@@ -454,7 +469,7 @@ function standUp(instant = false) {
   if (instant) { seatAnim = null; return seatDone(seat); }
   game.busy = true; hud.prompt(null);
   if (!seat.direct) player.char.play('StandUp', { once: true, fade: 0.2 });
-  player.holdProp(null);
+  player.phoneOn = false; player.phoneW = 0; player.holdProp(null); if (player.phoneLook) { player.lookTarget = null; player.phoneLook = false; }
   seatAnim = { mode: 'up', t: seat.direct ? 0.6 : 0, seat, from: seat.direct ? 0 : player.seatLift };
 }
 function seatDone(seat) {
@@ -471,7 +486,7 @@ function updateSeat(dt) {
       seatAnim = { mode: 'settle', t: 0, seat: s.seat, from: player.seatLift };
       const [ox, oz] = rot(s.seat.heading, 0, -0.01); player.pos.set(s.seat.x - ox, 0, s.seat.z - oz);
       player.char.play(s.seat.clip, { fade: 0.3 }); player.holdProp(s.seat.clip === 'SitTea' ? 'chai' : s.seat.prop); game.busy = false;
-      hud.prompt(`<kbd>${IS_TOUCH ? 'ACT' : 'E'}</kbd> stand up`); setTimeout(() => { if (player.seat && !game.busy) hud.prompt(null); }, 3000);
+      hud.prompt(`<kbd>${IS_TOUCH ? 'ACT' : 'E'}</kbd> stand up &nbsp; <kbd>${IS_TOUCH ? 'PHONE' : 'Q'}</kbd> phone &nbsp; mouse to look around`); setTimeout(() => { if (player.seat && !game.busy) hud.prompt(null); }, 4500);
     }
   } else if (s.mode === 'settle' || s.mode === 'unclap') { // ease the lift across the cross-fade into the seated clip
     const to = lift(s.seat, s.seat.clip); player.seatLift = s.from + (to - s.from) * Math.min(1, s.t / 0.35);
@@ -495,6 +510,11 @@ function buildBenches() {
   }
 }
 function freeBench(x, z, maxD = 1.3) { let b = null, bd = maxD; for (const s of benches) { if (s.taken) continue; const d = Math.hypot(s.x - x, s.z - z); if (d < bd) { bd = d; b = s; } } return b; }
+function togglePhone() {
+  if (!player.seat || player.seat.direct || seatAnim?.mode === 'down' || seatAnim?.mode === 'up' || game.busy) return;
+  player.setPhone(!player.phoneOn); hud.prompt(player.phoneOn ? `<kbd>${IS_TOUCH ? 'PHONE' : 'Q'}</kbd> put the phone away` : null);
+  if (player.phoneOn) setTimeout(() => { if (player.phoneOn) hud.prompt(null); }, 2500);
+}
 function hallAction() {
   if (!inside || game.state !== 'play' || game.busy) return;
   if (player.seat) { if (seatAnim && seatAnim.mode !== 'down' && seatAnim.mode !== 'up') seatAnim = null; return standUp(); }
@@ -524,6 +544,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyC' && game.state === 'play') { player.runMode = !player.runMode; hud.prompt(player.runMode ? 'Running' : 'Walking'); setTimeout(() => hud.prompt(null), 900); }
   if (e.code === 'KeyN' && (game.state === 'play' || game.state === 'paused')) toggleNight();
   if (e.code === 'KeyF') toggleBike();
+  if (e.code === 'KeyQ' && game.state === 'play') togglePhone();
   if (e.code === 'KeyE' && game.state === 'play' && !game.busy) {
     if (inside) hallAction();
     else if (player.seat) { if (seatAnim && seatAnim.mode !== 'down' && seatAnim.mode !== 'up') seatAnim = null; standUp(); }
@@ -574,6 +595,7 @@ if (IS_TOUCH) {
   const btn = (id, down, up) => { const b = $(id); b.addEventListener('pointerdown', (e) => { e.preventDefault(); down(); }); if (up) { b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); } };
   btn('t-jump', () => { touch.jump = true; });
   btn('t-sprint', () => { touch.sprint = true; }, () => { touch.sprint = false; });
+  btn('t-phone', () => togglePhone());
   btn('t-act', () => { if (game.state === 'play' && !game.busy && game.replay && !inside && !hallNear && !player.seat) { const st = game.replay; game.replay = null; arrive(st); } else if (player.bike || nearBike) toggleBike(); else dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' })); });
   btn('t-menu', () => { if (game.state === 'play') pause(true); });
 }

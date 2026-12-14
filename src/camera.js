@@ -12,6 +12,9 @@ export class ChaseCam {
   }
 
   look(dx, dy) {
+    if (this.cine?.free) { // seated: turn the view from where the camera sits
+      const c = this.cine; c.dyaw = (c.dyaw || 0) - dx * this.sens; c.dpitch = THREE.MathUtils.clamp((c.dpitch || 0) - (this.invertY ? -dy : dy) * this.sens, -1.1, 1.2); return;
+    }
     this.yaw -= dx * this.sens; this.pitch += (this.invertY ? -dy : dy) * this.sens;
     this.pitch = THREE.MathUtils.clamp(this.pitch, -0.55, 1.15);
     this.idle = 0;
@@ -28,7 +31,12 @@ export class ChaseCam {
       if (!c.started) { c.started = true; c.look = this.cam.position.clone().add(this.cam.getWorldDirection(new THREE.Vector3()).multiplyScalar(4)); }
       this.cam.position.lerp(c.pos, k); c.look.lerp(c.at, k);
       this.cam.fov += (50 - this.cam.fov) * k; this.cam.updateProjectionMatrix();
-      this.cam.lookAt(c.look); this.pos.copy(this.cam.position);
+      if (c.dyaw || c.dpitch) { // free look: rotate the aim about the camera
+        const d = c.look.clone().sub(this.cam.position), L = d.length();
+        const yaw = Math.atan2(d.x, d.z) + (c.dyaw || 0), pitch = THREE.MathUtils.clamp(Math.asin(d.y / L) + (c.dpitch || 0), -1.45, 1.45);
+        this.cam.lookAt(this.cam.position.x + Math.sin(yaw) * Math.cos(pitch) * L, this.cam.position.y + Math.sin(pitch) * L, this.cam.position.z + Math.cos(yaw) * Math.cos(pitch) * L);
+      } else this.cam.lookAt(c.look);
+      this.pos.copy(this.cam.position);
       return;
     }
     this.idle += dt;

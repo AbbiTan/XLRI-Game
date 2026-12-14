@@ -84,7 +84,7 @@ export class HostelRoom {
     for (let i = 0; i < 9; i++) add(boxAt(0.04 + (i % 3) * 0.01, 0.22 + (i % 2) * 0.04, 0.17, -1.76 + 0.02, 1.83, 0.25 + i * 0.075), new THREE.MeshStandardMaterial({ color: cols[i % 5], roughness: 0.7 }));
     const poster = (lines, bg, w, h, x, y, z, ry) => { const t = TX.signTexture(lines, { bg, w: 512, h: Math.round(512 * h / w) }).texture; const p = add(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: t, roughness: 0.8 }), false); p.position.set(x, y, z); p.rotation.y = ry; };
     poster([{ text: 'ENSEMBLE', font: '900 92px "Segoe UI",Arial', color: '#ffd166' }, { text: 'XLRI cultural fest', font: '600 40px "Segoe UI",Arial', color: '#ffffff' }], '#5b2a86', 0.6, 0.8, -HX + 0.01, 1.7, -0.4, Math.PI / 2);
-    poster([{ text: 'Week 1', font: '800 60px Georgia,serif', color: '#1b1b1f' }, { text: 'Marketing: case 1', font: '500 34px Georgia,serif', color: '#333' }, { text: 'Stats: quiz Fri', font: '500 34px Georgia,serif', color: '#333' }, { text: 'Chai with Arjun', font: 'italic 500 34px Georgia,serif', color: '#b3261e' }], '#fbf7ea', 0.5, 0.6, HX - 0.01, 1.45, -1.75, -Math.PI / 2);
+    poster([{ text: 'Week 1', font: '800 60px Georgia,serif', color: '#1b1b1f' }, { text: 'Marketing: case 1', font: '500 34px Georgia,serif', color: '#333' }, { text: 'Stats: quiz Fri', font: '500 34px Georgia,serif', color: '#333' }, { text: 'Chai with Abhinav', font: 'italic 500 34px Georgia,serif', color: '#b3261e' }], '#fbf7ea', 0.5, 0.6, HX - 0.01, 1.45, -1.75, -Math.PI / 2);
     // door, a mirror on the wardrobe side, the fan and the tube light
     add(boxAt(0.95, 2.1, 0.05, 1.2, 1.05, ZD - 0.03), M.dark);
     add(boxAt(0.03, 0.05, 0.12, 0.8, 1.0, ZD - 0.08), M.metal);

@@ -1,13 +1,13 @@
 // The player: a student in a grey blazer with a brown shoulder bag (as in the clips).
 import * as THREE from 'three';
 import { Character } from './chars.js';
-import { LookAt } from './ik.js';
+import { LookAt, twoBoneIK } from './ik.js';
 import { RideRig } from './bike.js';
 
-const SPEED = { walk: 1.45, jog: 3.0, sprint: 4.6, ride: 4.3, rideFast: 6.6 };
+const SPEED = { walk: 1.85, jog: 3.9, sprint: 6.0, ride: 6.2, rideFast: 9.2 };
 // natural ground speed of each clip at timeScale 1: measured from the motion capture by tools/retarget_mocap.py
 const CLIP_SPEED = { Walk: 1.52, Jog: 2.96, Sprint: 3.68 };
-const GRAVITY = 15, JUMP_V = 3.7, RADIUS = 0.33;
+const GRAVITY = 15, JUMP_V = 4.9, RADIUS = 0.33;
 
 export class Player {
   constructor(scene, world) {
@@ -72,7 +72,7 @@ export class Player {
     if (this.seat) { // seated (auditorium): a scene drives the clips; lift eases the hips onto the cushion
       this.y = this.floor = this.seat.y;
       this.root.position.set(this.pos.x, this.seat.y + this.seatLift, this.pos.z); this.root.rotation.y = this.heading;
-      this.speed = 0; this.char.update(dt); this.mode = 'seated'; this.updateProp(); return;
+      this.speed = 0; this.char.update(dt); this.mode = 'seated'; this.phoneIK(dt); this.updateProp(); return;
     }
     if (!this.locked && len > 0.08) {
       const fast = this.runMode || (input.analog && len > 0.85);
@@ -92,7 +92,7 @@ export class Player {
     if (input.jump && this.onGround && !this.locked) { this.vy = JUMP_V; this.onGround = false; this.jumps++; this.airMode = mode; }
     if (!this.onGround) {
       this.vy -= GRAVITY * dt; this.y += this.vy * dt;
-      if (this.y <= this.floor) { this.y = this.floor; this.vy = 0; this.onGround = true; this.landTimer = this.speed < 0.5 ? 0.28 : 0; }
+      if (this.y <= this.floor) { this.y = this.floor; this.vy = 0; this.onGround = true; this.landTimer = 0; this.landed = 0.18; }
     }
 
     // move + collide
@@ -108,9 +108,7 @@ export class Player {
     const c = this.char;
     if (!this.onGround) {
       if (this.speed > 1) { if (c.current) c.current.timeScale = 0.35; } // keep the running pose: natural hop
-      else c.play('JumpAir', { fade: 0.12 });
-    } else if (this.landTimer > 0) {
-      this.landTimer -= dt; c.play('JumpLand', { fade: 0.08, once: true });
+      else c.play('JumpAir', { fade: 0.15 });
     } else if (this.speed > 0.15) {
       const clipName = this.speed > (SPEED.jog + SPEED.sprint) / 2 ? 'Sprint' : this.speed > (SPEED.walk + SPEED.jog) / 2 ? 'Jog' : 'Walk';
       c.play(clipName, { fade: 0.22, speed: Math.max(0.5, this.speed / CLIP_SPEED[clipName]) });
@@ -119,8 +117,9 @@ export class Player {
       this.stepPhase += dt * cadence * Math.max(0.6, this.speed / CLIP_SPEED[clipName]);
       if (this.stepPhase >= 1) { this.stepPhase -= 1; this.onStep?.(clipName); }
     } else if (!this.locked || !this.lockAnim) {
-      c.play(this.idleAnim || 'Idle', { fade: 0.3 });
+      c.play(this.idleAnim || 'Idle', { fade: this.landed > 0 ? 0.25 : 0.3 });
     }
+    if (this.landed > 0) this.landed -= dt;
     c.update(dt);
     this.mode = mode;
     if (this.hasBag) this.attachBag();
@@ -168,6 +167,22 @@ export class Player {
       const cover = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.025), new THREE.MeshStandardMaterial({ color: 0x8b1e3f, roughness: 0.7 }));
       const pages = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.21, 0.027), new THREE.MeshStandardMaterial({ color: 0xf3eee0, roughness: 0.9 })); pages.position.z = 0.002;
       book.add(cover, pages); this.props.book = book;
+      // a phone with a feed that keeps scrolling (posts, photos, reels)
+      const fc = document.createElement('canvas'); fc.width = 128; fc.height = 1024; const g = fc.getContext('2d');
+      const cols = ['#e94e77', '#f6c453', '#4fb0c6', '#7c5cff', '#2ecc71', '#ff7a45', '#3d5a80', '#c06c84'];
+      g.fillStyle = '#101216'; g.fillRect(0, 0, 128, 1024);
+      for (let y = 0, i = 0; y < 1024; i++) {
+        const h = 90 + (i * 37) % 70; g.fillStyle = '#1c1f26'; g.fillRect(6, y + 4, 116, h + 30);
+        g.fillStyle = cols[i % cols.length]; g.beginPath(); g.arc(18, y + 16, 7, 0, 7); g.fill();
+        g.fillStyle = '#9aa1ad'; g.fillRect(30, y + 12, 50, 5);
+        g.fillStyle = cols[(i * 3 + 2) % cols.length]; g.fillRect(10, y + 28, 108, h - 8);
+        g.fillStyle = 'rgba(255,255,255,.75)'; g.fillRect(12, y + h + 24, 60, 4); y += h + 40;
+      }
+      const feed = new THREE.CanvasTexture(fc); feed.colorSpace = THREE.SRGBColorSpace; feed.wrapT = THREE.RepeatWrapping; feed.repeat.set(1, 0.22);
+      const phone = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.074, 0.152, 0.009), new THREE.MeshStandardMaterial({ color: 0x1a1b1f, roughness: 0.35, metalness: 0.4 }));
+      const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.066, 0.142), new THREE.MeshBasicMaterial({ map: feed, toneMapped: false }));
+      screen.position.z = 0.0051; phone.add(body, screen); this.props.phone = phone; this.feed = feed;
     }
     for (const [k, m] of Object.entries(this.props)) { m.visible = k === kind; if (m.visible && m.parent !== this.root.parent) this.root.parent?.add(m); }
     this.prop = kind || null;
@@ -180,10 +195,36 @@ export class Player {
     if (this.prop === 'chai') {
       const m = this.props.chai; r.getWorldPosition(this._v); this._v.add(new THREE.Vector3(0, 1, 0).applyQuaternion(r.getWorldQuaternion(this._q)).multiplyScalar(0.075));
       m.position.copy(this._v); m.position.y -= 0.01;
+    } else if (this.prop === 'phone') {
+      const m = this.props.phone, a = r.getWorldPosition(new THREE.Vector3()), c = l.getWorldPosition(new THREE.Vector3());
+      m.position.copy(a).add(c).multiplyScalar(0.5); m.position.y += 0.035; m.lookAt(hd.getWorldPosition(this._v));
+      this.feed.offset.y = (this.feed.offset.y + 0.0016 + (Math.sin(performance.now() * 0.0013) > 0.6 ? 0.006 : 0)) % 1; // thumb flicks
     } else if (this.prop === 'book') {
       const m = this.props.book, a = r.getWorldPosition(new THREE.Vector3()), c = l.getWorldPosition(new THREE.Vector3());
       m.position.copy(a).add(c).multiplyScalar(0.5); m.lookAt(hd.getWorldPosition(this._v));
     }
+  }
+
+  // phone in both hands in front of her chest, elbows down: two-bone IK on top of whatever seated clip plays
+  setPhone(on) {
+    this.phoneOn = on; this.phoneW = this.phoneW || 0;
+    if (on) { this.prePhoneProp = this.prop; this.holdProp('phone'); } else this.holdProp(this.prePhoneProp === 'phone' ? null : this.prePhoneProp);
+  }
+  phoneIK(dt) {
+    this.phoneW = THREE.MathUtils.clamp((this.phoneW || 0) + (this.phoneOn ? dt : -dt) * 2.5, 0, 1);
+    if (this.phoneW <= 0) { if (this.phoneLook) { this.lookTarget = null; this.phoneLook = false; } return; }
+    const b = (n) => this.char.bones['mixamorig' + n] || this.char.bones[n];
+    const ch = b('Spine2') || b('Spine1'); if (!ch || !b('RightArm')) return;
+    this.root.updateMatrixWorld(true);
+    const h = this.heading, f = new THREE.Vector3(Math.sin(h), 0, Math.cos(h)), left = new THREE.Vector3(Math.cos(h), 0, -Math.sin(h));
+    const c = ch.getWorldPosition(new THREE.Vector3()).addScaledVector(f, 0.3); c.y -= 0.06;
+    const w = THREE.MathUtils.smoothstep(this.phoneW, 0, 1);
+    for (const [side, s] of [['Right', -1], ['Left', 1]]) {
+      const sh = b(side + 'Arm').getWorldPosition(new THREE.Vector3());
+      const pole = sh.clone().addScaledVector(left, 0.3 * s).addScaledVector(f, -0.1); pole.y -= 0.5;
+      twoBoneIK(b(side + 'Arm'), b(side + 'ForeArm'), b(side + 'Hand'), c.clone().addScaledVector(left, 0.045 * s), pole, w);
+    }
+    this.phoneLook = true; this.lookTarget = this.props?.phone?.position || null;
   }
 
   attachBag() {

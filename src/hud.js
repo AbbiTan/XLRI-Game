@@ -90,7 +90,13 @@ export class HUD {
     const cv = $('bigmapcanvas'); this.bc = cv;
     let drag = null;
     cv.addEventListener('pointerdown', (e) => { drag = [e.clientX, e.clientY, this.big.cx, this.big.cz]; cv.style.cursor = 'grabbing'; });
-    addEventListener('pointerup', () => { drag = null; cv.style.cursor = 'grab'; });
+    // a click (not a drag) on the big map: go there
+    addEventListener('pointerup', (e) => {
+      if (drag && this.big.open && Math.hypot(e.clientX - drag[0], e.clientY - drag[1]) < 6) {
+        const k = this.big.scale; this.onPick?.(this.big.cx + (e.clientX - innerWidth / 2) / k, this.big.cz + (e.clientY - innerHeight / 2) / k);
+      }
+      drag = null; cv.style.cursor = 'grab';
+    });
     addEventListener('pointermove', (e) => {
       if (!drag || !this.big.open) return;
       const k = this.big.scale; this.big.cx = drag[2] - (e.clientX - drag[0]) / k; this.big.cz = drag[3] - (e.clientY - drag[1]) / k; this.drawBig();
@@ -140,7 +146,7 @@ export class HUD {
 
   objective(html) { const el = $('objective'); if (!html) { el.classList.remove('show'); return; } el.innerHTML = html; el.classList.add('show'); clearTimeout(this._ot); this._ot = setTimeout(() => el.classList.remove('show'), 7000); }
   chapter(label, count) { $('chapter-label').textContent = label || ''; $('objective-count').textContent = count || ''; }
-  subtitle(speaker, text) { const el = $('subtitle'); if (!text) { el.classList.remove('show'); return; } el.innerHTML = (speaker ? `<b>${speaker}:</b> ` : '') + text; el.classList.add('show'); }
+  subtitle(speaker, text) { const el = $('subtitle'); if (!text) { el.classList.remove('show'); return; } el.innerHTML = (speaker ? `<b>${speaker === 'You' ? 'Reet' : speaker}:</b> ` : '') + text; el.classList.add('show'); }
   prompt(html) { const el = $('prompt'); if (!html) { el.classList.remove('show'); return; } el.innerHTML = html; el.classList.add('show'); }
   banner(title, sub = '', stats = '', ms = 4200) {
     const el = $('banner'); el.querySelector('.b-title').textContent = title; el.querySelector('.b-sub').textContent = sub; el.querySelector('.b-stats').innerHTML = stats;
