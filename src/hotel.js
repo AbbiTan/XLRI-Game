@@ -114,7 +114,7 @@ export class HotelRoom extends HostelRoom {
       const l = new THREE.PointLight(0xffd29a, 1.6, 3.2, 1.8); l.position.set(-HX + 0.3, 0.86, z); S.add(l);
     }
     // art over the bed, a mirror by the door
-    for (const [i, z] of [[0, -1.0], [1, 0.0]]) { const a = add(new THREE.PlaneGeometry(0.5, 0.62), new THREE.MeshStandardMaterial({ map: art(20 + i * 160), roughness: 0.8 }), false); a.position.set(-HX + 0.1, 2.05, z); a.rotation.y = Math.PI / 2; add(boxAt(0.03, 0.66, 0.54, -HX + 0.085, 2.05, z), M.gold, false); }
+    for (const [i, z] of [[0, -1.0], [1, 0.0]]) { const a = add(new THREE.PlaneGeometry(0.5, 0.62), new THREE.MeshStandardMaterial({ map: art(20 + i * 160), roughness: 0.8 }), false); a.position.set(-HX + 0.11, 2.05, z); a.rotation.y = Math.PI / 2; add(boxAt(0.03, 0.66, 0.54, -HX + 0.08, 2.05, z), M.gold, false); }
     // desk on the right wall by the window, a chair; TV on a long console further in
     add(mergeGeometries([boxAt(0.55, 0.04, 1.4, HX - 0.28, 0.75, -1.75), boxAt(0.5, 0.73, 0.04, HX - 0.28, 0.37, -2.43), boxAt(0.5, 0.73, 0.04, HX - 0.28, 0.37, -1.07)]), M.wood);
     add(mergeGeometries([boxAt(0.44, 0.06, 0.44, 0.95, 0.46, -1.7), boxAt(0.06, 0.5, 0.44, 0.74, 0.74, -1.7), boxAt(0.04, 0.44, 0.04, 1.13, 0.22, -1.88), boxAt(0.04, 0.44, 0.04, 1.13, 0.22, -1.52), boxAt(0.04, 0.44, 0.04, 0.77, 0.22, -1.88), boxAt(0.04, 0.44, 0.04, 0.77, 0.22, -1.52)]), M.fabric);

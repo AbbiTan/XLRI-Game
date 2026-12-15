@@ -554,7 +554,7 @@ function openMap(on) {
 // ---------------- Tata Auditorium, inside ----------------
 async function enterHall(door = doors[0]) {
   if (inside || game.busy) return;
-  game.busy = true; player.locked = true; hud.prompt(null);
+  game.busy = true; player.locked = true; hud.prompt(null); hud.areaTimer = 0; document.getElementById("area")?.classList.remove("show");   // the campus area name does not follow her indoors
   await fade(true);
   if (player.bike) player.dismount(scene);
   hall = builtInteriors[door.key] ||= INTERIORS[door.key].make(); curDoor = door; hall.setLevel?.('stalls');
