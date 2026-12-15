@@ -427,4 +427,6 @@ The user sent 16 annotated screenshots and said more are coming. **Refer to the 
 - steadySit: SitWrite/SitTea (`LEAN_IN`) keep the clip's lean; only Neck/Head are held. `player.sipCap()` keeps a sipping hand at mouth height.
 - Abhinav enters LH1, the mess and the MDP room (`takesSidekick`). Each interior has `sidekickIn(on, side)`, `seatBeside(seat)` (`seat.sideAt` gives an exact placement), and `ab`/`abPlay` route lines to whichever Abhinav is present.
 - Rose: Abhinav's right arm is IK'd forward, with the rose upright in his hand (`updateRose` in main.js).
-- Pending: the playtest still needs a full run on these changes; Mac GPU check; Tripo crowd characters.
+- Playtest on these changes: 20/20 PASS, no console errors.
+- Share QR: a heart-shaped QR code for `https://abbitan.github.io/XLRI-Game/?free=1&q=high` (error correction H; the code is rotated 45° as the heart's point, with light-pink decoy dots in the lobes). It decodes with OpenCV and ZXing down to 320 px. Not in the repo; the user has the PNG.
+- Pending: Mac GPU check of the new interiors; Tripo crowd characters (~245 credits); more props; crowd mocap.
