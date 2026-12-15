@@ -420,3 +420,11 @@ The user sent 16 annotated screenshots and said more are coming. **Refer to the 
 - **Software-GPU screenshots** fired during `fade()` come out black. Wait for the fade.
 - **campus.json positions** for small buildings are ±3–5 m; real porches and doors are best judged from the vlogs.
 - **Before/after shots** must use the same seed and view, and `?seed=7` (which also turns off dynres).
+
+## 15 Dec (late): arms, Abhinav indoors
+- **Mixer gotcha:** three.js only writes a bone when its animated value changes. Constant tracks (collarbones in the walk, still seated arms) are written once, so any IK or correction on them used to persist. `Character.update` now restores every hero bone to the last mixer output before `mixer.update` (`this.snap`). Post-mixer edits (fixGait, steadySit, IK) must be redone each frame, which they already are.
+- fixGait shrug: lowers the collarbone only (keeps the forward/back set) and re-aims the upper arm at the clip's elbow.
+- steadySit: SitWrite/SitTea (`LEAN_IN`) keep the clip's lean; only Neck/Head are held. `player.sipCap()` keeps a sipping hand at mouth height.
+- Abhinav enters LH1, the mess and the MDP room (`takesSidekick`). Each interior has `sidekickIn(on, side)`, `seatBeside(seat)` (`seat.sideAt` gives an exact placement), and `ab`/`abPlay` route lines to whichever Abhinav is present.
+- Rose: Abhinav's right arm is IK'd forward, with the rose upright in his hand (`updateRose` in main.js).
+- Pending: the playtest still needs a full run on these changes; Mac GPU check; Tripo crowd characters.
