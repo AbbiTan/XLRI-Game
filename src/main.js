@@ -7,6 +7,7 @@ import { World, W } from './world.js';
 import { Landmarks } from './landmarks.js';
 import { loadProps } from './props.js';
 import { Coop, LOOKS } from './coop.js';
+import { AbhinavTalk } from './talk.js';
 import { batchStatic } from './batch.js';
 import { Grass } from './grass.js';
 import { Effects } from './fx.js';
@@ -15,6 +16,8 @@ import { Bike, PARKED } from './bike.js';
 import { Hall } from './hall.js';
 import { Classroom } from './classroom.js';
 import { HostelRoom } from './hostel.js';
+import { HotelRoom } from './hotel.js';
+import { Mess } from './mess.js';
 import { loadCharacters, statue } from './chars.js';
 import { Player } from './player.js';
 import { ChaseCam } from './camera.js';
@@ -104,11 +107,13 @@ let hall = null, inside = false, hallNear = null; // Tata Auditorium interior (b
 // the auditorium doors on campus: stand on the top step to go in; she comes back out a little further south
 const TATA_DOOR = [92.23, -288.58], TATA_OUT = [92.71, -291.95, 172];
 // interiors: each is its own scene behind a door on campus (doors[] is filled in once the landmarks exist)
-const HALL_PEOPLE = { low: 40, medium: 110, high: 170, ultra: 240 }, CLASS_PEOPLE = { low: 16, medium: 30, high: 38, ultra: 42 };
+const HALL_PEOPLE = { low: 90, medium: 220, high: 330, ultra: 460 }, CLASS_PEOPLE = { low: 16, medium: 30, high: 38, ultra: 42 }, MESS_PEOPLE = { low: 12, medium: 24, high: 34, ultra: 44 };
 const INTERIORS = {
   tata: { label: 'go inside the Tata Auditorium', make: () => { const h = new Hall(quality); h.populate(HALL_PEOPLE[settings.quality] ?? 110); return h; } },
   hostel: { label: 'go up to your room', make: () => new HostelRoom(quality) },
-  lc: { label: 'go into a classroom', make: () => { const c = new Classroom(quality); c.populate(CLASS_PEOPLE[settings.quality] ?? 30); return c; } },
+  hotel: { label: 'go up to the MDP guest room', make: () => new HotelRoom(quality) },
+  mess: { label: 'go inside the mess', make: () => { const m = new Mess(quality); m.populate(MESS_PEOPLE[settings.quality] ?? 24); return m; } },
+  lc: { label: 'go into LH1 for class', make: () => { const c = new Classroom(quality); c.populate(CLASS_PEOPLE[settings.quality] ?? 30); return c; } },
 };
 let doors = [], nearDoorAt = null, curDoor = null, nearSeat = null; const builtInteriors = {};
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
@@ -144,15 +149,16 @@ async function load() {
   npcs = new NPCs(scene, world, nav, quality);
   try { npcs.crowd = await CampusCrowd.create(world, quality.peds * 2 + 4); } catch (e) { console.warn('navmesh unavailable, walkers use the road graph', e); }
   npcs.build(); buildBenches();
-  { const [tx, tz] = W(...TATA_DOOR), [ox, oz] = W(TATA_OUT[0], TATA_OUT[1]); doors = [{ key: 'tata', x: tx, z: tz, out: [ox, oz, TATA_OUT[2]] }, { key: 'lc', ...marks.lc2Door }, { key: 'hostel', ...marks.hostelDoor }]; }
+  { const [tx, tz] = W(...TATA_DOOR), [ox, oz] = W(TATA_OUT[0], TATA_OUT[1]); doors = [{ key: 'tata', x: tx, z: tz, out: [ox, oz, TATA_OUT[2]] }, { key: 'lc', ...marks.lc1Door }, { key: 'hostel', ...marks.hostelDoor }, { key: 'hotel', ...marks.mdpDoor }, { key: 'mess', ...marks.messDoor }]; }
   world.applyReflections(); // landmarks and vehicles exist now
   player = new Player(scene, world);
   side = new Sidekick(scene, {
     groundAt: (x, z) => world.stepAt(x, z), sitClipHip: CLIP_HIP.SitIdle,
-    // the free bench beside hers (same side of the table, next place along)
-    seatNear: (seat) => { let b = null, bd = 3.2; for (const s of benches) { if (s.taken || s === seat) continue; const d = Math.hypot(s.x - seat.x, s.z - seat.z) + (s.heading !== seat.heading ? 1 : 0); if (d < bd) { bd = d; b = s; } } return b; },   // beside her, else across the table
+    seatNear: campusSeatNear,
   });
   bikes = PARKED.map(([e, n, b], i) => { const k = new Bike([0x1d1f24, 0x7a1f24, 0x1f3a5f, 0x2d4a2b, 0x1d1f24][i % 5]); const [x, z] = W(e, n); k.root.position.set(x, 0, z); k.root.rotation.y = Math.PI - b * Math.PI / 180; scene.add(k.root); return k; });
+  player.onSkid = (e) => { if (e === 'start') audio.screech(Math.min(1.2, 0.35 + player.speed * 0.1)); };
+  player.onSkidMark = (p, h, sp) => effects.skidMark(p, h, sp);
   player.onStep = (k) => { audio.step(k, world.onRoad(player.pos.x, player.pos.z) ? 'road' : 'grass'); effects.step(player); };
   cam = new ChaseCam(camera, world); cam.sens = 0.0024 * settings.sens; cam.invertY = settings.invertY;
   hud = new HUD(world);
@@ -176,7 +182,7 @@ async function load() {
   renderer.compile(scene, camera);
   renderer.render(scene, camera);
   set(1, 'Ready');
-  window.GAME = { THREE, Character, post, world, player, cam, npcs, nav, hud, marks, scene, renderer, camera, startChapter, game };
+  window.GAME = { THREE, Character, post, world, player, cam, npcs, nav, hud, marks, scene, renderer, camera, startChapter, game, get hall() { return hall; }, get effects() { return effects; }, get side() { return side; } };
 }
 
 // ---------------- game state ----------------
@@ -226,6 +232,8 @@ function startFree() {
 }
 
 // from the meeting on, Abhinav goes wherever Reet goes
+// the free bench beside hers (same side of the table, next place along), else across the table
+function campusSeatNear(seat) { let b = null, bd = 3.2; for (const s of benches) { if (s.taken || s === seat) continue; const d = Math.hypot(s.x - seat.x, s.z - seat.z) + (s.heading !== seat.heading ? 1 : 0); if (d < bd) { bd = d; b = s; } } return b; }
 function joinSidekick(sNpc) {
   npcs.story = npcs.story.filter((s) => s !== sNpc);
   for (const it of world.col.items) if (it.t === 'c' && it.x === sNpc.x && it.z === sNpc.z) it.r = 0;   // his standing spot stops blocking
@@ -235,7 +243,7 @@ function joinSidekick(sNpc) {
 // at a chapter start / free roam: with her if they have met (chapter 1 introduces him, so not before that scene)
 function placeSidekick() {
   const meetsHim = game.chapter >= 0 && CHAPTERS[game.chapter].stops.slice(game.stop).some((s) => s.npc?.role === 'arjun');
-  if (progress.metAbhinav && !meetsHim) side.spawn(player); else side.remove();
+  if ((progress.metAbhinav || game.free) && !meetsHim) side.spawn(player); else side.remove();
 }
 
 function currentStop() { return game.chapter >= 0 ? CHAPTERS[game.chapter].stops[game.stop] : null; }
@@ -261,6 +269,7 @@ async function arrive(st) {
   if (player.bike) { player.dismount(scene); cam.dist = 4.2; }
   game.busy = true; player.locked = true; hud.setRoute(null); hud.prompt(null);
   audio.checkpoint();
+  if (st.propose) { await proposal(st); player.locked = false; game.busy = false; return; }
   const sNpc = npcs.story.find((s) => s.stop === st);
   if (sNpc && st.npc.meet) { // scripted meeting: the place's clip first, then he walks up, handshake, talk
     if (st.clip) await cutscene(st.clip, st.name, st.sub);
@@ -282,6 +291,75 @@ async function arrive(st) {
   if (st.dialogue) await dialogue(st.dialogue, sNpc);
   if (sNpc) sNpc.c.play(sNpc.anim === 'Wave' ? 'Idle' : sNpc.anim, { fade: 0.4 });
   player.locked = !!player.seat; game.busy = false;
+}
+
+// ---------------- the finale: Abhinav asks her out ----------------
+// He stands in front of her with a rose; she gets Yes / No / Maybe. No and Maybe refuse to be clicked
+// (they dodge, shrink, and pop a joke); Yes grows each time. Only Yes ends it.
+const NO_JOKES = ['Error 404: “No” not found.', 'This button is under maintenance. Forever.', 'Abhinav’s heart.exe has stopped working. Please choose another button.',
+  'Nice try. The No button has gone to Bishu for chai.', 'Access denied. Ask the warden.', 'The No button failed its quiz and left the course.'];
+const MAYBE_JOKES = ['Maybe? In this economy? Pick again.', 'The professor says: be decisive. Cold call, Reet.', '“Maybe” is sold out at the mess today.',
+  'Maybe is just Yes with stage fright.', 'Abhinav will wait… but this button won’t.'];
+function roseFor(c) {
+  const g = new THREE.Group();
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.32, 6), new THREE.MeshStandardMaterial({ color: 0x2f6b2a, roughness: 0.7 })); stem.position.y = 0.16;
+  const bloom = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 10), new THREE.MeshStandardMaterial({ color: 0xb3122a, roughness: 0.5 })); bloom.scale.set(1, 1.2, 1); bloom.position.y = 0.34;
+  const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6), stem.material); leaf.scale.set(1.6, 0.3, 0.7); leaf.position.set(0.02, 0.2, 0);
+  g.add(stem, bloom, leaf);
+  const hand = c.bones?.mixamorigRightHand || c.bones?.RightHand;
+  if (hand) { c.root.updateMatrixWorld(true); const k = 1 / (hand.getWorldScale(new THREE.Vector3()).x || 1); g.scale.setScalar(k); g.position.set(0, 0.07 * k, 0.02 * k); hand.add(g); }
+  return g;
+}
+function chooseYes() {
+  return new Promise((resolve) => {
+    document.exitPointerLock?.(); hud.prompt(null);
+    const el = document.createElement('div'); el.id = 'propose';
+    el.innerHTML = `<div class="pbox"><div class="pq">Will you be my girlfriend?</div><div class="pbtns"><button data-a="yes" class="yes">Yes</button><button data-a="no" class="no">No</button><button data-a="maybe" class="maybe">Maybe</button></div><div class="pjoke"></div></div>`;
+    document.body.appendChild(el); requestAnimationFrame(() => el.classList.add('show'));
+    const yes = el.querySelector('.yes'), joke = el.querySelector('.pjoke'); let tries = 0, ys = 1;
+    const dodge = (b) => { const box = el.querySelector('.pbtns').getBoundingClientRect(); b.style.transform = `translate(${(Math.random() - 0.5) * box.width * 0.8}px, ${(Math.random() - 0.5) * 90}px) scale(${Math.max(0.35, 1 - tries * 0.16)})`; };
+    const refuse = (b, kind) => {
+      tries++; audio.ui(); const L = kind === 'no' ? NO_JOKES : MAYBE_JOKES; joke.textContent = L[(tries - 1) % L.length];
+      joke.classList.remove('pop'); void joke.offsetWidth; joke.classList.add('pop');
+      ys = Math.min(2.2, ys + 0.18); yes.style.transform = `scale(${ys})`; dodge(b);
+      if (tries >= 5) for (const x of el.querySelectorAll('.no,.maybe')) { x.classList.add('gone'); }
+    };
+    el.addEventListener('pointerover', (e) => { const b = e.target.closest('.no,.maybe'); if (b && !IS_TOUCH && Math.random() < 0.6) dodge(b); });
+    el.addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.a === 'yes') { el.classList.remove('show'); setTimeout(() => el.remove(), 400); resolve(); return; }
+      refuse(b, b.dataset.a);
+    });
+    game.choosing = el;
+  }).finally(() => { game.choosing = null; });
+}
+async function proposal(st) {
+  // him: the sidekick if he is with her, else he walks in for the scene
+  const usedSide = !!(side?.c && side.mode !== 'off');
+  if (!usedSide) side.spawn(player);
+  side.leaveBike?.(); side.leaveSeat?.();
+  side.wait = true; side.talkT = 0;
+  const h = player.heading, fx = Math.sin(h), fz = Math.cos(h);
+  side.pos.set(player.pos.x + fx * 1.25, 0, player.pos.z + fz * 1.25); side.heading = h + Math.PI; side.place();
+  const rose = roseFor(side.c);
+  // two-shot from the side, a little low
+  const rx = Math.cos(h), rz = -Math.sin(h), mx = player.pos.x + fx * 0.62, mz = player.pos.z + fz * 0.62;
+  cam.cine = { pos: new THREE.Vector3(mx + rx * 2.7, 1.45, mz + rz * 2.7), at: new THREE.Vector3(mx, 1.3, mz), k: 2.2 };
+  player.char.play('Idle', { fade: 0.3 });
+  if (st.dialogue) await dialogue(st.dialogue, side);
+  side.c.play('Interact', { fade: 0.3 }); side.anim = 'Interact';   // holds the rose out
+  hud.subtitle('Abhinav', 'Reet… will you be my girlfriend?'); audio.talk();
+  await chooseYes();
+  hud.subtitle(null);
+  audio.complete(); effects.celebrate(player.pos); effects.celebrate(side.c.root.position);
+  player.lockAnim = true; player.char.play('Jump', { once: true, fade: 0.15 }); side.c.play('Jump', { once: true, fade: 0.15 }); side.anim = '';
+  await wait(1100);
+  const end = st.after || [['Abhinav', 'YES?! Wait, really? Okay. Okay okay okay.'], ['You', 'You can breathe now, Abhinav.'], ['Abhinav', 'Chai at Bishu. Every day. Forever. Deal?'], ['You', 'Deal.']];
+  player.lockAnim = false; await dialogue(end, side);
+  player.char.play('Dance', { fade: 0.3 }); side.c.play('Dance', { fade: 0.3 }); side.anim = 'Dance'; player.lockAnim = true;
+  await wait(3200);
+  player.lockAnim = false; player.char.play('Idle', { fade: 0.4 });
+  rose.removeFromParent(); side.wait = false; cam.cine = null; cam.snapBehind(player);
 }
 
 let reaching = false; // a stop with no dialogue resolves after a microtask: don't count it twice meanwhile
@@ -310,7 +388,7 @@ function chapterComplete() {
     if (game.state !== 'play') return;
     if (next < CHAPTERS.length) panel(`<h2>${ch.title}: done</h2><p>${ch.outro}</p><div class="menu">
       <button data-go="next" class="primary">Next: ${CHAPTERS[next].title}</button><button data-go="free">Keep exploring (free roam)</button><button data-go="title">Title screen</button></div>`, { next });
-    else panel(`<h2>The end</h2><p>You walked the whole campus, gate to river and back. Free roam is open, and every clip can be replayed from the map spots.</p><div class="menu">
+    else panel(`<h2>The end ♥</h2><p>She said yes (she did not really have a choice). That is where Reet and Abhinav’s story ends, for now. Free roam is open: ride, sit, chat with him (T), and every clip can be replayed from the map spots.</p><div class="menu">
       <button data-go="free" class="primary">Free roam</button><button data-go="title">Title screen</button></div>`);
   }, 6800);
   game.chapter = -1;
@@ -411,7 +489,7 @@ function chaptersPanel() {
 function controlsPanel() {
   const rows = IS_TOUCH
     ? [['Move', 'Left stick'], ['Look', 'Drag on the right side'], ['Run', 'RUN button (hold)'], ['Jump', 'JUMP'], ['Talk / watch, ride a cycle', 'E'], ['Menu', '☰']]
-    : [['Move', 'W A S D or arrow keys'], ['Look', 'Mouse (click the game first)'], ['Run', 'Hold Shift'], ['Walk / run by default', 'C'], ['Day / night', 'N or the ☾ button'], ['Jump', 'Space'], ['Talk / watch / skip', 'E'], ['Get on / off a cycle', 'F'], ['Map', 'M'], ['Pause', 'Esc']];
+    : [['Move', 'W A S D or arrow keys'], ['Look', 'Mouse (click the game first)'], ['Run', 'Hold Shift'], ['Walk / run by default', 'C'], ['Day / night', 'N or the ☾ button'], ['Jump (on a cycle: skid)', 'Space'], ['Talk / watch / skip', 'E'], ['Type to Abhinav', 'T'], ['Get on / off a cycle', 'F'], ['Cycle backwards', 'S or down arrow from a stop'], ['Map', 'M'], ['Pause', 'Esc']];
   panel(`<h2>Controls</h2>${rows.map(([a, b]) => `<div class="row"><b>${a}</b><span>${b}</span></div>`).join('')}<div class="menu"><button data-go="back" class="back">Back</button></div>`);
 }
 
@@ -484,6 +562,11 @@ async function enterHall(door = doors[0]) {
   player.col = hall.col; player.groundAt = hall.groundAt; cam.col = hall.camCol; cam.groundAt = hall.groundAt; cam.ceilAt = hall.ceilAt || null;
   player.place(hall.entry.x, hall.entry.z, hall.entry.bearing); cam.dist = hall.camDist ?? 3.6; cam.snapBehind(player);
   activeScene = hall.scene; inside = true; nearBike = null; game.replay = null;
+  // Abhinav comes in with her where the interior takes him (the auditorium); elsewhere he has his own place in the scene
+  if (side?.active && hall.takesSidekick) {
+    side.setWorld(hall.scene, { groundAt: hall.groundAt, seatNear: (s) => hall.seatBeside?.(s) }); side.aisle = (s) => hall.aisleBeside(s); side.snapBeside(player); side.indoors = true;
+    hall.sidekickIn?.(true);
+  }
   post?.setIndoor(true); renderer.toneMappingExposure = 1.0; audio.indoor(true);
   $('minimap-wrap').style.visibility = 'hidden';
   cam.update(0.016, player); renderer.compile(hall.scene, camera);
@@ -499,11 +582,12 @@ async function leaveHall() {
   if (player.dancing) stopDance();
   stopChat(); if (hall.mode && hall.mode !== 'solo') { hall.setMode('solo', player); audio.party?.(false); }
   scene.add(player.root);
+  if (side?.indoors) { side.setWorld(scene, { groundAt: (x, z) => world.stepAt(x, z), seatNear: campusSeatNear }); side.aisle = null; side.indoors = false; hall.sidekickIn?.(false); }
   player.col = world.col; player.groundAt = world.stepAt; player.floor = 0; cam.col = world.col; cam.groundAt = world.stepAt; cam.ceilAt = null;
   activeScene = scene; inside = false; hallNear = null;
   post?.setIndoor(false); setNight(!!settings.night); audio.indoor(false);
   $('minimap-wrap').style.visibility = '';
-  const [x, z, b] = curDoor.out; player.place(x, z, b); cam.dist = 4.2; cam.snapBehind(player); cam.update(0.016, player);
+  const [x, z, b] = curDoor.out; player.place(x, z, b); side?.snap(player); cam.dist = 4.2; cam.snapBehind(player); cam.update(0.016, player);
   world.followSun(player.pos); world.shadowJump = true;
   player.locked = false; game.busy = false;
   await fade(false);
@@ -557,7 +641,7 @@ function updateSeat(dt) {
     if (s.t >= s.dur) {
       seatAnim = { mode: 'settle', t: 0, seat: s.seat, from: player.seatLift };
       const [ox, oz] = rot(s.seat.heading, 0, -0.01); player.pos.set(s.seat.x - ox, 0, s.seat.z - oz);
-      player.char.play(s.seat.clip, { fade: 0.3 }); player.holdProp(s.seat.clip === 'SitTea' ? 'chai' : s.seat.prop); game.busy = false;
+      player.char.play(s.seat.clip, { fade: 0.3 }); player.holdProp(s.seat.prop !== undefined ? s.seat.prop : s.seat.clip === 'SitTea' ? 'chai' : null); game.busy = false;
       if (inside && s.seat.scene && !s.seat.introDone) { const L = hall.lines?.('intro', s.seat); if (L) { s.seat.introDone = true; startChat(L, { view: hall.introView?.(s.seat), seat: s.seat }); } }
       hud.prompt(`<kbd>${IS_TOUCH ? 'ACT' : 'E'}</kbd> stand up &nbsp; <kbd>${IS_TOUCH ? 'PHONE' : 'Q'}</kbd> phone &nbsp; mouse to look around`); setTimeout(() => { if (player.seat && !game.busy) hud.prompt(null); }, 4500);
     }
@@ -574,7 +658,7 @@ function updateSeat(dt) {
 }
 // ---------------- indoor scenes: lines that play out while she carries on, dancing, switching a room's scene ----------------
 // chat: [[speaker, text], ...] shown one after another on simulation time; view: a camera shot held while they play
-let chat = null, chatWait = 8, chatAmb = 0;
+let chat = null, chatWait = 8, chatAmb = 0, sideClap = 0;
 function startChat(lines, { view = null, seat = null, ambient = false } = {}) {
   stopChat();
   chat = { lines, i: -1, t: 0, seat, ambient };
@@ -609,7 +693,7 @@ function stopDance() {
   if (!player.dancing) return;
   player.dancing = false; player.locked = false; player.lockAnim = false; player.char.play('Idle', { fade: 0.3 }); hallNear = null;
 }
-const SCENE_TITLES = { chill: ['Night in with Abhinav', 'A series on the laptop, smokes and gossip. Sit on the bed beside him (E).'], party: ['Room party, MDP', 'The gang is here. E to dance; the speaker by the bed ends it.'], solo: ['Your room, MDP Residence', 'Back to normal. The laptop and the speaker start a scene again.'] };
+const SCENE_TITLES = { chill: ['Night in with Abhinav', 'A series on the laptop, smokes and gossip. Sit on the bed beside him (E).'], party: ['Room party, Mother Teresa', 'The gang is here. E to dance; the speaker by the bed ends it.'], solo: ['Your room, Mother Teresa Residence', 'Back to normal. The laptop and the speaker start a scene again.'] };
 async function switchMode(m) {
   if (!hall.setMode || game.busy) return;
   game.busy = true; player.locked = true; hud.prompt(null); hallNear = null;
@@ -624,6 +708,44 @@ async function switchMode(m) {
   const [title, sub] = SCENE_TITLES[m]; hud.banner(title, sub, '', 3600);
 }
 
+// ---------------- talking to Abhinav: she types, he answers (talk.js: a hand-written bank, no AI) ----------------
+const talk = new AbhinavTalk();
+let talkQ = [];   // timed steps on simulation time: her line, then his answer
+// who is "Abhinav" right here: the sidekick if he is close, or the Abhinav that belongs to the interior's scene
+function abhinavHere() {
+  if (side?.active && side.c.root.visible && (!inside || side.indoors) && side.c.root.getWorldPosition(new THREE.Vector3()).distanceTo(player.root.getWorldPosition(new THREE.Vector3())) < 9) return { kind: 'side' };
+  const a = inside && hall?.abhinav; if (a?.root.visible) return { kind: 'scene', c: a };
+  return null;
+}
+function openTalk() {
+  const who = abhinavHere();
+  if (!who) { hud.prompt('Abhinav is not around'); setTimeout(() => hud.prompt(null), 1400); return; }
+  let box = $('talkbox');
+  if (!box) {
+    box = document.createElement('form'); box.id = 'talkbox';
+    box.innerHTML = '<b>Say to Abhinav</b><input maxlength="140" autocomplete="off" placeholder="Type and press Enter (Esc to close)"><button type="submit">Send</button>';
+    document.body.appendChild(box);
+    const inp = box.querySelector('input');
+    box.addEventListener('submit', (e) => { e.preventDefault(); const v = inp.value.trim(); inp.value = ''; if (v) sayToAbhinav(v); });
+    inp.addEventListener('keydown', (e) => { if (e.code === 'Escape') { e.stopPropagation(); closeTalk(); } });
+  }
+  box.classList.add('show'); keys.clear(); document.exitPointerLock?.(); setTimeout(() => box.querySelector('input').focus(), 0);
+}
+function closeTalk() { const box = $('talkbox'); if (box) { box.classList.remove('show'); box.querySelector('input').blur(); } }
+function sayToAbhinav(text) {
+  const who = abhinavHere(); if (!who) return closeTalk();
+  stopChat(); chatWait = 25;   // the scene's own lines hold off while they talk
+  hud.subtitle('You', text); audio.talk();
+  const ctx = { place: inside ? (hall.title || '') : (hud.areaName || ''), night: !!settings.night, part: settings.night ? 'night' : ['morning', 'afternoon', 'evening'][Math.floor(Math.random() * 3)], riding: !!player.bike, seated: !!player.seat, stop: (!game.free && currentStop()?.name) || '' };
+  const r = talk.reply(text, ctx);
+  talkQ = [{ t: 0.9 + Math.min(1.2, text.length * 0.02), fn: () => {
+    hud.subtitle('Abhinav', r.text); audio.talk();
+    if (who.kind === 'side') { side.talkT = 2.2 + r.text.length * 0.045; if (r.act === 'wait') side.wait = true; if (r.act === 'follow') side.wait = false; }
+    else hall.speak?.('Abhinav', true);
+  } }, { t: 2.6 + r.text.length * 0.05, fn: () => { hud.subtitle(null); if (who.kind === 'scene') hall.speak?.('Abhinav', false); } }];
+}
+function updateTalk(dt) { if (!talkQ.length) return; talkQ[0].t -= dt; if (talkQ[0].t <= 0) talkQ.shift().fn(); }
+
 // Bishu: the benches either side of each table (the pergola's frame is centred on landm.bishuTables)
 let benches = [], nearBench = null;
 function buildBenches() {
@@ -635,14 +757,19 @@ function buildBenches() {
   }
 }
 function freeBench(x, z, maxD = 1.3) { let b = null, bd = maxD; for (const s of benches) { if (s.taken) continue; const d = Math.hypot(s.x - x, s.z - z); if (d < bd) { bd = d; b = s; } } return b; }
+// her own eyes on the phone: the camera sits just in front of her face and looks down at the screen
 function phoneView() {
-  const h = player.heading, f = new THREE.Vector3(Math.sin(h), 0, Math.cos(h)), right = new THREE.Vector3(-Math.cos(h), 0, Math.sin(h));
-  player.root.updateMatrixWorld(true);
-  const hb = player.char.bones.Head || player.char.bones.mixamorigHead, head = hb ? hb.getWorldPosition(new THREE.Vector3()) : player.root.position.clone().setY(player.root.position.y + 1.2);
-  // in front of her and a little to her right, just over the row ahead: her face, her hands and the lit screen
-  const pos = head.clone().addScaledVector(f, 1.3).addScaledVector(right, 0.55); pos.y += 0.22;
-  const at = head.clone().addScaledVector(f, 0.1); at.y -= 0.3;
-  return { pos, at, k: 3, free: true };
+  const eye = new THREE.Vector3(), ph = new THREE.Vector3(), d = new THREE.Vector3();
+  const follow = (c) => {
+    player.root.updateMatrixWorld(true);
+    const hb = player.char.bones.Head || player.char.bones.mixamorigHead, h = player.heading, f = d.set(Math.sin(h), 0, Math.cos(h));
+    if (hb) hb.getWorldPosition(eye); else eye.copy(player.root.position).setY(player.root.position.y + 1.2);
+    eye.y += 0.09; eye.addScaledVector(f, 0.09);   // the head bone sits at the base of the skull: up and forward to the eyes
+    const p = player.props?.phone; if (p?.visible) ph.copy(p.position); else ph.copy(eye).addScaledVector(f, 0.35).setY(eye.y - 0.3);
+    c.pos.copy(eye).addScaledVector(d.subVectors(ph, eye).normalize(), 0.02); c.at.copy(ph); c.at.y += 0.015;
+  };
+  const c = { pos: new THREE.Vector3(), at: new THREE.Vector3(), k: 6, free: true, fov: 47, near: 0.04, follow };
+  follow(c); return c;
 }
 function togglePhone() {
   if (!player.seat || player.seat.direct || seatAnim?.mode === 'down' || seatAnim?.mode === 'up' || game.busy) return;
@@ -691,6 +818,8 @@ function toggleBike() {
 
 // ---------------- input ----------------
 addEventListener('keydown', (e) => {
+  if (e.target?.closest?.('input,textarea')) return;   // typing in a box (the chat with Abhinav, the co-op form)
+  if (e.code === 'KeyT' && game.state === 'play' && !game.busy) { e.preventDefault(); openTalk(); return; }
   if (e.repeat && e.code !== 'KeyW') { keys.add(e.code); return; }
   keys.add(e.code);
   if (e.code === 'Escape' || e.code === 'KeyP') { if (game.state === 'map') openMap(false); else if (game.state === 'play') pause(true); else if (game.state === 'paused') pause(false); }
@@ -750,6 +879,7 @@ if (IS_TOUCH) {
   btn('t-jump', () => { touch.jump = true; });
   btn('t-sprint', () => { touch.sprint = true; }, () => { touch.sprint = false; });
   btn('t-phone', () => togglePhone());
+  btn('t-talk', () => { if (game.state === 'play' && !game.busy) openTalk(); });
   btn('t-act', () => { if (game.state === 'play' && !game.busy && game.replay && !inside && !hallNear && !player.seat) { const st = game.replay; game.replay = null; arrive(st); } else if (player.bike || nearBike) toggleBike(); else dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' })); });
   btn('t-menu', () => { if (game.state === 'play') pause(true); });
 }
@@ -823,14 +953,16 @@ function step(dt) {
   if (Math.hypot(input.mx, input.mz) > 1) { const l = Math.hypot(input.mx, input.mz); input.mx /= l; input.mz /= l; }
   if (game.state === 'play' || game.state === 'cutscene' || game.state === 'title') {
     player.update(dt, input);
-    side?.update(dt, player, { inside, busy: game.busy && !player.seat });
+    side?.update(dt, player, { inside: inside && !side.indoors, busy: game.busy && !player.seat });
     coop.update(dt, player, inside ? curDoor?.key || 'inside' : 'campus', activeScene);
     if (!inside) { npcs.update(dt, player, camera); meeting?.update(dt); }
     else if (hall.update(dt, player.pos, player) === 'applause') {
       audio.applause(4);
       if (player.seat && !game.busy && !seatAnim) { player.char.play('SitClap', { fade: 0.35 }); seatAnim = { mode: 'clap', t: 0, seat: player.seat, from: player.seatLift }; }
+      if (side?.indoors && side.mode === 'seat' && !sideClap) { side.play('SitClap'); side.c.root.position.y -= CLIP_HIP.SitClap - CLIP_HIP.SitIdle; sideClap = 4.2; }
     }
-    updateSeat(dt); updateChat(dt);
+    updateSeat(dt); updateChat(dt); updateTalk(dt);
+    if (sideClap > 0 && (sideClap -= dt) <= 0) { sideClap = 0; if (side?.mode === 'seat') { side.play('SitIdle'); side.c.root.position.y += CLIP_HIP.SitClap - CLIP_HIP.SitIdle; } }
     if (player.dancing && Math.hypot(input.mx, input.mz) > 0.1) stopDance();
   }
   // she glances where the camera looks (or at whatever a scene points her to), less so when running
@@ -946,11 +1078,13 @@ window.__XLRI__ = {
   hall(on = true, key = 'tata') { return on ? enterHall(doors.find((d) => d.key === key)) : leaveHall(); },
   doors() { return doors.map((d) => ({ key: d.key, at: [+d.x.toFixed(2), +(-d.z).toFixed(2)], out: d.out })); },
   hallState() { return { inside, level: hall?.level, place: seatPlace(), seatAnim: seatAnim?.mode || null, task: currentStop()?.task?.sit || null, seated: !!player.seat, near: hallNear, phase: hall?.phase, people: hall?.people.length, seats: hall?.seats.length, floor: +player.floor.toFixed(2), y: +player.y.toFixed(2) }; },
-  hallTeleport(x, z, bearing = 0) { player.place(x, z, bearing); cam.snapBehind(player); cam.update(0.016, player); },
+  hallTeleport(x, z, bearing = 0) { player.place(x, z, bearing); cam.snapBehind(player); cam.update(0.016, player); if (side?.indoors) side.snapBeside(player); },
   phone() { togglePhone(); return player.phoneOn; },
   roomMode(m) { return switchMode(m); },
   dance(on = true) { if (on) startDance(); else stopDance(); return !!player.dancing; },
   chat() { return chat ? { line: chat.lines[chat.i], i: chat.i, n: chat.lines.length } : null; },
+  say(text) { sayToAbhinav(text); return !!abhinavHere(); },
+  talkReply(text) { return talk.reply(text, { place: hud.areaName || '', night: false, part: 'morning' }); },
   hallApplause() { if (hall) hall.next = hall.t; },
   sit() { if (!inside) return false; const s = hall.nearestSeat(player.pos.x, player.pos.z, 3); if (s) sitDown(s); return !!s; },
   stand() { standUp(); },

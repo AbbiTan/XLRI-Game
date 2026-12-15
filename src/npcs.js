@@ -77,7 +77,7 @@ export class NPCs {
     const look = npc.role === 'guard' ? GUARD_LOOK : npc.role === 'professor' ? { skin: '#8d5a3b', hair: '#3b3b3b', Black: '#2b3346', Shirt: '#e8eef5' } : null;
     const c = new Character(npc.model, { ...(look ? { look } : {}), ...(npc.height ? { height: npc.height } : {}) });
     const [x, z] = W(...npc.at);
-    c.root.position.set(x, 0, z); c.root.rotation.y = bearingToHeading(npc.face || 0);
+    c.root.position.set(x, this.world.stepAt(x, z), z); c.root.rotation.y = bearingToHeading(npc.face || 0);   // on a porch or step, stand on it
     c.play(npc.anim || 'Idle'); this.scene.add(c.root);
     const s = { c, x, z, stop, base: c.root.rotation.y, anim: npc.anim || 'Idle' };
     this.story.push(s); this.world.col.addCircle(x, z, 0.35);
@@ -195,6 +195,12 @@ export class NPCs {
   }
 
   update(dt, player, camera) {
+    // standing and sitting groups, guards and story NPCs stand on porches and steps (the steps exist once the landmarks are built)
+    if (!this.grounded && this.world.steps?.length) {
+      this.grounded = true;
+      for (const g of this.groups) g.c.root.position.y = this.world.stepAt(g.x, g.z) + (g.kind === 'sit' ? -0.02 : 0);
+      for (const s of this.story) s.c.root.position.y = this.world.stepAt(s.x, s.z);
+    }
     const px = player.pos.x, pz = player.pos.z;
     const nodes = this.nav.nodes;
     if (this.crowd) this.updateWalkers(dt, px, pz);

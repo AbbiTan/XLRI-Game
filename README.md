@@ -12,10 +12,11 @@ A third-person walk around XLRI Jamshedpur in the browser. Walk the campus tour 
 | Look | mouse (click the game first) | drag on the right side |
 | Sprint | hold Shift | RUN |
 | Walk / jog | C | |
-| Jump | Space | JUMP |
+| Jump (on a cycle: skid) | Space | JUMP |
 | Talk, watch a clip, skip | E | E |
-| Get on / off a parked cycle (gate, Bishu, hostels) | F | E |
-| Go inside (Tata Auditorium, LC2 classroom, your room in MDP Residence); sit, lie down, get up | E | E |
+| Get on / off a parked cycle (gate, Bishu, hostels); back from a stop rolls it backwards | F | E |
+| Type a message to Abhinav (he answers) | T | TALK |
+| Go inside (Tata Auditorium, LH1 in LC1, the mess at Fr Enright, your room in Mother Teresa, the MDP guest room); sit, lie down, get up | E | E |
 | Map | M | |
 | Pause | Esc | ☰ |
 

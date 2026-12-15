@@ -103,6 +103,21 @@ export class Effects {
     this.dust.emitter.position.set(x, 0.05, z); this.dustT = 0.08; this.dustRate = 110 * amount;
   }
 
+  // cycle skid: a dark rubber streak under the back tyre and a spray of dust
+  skidMark(p, heading, speed) {
+    if (!this.marks) {
+      const N = 600, geo = new THREE.PlaneGeometry(0.05, 0.16); geo.rotateX(-Math.PI / 2);
+      const m = new THREE.MeshBasicMaterial({ color: 0x15130f, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+      this.marks = new THREE.InstancedMesh(geo, m, N); this.marks.count = 0; this.marks.frustumCulled = false; this.marks.renderOrder = 2;
+      this.marks.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.markI = 0; this.scene.add(this.marks);
+      this._mo = new THREE.Object3D();
+    }
+    const o = this._mo; o.position.set(p.x, p.y + 0.012, p.z); o.rotation.set(0, heading, 0); o.updateMatrix();
+    this.marks.setMatrixAt(this.markI, o.matrix); this.markI = (this.markI + 1) % 600;
+    this.marks.count = Math.max(this.marks.count, this.markI === 0 ? 600 : this.markI); this.marks.instanceMatrix.needsUpdate = true;
+    this.dust.emitter.position.set(p.x, p.y + 0.05, p.z); this.dustT = 0.06; this.dustRate = 40 + speed * 22;
+  }
+
   celebrate(pos) {
     this.confetti.emitter.position.set(pos.x, 1.2, pos.z); this.confetti.restart(); this.confetti.play();
   }

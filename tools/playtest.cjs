@@ -137,6 +137,38 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); if (!
   const ab3 = await X(() => __XLRI__.sidekick());
   check('Abhinav follows and rides pillion', ab1.anim === 'Walk' && ab1.gap < 4 && ab2.mode === 'bike' && ab2.anim === 'SitIdle' && ab2.gap < 1.2 && ab3.mode === 'follow',
     `walking ${ab1.gap} m behind, then ${ab2.mode}/${ab2.anim}, then ${ab3.mode}`);
+  // typed chat: Abhinav answers what she types (scripted), and "wait here" makes him stay
+  const t1 = await X(() => __XLRI__.talkReply('what year are you in?')), t2 = await X(() => __XLRI__.talkReply('hey abhinav, chai at bishu?')), t3 = await X(() => __XLRI__.talkReply('wait here'));
+  check('typed chat with Abhinav', /first year/i.test(t1.text) && !!t2.text && t3.act === 'wait', `"${t1.text}" / "${t2.text}" / act ${t3.act}`);
+
+  // cycle: back from a stop rolls it backwards (no U-turn); Space at speed skids it; it cannot ride up steps
+  const cy = await X(() => {
+    __XLRI__.sidekick(false); __XLRI__.bike(false); __XLRI__.teleport(24, -305, 0); __XLRI__.bike(true);
+    const P = GAME.player, h0 = P.heading, z0 = P.pos.z;
+    __XLRI__.input({ fx: -1 }); __XLRI__.advance(2.5); const back = { dz: P.pos.z - z0, dh: Math.abs(P.heading - h0), v: P.speed };
+    __XLRI__.input({ fx: 1, sprint: true }); __XLRI__.advance(4); const v0 = P.speed;
+    __XLRI__.input({ fx: 1, sprint: true, jump: true }); __XLRI__.advance(0.05); const sk = !!P.skid; __XLRI__.input({ fx: 0, sprint: false, jump: false }); __XLRI__.advance(2.5);
+    const s = GAME.world.steps.find((q) => q.top >= 0.14 && q.top < 0.6), T = GAME.THREE, m = s.inv.clone().invert();
+    const out = new T.Vector3(s.cx, 0, s.cz + s.hd + 5).applyMatrix4(m), c = new T.Vector3(s.cx, 0, s.cz).applyMatrix4(m);
+    P.pos.set(out.x, 0, out.z); P.heading = Math.atan2(c.x - out.x, c.z - out.z); P.speed = 0; P.y = 0; let maxY = 0;
+    for (let k = 0; k < 80; k++) { const dx = c.x - P.pos.x, dz = c.z - P.pos.z, l = Math.hypot(dx, dz) || 1; P.update(0.05, { mx: dx / l, mz: dz / l }); maxY = Math.max(maxY, P.y); }
+    __XLRI__.bike(false); return { back, v0, sk, after: P.speed, maxY, ground: GAME.world.stepAt(P.pos.x, P.pos.z) };
+  });
+  check('cycle reverses, skids, stays off steps', cy.back.v < -0.5 && cy.back.dh < 0.05 && Math.abs(cy.back.dz) > 0.3 && cy.sk && cy.v0 > 5 && cy.maxY < 0.01 && cy.ground < 0.01,
+    `back ${cy.back.v.toFixed(2)} m/s (turned ${cy.back.dh.toFixed(2)}), skid ${cy.sk} from ${cy.v0.toFixed(1)} m/s, on steps y ${cy.maxY}`);
+
+  // the mess: Abhinav's table, sit across from him, the intro lines start; the MDP guest room opens
+  await X(() => __XLRI__.hall(true, 'mess')); await p.waitForFunction(() => __XLRI__.hallState().inside, null, { timeout: 30000 });
+  await X(() => { __XLRI__.hallTeleport(-5.9, -2.62, 90); __XLRI__.advance(0.2); __XLRI__.sit(); });
+  for (let i = 0; i < 16; i++) await X(() => __XLRI__.advance(0.25));
+  const ms = await X(() => ({ s: __XLRI__.hallState(), chat: __XLRI__.chat(), anim: __XLRI__.state().anim }));
+  await X(() => __XLRI__.hall(false)); await p.waitForFunction(() => !__XLRI__.hallState().inside, null, { timeout: 30000 }); await p.waitForTimeout(400);
+  await X(() => __XLRI__.hall(true, 'hotel')); await p.waitForFunction(() => __XLRI__.hallState().inside, null, { timeout: 30000 });
+  const ht = await X(() => __XLRI__.hallState());
+  await X(() => __XLRI__.hall(false)); await p.waitForFunction(() => !__XLRI__.hallState().inside, null, { timeout: 30000 }); await p.waitForTimeout(400);
+  check('mess lunch with Abhinav, MDP guest room', ms.s.seated && ms.s.place === 'mess' && /Sit/.test(ms.anim) && !!ms.chat && ht.seats === 3,
+    `seated ${ms.anim}, line "${ms.chat?.line?.[1] || ''}", guest room seats ${ht.seats}`);
+
   check('no console or page errors', errs.length === 0, errs.slice(0, 5).join(' | '));
   fs.writeFileSync(`${OUT}/report.json`, JSON.stringify({ quality: q, when: new Date().toISOString(), worst, results, errors: errs }, null, 2));
   console.log(failed ? `${failed} check(s) failed` : 'all checks passed');

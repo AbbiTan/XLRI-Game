@@ -126,3 +126,24 @@ body.touch #minimap-wrap{right:calc(18px + env(safe-area-inset-right));top:calc(
   backdrop-filter:blur(4px);box-shadow:0 2px 10px rgba(0,0,0,.35);transition:transform .15s,background .15s}
 #daynight:hover{transform:scale(1.08);background:rgba(30,38,60,.7)}
 body.touch #daynight{right:160px;top:110px}
+#talkbox{position:absolute;left:50%;bottom:64px;transform:translateX(-50%);display:none;gap:8px;align-items:center;z-index:30;
+  background:rgba(14,16,20,.82);border:1px solid rgba(255,255,255,.18);border-radius:12px;padding:8px 10px;backdrop-filter:blur(6px);font:14px/1.2 system-ui,sans-serif;color:#eee}
+#talkbox.show{display:flex}
+#talkbox b{color:var(--accent2,#ffd166);white-space:nowrap}
+#talkbox input{width:min(460px,56vw);padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;font:15px system-ui,sans-serif;outline:none}
+#talkbox button{padding:8px 12px;border-radius:8px;border:0;background:#e0a030;color:#111;font-weight:700;cursor:pointer}
+
+/* the finale: Yes / No / Maybe */
+#propose { position: fixed; inset: 0; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 12vh; z-index: 60; pointer-events: none; opacity: 0; transition: opacity .4s; }
+#propose.show { opacity: 1; pointer-events: auto; }
+#propose .pbox { background: rgba(20, 16, 22, .82); border: 1px solid rgba(255, 180, 200, .35); border-radius: 18px; padding: 22px 28px 18px; min-width: min(520px, 90vw); text-align: center; box-shadow: 0 10px 40px rgba(0,0,0,.45); backdrop-filter: blur(6px); }
+#propose .pq { font: 800 26px/1.2 system-ui, "Segoe UI", sans-serif; color: #ffd6e2; margin-bottom: 18px; }
+#propose .pbtns { display: flex; gap: 18px; justify-content: center; align-items: center; min-height: 70px; position: relative; }
+#propose button { font: 700 18px system-ui, "Segoe UI", sans-serif; border: 0; border-radius: 12px; padding: 12px 26px; cursor: pointer; transition: transform .25s cubic-bezier(.3,1.6,.5,1), opacity .3s; }
+#propose .yes { background: #e0245e; color: #fff; box-shadow: 0 0 22px rgba(224, 36, 94, .6); }
+#propose .no { background: #3a3f4a; color: #ddd; }
+#propose .maybe { background: #5a5040; color: #eee; }
+#propose .gone { opacity: 0; pointer-events: none; transform: scale(0) !important; }
+#propose .pjoke { min-height: 26px; margin-top: 16px; font: 600 16px system-ui, sans-serif; color: #ffe08a; }
+#propose .pjoke.pop { animation: pjoke .45s cubic-bezier(.3,1.8,.5,1); }
+@keyframes pjoke { from { transform: scale(.4) rotate(-6deg); opacity: 0; } to { transform: none; opacity: 1; } }

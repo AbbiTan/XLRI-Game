@@ -81,7 +81,7 @@ export class Hall {
     this.door = HALL_DOOR; this.entry = { x: HALL_DOOR.x, z: HALL_DOOR.z - 2.4, bearing: 0 };
     this.title = 'Tata Auditorium'; this.sub = 'The induction talk has started. Find a seat, or press E at the doors to leave.';
     this.exitLabel = 'leave the auditorium';
-    this.seats = []; this.people = []; this.mixers = [];
+    this.seats = []; this.people = []; this.mixers = []; this.takesSidekick = true;   // Abhinav walks in with her
     this.t = 0; this.phase = 'talk'; this.next = 14 + Math.random() * 8;
     this.build();
   }
@@ -312,19 +312,30 @@ export class Hall {
       this.people.push(c); return c;
     };
     // fill the front and middle rows more than the back, the centre block more than the sides
-    for (const s of this.seats.filter((q) => q.level === 'balcony' && Math.random() < 0.05)) { s.taken = true; person(pick(AUDIENCE), s.x, s.y, s.z, Math.PI, Math.random() < 0.3 ? 'SitTalk' : 'SitIdle', undefined, false); }
-    const free = this.seats.filter((s) => s.row < 18);
+    for (const s of this.seats.filter((q) => q.level === 'balcony' && Math.random() < 0.05 + n / 2600)) { s.taken = true; person(pick(AUDIENCE), s.x, s.y, s.z, Math.PI, Math.random() < 0.3 ? 'SitTalk' : 'SitIdle', undefined, false); }
+    const free = this.seats.filter((s) => s.row < 100);
     for (let i = 0; i < n && free.length; i++) {
-      let s; for (let tries = 0; tries < 20; tries++) { s = free[Math.floor(Math.random() * free.length)]; if (Math.random() < 1.15 - s.row / 18 - Math.abs(s.x) / 30) break; }
+      let s; for (let tries = 0; tries < 20; tries++) { s = free[Math.floor(Math.random() * free.length)]; if (Math.random() < 1.25 - s.row / 30 - Math.abs(s.x) / 34) break; }
       if (s.taken) { i--; free.splice(free.indexOf(s), 1); continue; }
       s.taken = true; free.splice(free.indexOf(s), 1);
       person(pick(AUDIENCE), s.x, s.y, s.z, Math.PI, Math.random() < 0.3 ? 'SitTalk' : 'SitIdle', undefined, false);
     }
     // Arjun found a seat in the centre block, sixth row
     const aj = this.seats.find((s) => s.row === 5 && Math.abs(s.x - 0.275) < 0.1) || this.seats[200];
-    aj.taken = true; this.arjun = person('Hero_Arjun', aj.x, aj.y + 0.06, aj.z, Math.PI, 'SitIdle', { height: 1.76 }, false);
+    aj.taken = true; this.ajSeat = aj; this.arjun = person('Hero_Arjun', aj.x, aj.y + 0.06, aj.z, Math.PI, 'SitIdle', { height: 1.76 }, false);
     this.speaker = person('Suit_Male', 7.0, STAGE_Y, -14.85, -0.25, 'Talk');
     for (const [i, ch] of this.stageChairs.entries()) if (i !== 2) person(i % 2 ? 'Suit_Female' : 'OldClassy_Male', ch.x, ch.y, ch.z + 0.02, 0, 'SitIdle');
+  }
+
+  // when Abhinav comes in with her, the Abhinav who was already seated in row 6 is not needed
+  sidekickIn(on) { if (!this.arjun) return; this.arjun.root.visible = !on; this.ajSeat.taken = !on; this.arjunAway = on; }
+  // the free seat next to hers (same row, same block), his clip there
+  seatBeside(seat) {
+    for (const dx of [SEAT_W, -SEAT_W]) {
+      const s = this.seats.find((q) => !q.taken && q.row === seat.row && Math.abs(q.x - seat.x - dx) < 0.05);
+      if (s) { s.sideClip = 'SitIdle'; return s; }
+    }
+    return null;
   }
 
   // the seated view: over her right shoulder, towards the stage
@@ -333,8 +344,8 @@ export class Hall {
   }
 
   // people whose heads would fill the seated view (the row behind her) step out of shot while she sits
-  clearView(pos, r = 1.6) { for (const c of this.people) { const q = c.root.position; c.root.visible = Math.hypot(q.x - pos.x, q.z - pos.z) > r; } }
-  showAll() { for (const c of this.people) c.root.visible = true; }
+  clearView(pos, r = 1.6) { for (const c of this.people) { const q = c.root.position; c.root.visible = Math.hypot(q.x - pos.x, q.z - pos.z) > r && !(c === this.arjun && this.arjunAway); } }
+  showAll() { for (const c of this.people) c.root.visible = !(c === this.arjun && this.arjunAway); }
 
   nearestSeat(x, z, maxD = 1.7) {
     let best = null, bd = maxD;

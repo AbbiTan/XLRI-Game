@@ -68,6 +68,19 @@ export class Audio {
   }
 
   // a hall clapping: a few hundred short filtered noise bursts that swell and die away
+  // tyre screech for a cycle skid: narrow-band noise with a falling squeal
+  screech(dur = 0.8) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime, s = this.ctx.createBufferSource(); s.buffer = this.noise;
+    const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 9;
+    f.frequency.setValueAtTime(2600, t); f.frequency.exponentialRampToValueAtTime(1500, t + dur);
+    const o = this.ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(1900, t); o.frequency.exponentialRampToValueAtTime(1100, t + dur);
+    const og = this.ctx.createGain(); og.gain.value = 0.012;
+    const g = this.ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.28, t + 0.04); g.gain.setValueAtTime(0.25, t + dur * 0.6); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    s.connect(f); f.connect(g); o.connect(og); og.connect(g); g.connect(this.master);
+    s.start(t, Math.random(), dur + 0.05); o.start(t); o.stop(t + dur + 0.05);
+  }
+
   applause(dur = 4) {
     if (!this.ctx) return;
     const t0 = this.ctx.currentTime, n = Math.round(dur * 140);

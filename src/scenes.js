@@ -65,8 +65,8 @@ function cigarette() {
 // The smoker: a cigarette in the right hand; every so often the hand comes up to the lips (two-bone IK),
 // the ember glows, and a breath of smoke comes out a moment after the hand goes down.
 export class Smoker {
-  constructor(char, scene, smoke, { every = 9, phase = 0, side = 'Right' } = {}) {
-    this.c = char; this.smoke = smoke; this.every = every; this.t = phase; this.side = side; this.on = true;
+  constructor(char, scene, smoke, { every = 9, phase = 0, side = 'Right', up = 0, fwd = 0.1 } = {}) {
+    this.c = char; this.smoke = smoke; this.every = every; this.t = phase; this.side = side; this.on = true; this.up = up; this.fwd = fwd;
     this.cig = cigarette(); scene.add(this.cig); this.exhale = -1; this.w = 0; this.trail = 0;
   }
   remove() { this.cig.removeFromParent(); }
@@ -86,22 +86,31 @@ export class Smoker {
       head.getWorldPosition(_c);
       const sgn = s === 'Right' ? 1 : -1;
       // the hand stops just in front of the mouth and a little to the side, so the filter meets the lips
-      const tgt = _c.clone().addScaledVector(f, 0.1).addScaledVector(right, 0.05 * sgn); tgt.y += 0.0;
+      const tgt = _c.clone().addScaledVector(f, this.fwd).addScaledVector(right, 0.05 * sgn); tgt.y += this.up;
       const pole = arm.getWorldPosition(new THREE.Vector3()).addScaledVector(right, 0.35 * sgn).addScaledVector(f, -0.05); pole.y -= 0.45;
       twoBoneIK(arm, fore, hand, tgt, pole, this.w);
       hand.updateMatrixWorld(true);
     }
-    // the cigarette sits between index and middle finger: out along the fingers, crossing the hand
-    hand.getWorldPosition(_c); hand.getWorldQuaternion(_q);
-    const along = new THREE.Vector3(0, 1, 0).applyQuaternion(_q), across = new THREE.Vector3(1, 0, 0).applyQuaternion(_q);
-    this.cig.position.copy(_c).addScaledVector(along, 0.085);
-    // lit end points away from the palm side and a little forward
-    const dir = across.clone().multiplyScalar(s === 'Right' ? -1 : 1).addScaledVector(along, 0.35).normalize();
-    this.cig.quaternion.setFromUnitVectors(_up, dir);
+    this.placeCig(hand);
     // the drag: brighter ember while at the lips; the exhale ~0.6 s after the hand leaves
     const drag = cyc > 0.7 && cyc < 2.1;
     this.cig.userData.ember.material.emissiveIntensity = drag ? 6 : 2.2 + Math.sin(this.t * 3) * 0.3;
     if (cyc >= 2.8 && cyc < 2.8 + dt + 1e-4) this.exhale = 0;
+    this.tick(dt, head, f);
+  }
+  // puffs finished so far in this hold (t restarts at each hand-over)
+  get puffs() { return this.t < 0 ? 0 : Math.floor(this.t / this.every); }
+  // reach the hand toward a point (handing the cigarette over); w is the blend weight; the cigarette follows if shown
+  reach(dt, heading, target, w) {
+    const c = this.c, s = this.side, arm = bone(c, s + 'Arm'), fore = bone(c, s + 'ForeArm'), hand = bone(c, s + 'Hand'), head = bone(c, 'Head');
+    if (!arm || !fore || !hand) return;
+    const sgn = s === 'Right' ? 1 : -1, f = _a.set(Math.sin(heading), 0, Math.cos(heading)), right = _b.set(-Math.cos(heading), 0, Math.sin(heading));
+    c.root.updateMatrixWorld(true);
+    if (w > 0.001) { const pole = arm.getWorldPosition(new THREE.Vector3()).addScaledVector(right, 0.3 * sgn).addScaledVector(f, -0.1); pole.y -= 0.5; twoBoneIK(arm, fore, hand, target, pole, w); hand.updateMatrixWorld(true); }
+    if (this.cig.visible) { this.placeCig(hand); this.cig.userData.ember.material.emissiveIntensity = 2.2; }
+    if (head) this.tick(dt, head, f);
+  }
+  tick(dt, head, f) {
     if (this.exhale >= 0) {
       this.exhale += dt;
       if (this.exhale > 0.3 && this.exhale < 1.4) {
@@ -110,11 +119,21 @@ export class Smoker {
       } else if (this.exhale >= 1.4) this.exhale = -1;
     }
     // a thin wisp off the lit end
-    this.trail += dt; if (this.trail > 0.12) {
+    this.trail += dt; if (this.trail > 0.12 && this.cig.visible) {
       this.trail = 0;
       const tip = this.cig.localToWorld(new THREE.Vector3(0, 0.09, 0));
       this.smoke.emit(tip, new THREE.Vector3(0, 0.06, 0), { count: 1, size: 0.01, grow: 0.06, life: 2.6, alpha: 0.12 });
     }
+  }
+  placeCig(hand) {
+    const s = this.side;
+    // the cigarette sits between index and middle finger: out along the fingers, crossing the hand
+    hand.getWorldPosition(_c); hand.getWorldQuaternion(_q);
+    const along = new THREE.Vector3(0, 1, 0).applyQuaternion(_q), across = new THREE.Vector3(1, 0, 0).applyQuaternion(_q);
+    this.cig.position.copy(_c).addScaledVector(along, 0.085);
+    // lit end points away from the palm side and a little forward
+    const dir = across.clone().multiplyScalar(s === 'Right' ? -1 : 1).addScaledVector(along, 0.35).normalize();
+    this.cig.quaternion.setFromUnitVectors(_up, dir);
   }
 }
 
@@ -186,4 +205,66 @@ export class PartyLights {
       this.bulbs.instanceColor.needsUpdate = true;
     }
   }
+}
+
+// ---------------- the phone: a social feed she doomscrolls ----------------
+// A tall canvas of posts (avatar, name, picture, likes, caption; some reels) scrolled the way a thumb does it:
+// a flick, a pause on a post, another flick, now and then a double-tap like. Plus a fixed status bar and nav.
+export function phoneFeed() {
+  const W = 360, H = 3600, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  const users = ['xlri.memes', 'bishu_da_official', 'jamshedpur.diaries', 'reet.k', 'abhinav_19', 'pgdm.life', 'tata.steel.city', 'ensemble.xlri', 'chai.and.cases', 'campus.cats'];
+  const caps = ['when the prof says "quick quiz" #xlri', 'chai > sleep', 'Jubilee Park at golden hour', 'case deadline at 9am, me at 2am', 'new reel just dropped', 'mess food rating: 7/10', 'who else is at Bishu rn', 'monsoon on campus hits different', 'Ensemble prep, day 3', 'this cat runs LC1'];
+  const pal = [['#ff9a8b', '#ff6a88'], ['#43cea2', '#185a9d'], ['#f7971e', '#ffd200'], ['#8e2de2', '#4a00e0'], ['#00c6ff', '#0072ff'], ['#f953c6', '#b91d73'], ['#56ab2f', '#a8e063'], ['#e65c00', '#f9d423']];
+  g.fillStyle = '#0b0c10'; g.fillRect(0, 0, W, H);
+  const stops = []; let y = 70, i = 0;
+  while (y < H - 400) {
+    const reel = i % 4 === 2, ph = reel ? 440 : 300 + (i * 53) % 90, top = y; stops.push(top - 70);
+    // header: avatar, name, the dots
+    const [c1, c2] = pal[i % pal.length];
+    g.fillStyle = c1; g.beginPath(); g.arc(26, y + 20, 15, 0, 7); g.fill(); g.fillStyle = '#0b0c10'; g.beginPath(); g.arc(26, y + 20, 12, 0, 7); g.fill(); g.fillStyle = c2; g.beginPath(); g.arc(26, y + 20, 10, 0, 7); g.fill();
+    g.fillStyle = '#f2f2f2'; g.font = '700 17px Arial'; g.fillText(users[i % users.length], 50, y + 26);
+    g.fillStyle = '#9aa0a6'; g.fillText('•••', W - 44, y + 26); y += 44;
+    // the picture: a gradient scene with simple shapes (sun, hills, a chai glass, a building, text memes)
+    const gr = g.createLinearGradient(0, y, 0, y + ph); gr.addColorStop(0, c1); gr.addColorStop(1, c2); g.fillStyle = gr; g.fillRect(0, y, W, ph);
+    const kind = i % 5;
+    if (kind === 0) { g.fillStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.arc(250, y + 90, 40, 0, 7); g.fill(); g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.moveTo(0, y + ph); g.quadraticCurveTo(120, y + ph * 0.45, 360, y + ph * 0.8); g.lineTo(360, y + ph); g.fill(); }
+    if (kind === 1) { g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(140, y + ph * 0.35, 80, ph * 0.5); g.fillStyle = '#a8692e'; g.fillRect(146, y + ph * 0.5, 68, ph * 0.33); g.fillStyle = '#fff'; g.font = '900 30px Arial'; g.fillText('CHAI O\'CLOCK', 60, y + 60); }
+    if (kind === 2) { g.fillStyle = 'rgba(0,0,0,.3)'; for (let k = 0; k < 6; k++) g.fillRect(30 + k * 52, y + ph - 60 - (k * 37) % 120, 40, 60 + (k * 37) % 120); }
+    if (kind === 3) { g.fillStyle = '#fff'; g.font = '900 34px Impact,Arial'; g.textAlign = 'center'; g.fillText('ME: one episode', W / 2, y + 60); g.fillText('ALSO ME AT 3AM:', W / 2, y + ph - 30); g.textAlign = 'left'; g.font = '80px Arial'; g.fillText('😵', 140, y + ph / 2 + 30); }
+    if (kind === 4) { g.fillStyle = 'rgba(30,30,30,.55)'; g.beginPath(); g.ellipse(180, y + ph * 0.62, 70, 50, 0, 0, 7); g.fill(); g.beginPath(); g.arc(150, y + ph * 0.42, 28, 0, 7); g.arc(210, y + ph * 0.42, 28, 0, 7); g.fill(); }
+    if (reel) { g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath(); g.moveTo(160, y + ph / 2 - 30); g.lineTo(160, y + ph / 2 + 30); g.lineTo(212, y + ph / 2); g.fill(); g.font = '600 15px Arial'; g.fillText('▶ ' + (12 + i * 7) + '.' + (i % 9) + 'K', 14, y + ph - 16); }
+    y += ph + 12;
+    // actions, likes, caption
+    g.strokeStyle = '#f2f2f2'; g.lineWidth = 2.5;
+    g.beginPath(); g.moveTo(26, y + 22); g.bezierCurveTo(10, y + 8, 18, y - 2, 26, y + 8); g.bezierCurveTo(34, y - 2, 42, y + 8, 26, y + 22); g.stroke();
+    g.beginPath(); g.arc(70, y + 12, 11, 0.3, 2 * Math.PI - 0.6); g.stroke();
+    g.beginPath(); g.moveTo(100, y + 2); g.lineTo(124, y + 12); g.lineTo(100, y + 22); g.closePath(); g.stroke();
+    y += 40; g.fillStyle = '#f2f2f2'; g.font = '700 15px Arial'; g.fillText(`${(1 + (i * 137) % 40) * 31} likes`, 14, y);
+    y += 22; g.font = '15px Arial'; g.fillStyle = '#e8e8e8'; g.fillText(caps[i % caps.length], 14, y);
+    y += 20; g.fillStyle = '#7d8590'; g.font = '13px Arial'; g.fillText(`View all ${3 + (i * 7) % 60} comments`, 14, y);
+    y += 40; i++;
+  }
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; tex.wrapT = THREE.RepeatWrapping;
+  const view = (W * 2.15) / H; tex.repeat.set(1, view);
+  // status bar and nav, fixed over the feed
+  const ui = document.createElement('canvas'); ui.width = 360; ui.height = 774; const u = ui.getContext('2d');
+  u.fillStyle = '#0b0c10'; u.fillRect(0, 0, 360, 34); u.fillStyle = '#fff'; u.font = '600 15px Arial'; u.fillText('11:47', 22, 23); u.fillText('▂▄▆  ⚡ 34%', 236, 23);
+  u.fillStyle = '#0b0c10'; u.fillRect(0, 34, 360, 40); u.font = 'italic 700 24px Georgia,serif'; u.fillText('Instagram', 16, 64);
+  u.fillStyle = '#0b0c10'; u.fillRect(0, 730, 360, 44); u.fillStyle = '#f2f2f2'; u.font = '22px Arial'; ['⌂', '⌕', '⊕', '▶', '◯'].forEach((s, k) => u.fillText(s, 26 + k * 70, 760));
+  const uiTex = new THREE.CanvasTexture(ui); uiTex.colorSpace = THREE.SRGBColorSpace;
+  // the thumb: flick to the next post, read for a moment, flick again
+  let t = 0, at = 0, from = 0, to = 0, hold = 1.2, k = 0, heart = 0;
+  const top = (n) => 1 - view - stops[n % stops.length] / H;   // canvas y -> texture offset (flipY)
+  tex.offset.y = top(0);
+  return {
+    tex, uiTex, get heart() { return heart; },
+    update(dt) {
+      t += dt; heart = Math.max(0, heart - dt);
+      if (at > 0) { at -= dt; const f = 1 - Math.max(0, at) / 0.45, e = 1 - (1 - f) ** 3; tex.offset.y = from + (to - from) * e; if (at <= 0) hold = 0.8 + Math.random() * 2.4; return; }
+      hold -= dt; if (hold > 0) return;
+      if (Math.random() < 0.15) heart = 0.8;   // a double-tap like before moving on
+      k = (k + 1 + (Math.random() < 0.25 ? 1 : 0)) % (stops.length - 1); from = tex.offset.y; to = top(k); if (k === 0) { from = to; }
+      at = 0.45;
+    },
+  };
 }

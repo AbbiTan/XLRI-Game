@@ -304,6 +304,23 @@ export class World {
     void zebra;
   }
 
+  kerbside(x, z, rot) {
+    let best = null;
+    for (const r of this.roadLines) {
+      if (r.kind !== 'road') continue;
+      for (let s = 0; s < r.xz.length - 1; s++) { const d = distSeg(x, z, r.xz[s], r.xz[s + 1]); if (d < r.w / 2 + 1.05 && (!best || d - r.w / 2 < best.d - best.r.w / 2)) best = { r, a: r.xz[s], b: r.xz[s + 1], d }; }
+    }
+    if (!best) return [x, z, rot];
+    const { a, b, r } = best, dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
+    const t = Math.max(0, Math.min(L, (x - a[0]) * ux + (z - a[1]) * uz)), px = a[0] + ux * t, pz = a[1] + uz * t;
+    let nx = -uz, nz = ux; if ((x - px) * nx + (z - pz) * nz < 0) { nx = -nx; nz = -nz; }   // the side the car was already on
+    const off = r.w / 2 + 1.25;
+    // that side must have room (no building, no other road under the car), else the other side, else no car here
+    const fits = (sx, sz) => { const cx = px + sx * off, cz = pz + sz * off; return [[0, 0], [1.1, 2.3], [-1.1, 2.3], [1.1, -2.3], [-1.1, -2.3]].every(([a, b]) => { const qx = cx + a * sz + b * ux, qz = cz - a * sx + b * uz; return !this.inBuilding(qx, qz) && !this.onRoad(qx, qz, -1, -0.2); }); };
+    if (!fits(nx, nz)) { if (fits(-nx, -nz)) { nx = -nx; nz = -nz; } else return null; }
+    const par = Math.atan2(ux, uz);   // the car's long axis is (sin rot, cos rot): line it up with the road
+    return [px + nx * off, pz + nz * off, par];
+  }
   onRoad(x, z, skip = -1, margin = 0) {
     for (let i = 0; i < this.roadLines.length; i++) {
       if (i === skip) continue; const r = this.roadLines[i];
@@ -781,7 +798,10 @@ export class World {
     const V = (this.vehicles = new Vehicles(this.group, this.nightMats)), lists = { hatch: [], sedan: [], suv: [], scooter: [], moto: [], cycle: [] };
     // Indian campus mix: mostly hatchbacks, some sedans and SUVs
     this.data.cars.forEach(([e, n, rot, c], i) => {
-      const [x, z] = W(e, n); lists[i % 5 === 0 ? 'suv' : i % 3 === 0 ? 'sedan' : 'hatch'].push([x, z, rot, c]);
+      let [x, z] = W(e, n);
+      // a car whose footprint lies on a carriageway is moved to the kerb beside it, parallel to the road
+      const k = this.kerbside(x, z, rot); if (!k) return; [x, z, rot] = k;
+      lists[i % 5 === 0 ? 'suv' : i % 3 === 0 ? 'sedan' : 'hatch'].push([x, z, rot, c]);
       this.col.addPolygon(rectXZ(x, z, 1.9, 4.3, rot));
     });
     // two-wheelers lean on their side stands; three in four are scooters

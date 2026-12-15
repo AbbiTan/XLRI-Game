@@ -102,7 +102,8 @@ function mergeParts(root) {
 
 const ARM_TUCK = -0.16, _fwd = new THREE.Vector3(), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qd = new THREE.Quaternion();
 const _pa = new THREE.Vector3(), _pb = new THREE.Vector3(), _pc = new THREE.Vector3();
-const _qg1 = new THREE.Quaternion(), _qg2 = new THREE.Quaternion();
+const _qg1 = new THREE.Quaternion(), _qg2 = new THREE.Quaternion(), _qs1 = new THREE.Quaternion(), _qs2 = new THREE.Quaternion();
+const STEADY = ['Spine', 'Spine1', 'Spine2', 'Neck', 'Head'], SITS = new Set(['SitIdle', 'SitTalk', 'SitWrite', 'SitTea', 'SitClap']);
 const RELAX = [['LeftUpLeg', 0.8], ['RightUpLeg', 0.8], ['LeftLeg', 0.85], ['RightLeg', 0.85], ['LeftFoot', 0.7], ['RightFoot', 0.7],
   ['Hips', 0.5], ['Spine', 0.6], ['Spine1', 0.6], ['Spine2', 0.5], ['Neck', 0.4], ['LeftForeArm', 0.45], ['RightForeArm', 0.45]];
 
@@ -136,6 +137,9 @@ export class Character {
     this.footRest = null; this.measureFeet();
     // the stock students and staff have cartoon-sized heads next to the heroes: shrink the head (the clips key
     // bone scale, so update() re-applies it after the mixer)
+    // heroes sit still and upright (see steadySit): the spine chain's bind-pose rotation relative to the root
+    if (t.hero) { this.steady = true; this.root.updateMatrixWorld(true); this.restRel = {};
+      for (const n of STEADY) { const b = this.bones[n] || this.bones['mixamorig' + n]; if (b) this.restRel[n] = b.getWorldQuaternion(new THREE.Quaternion()); } }
     if (!t.hero) { this.head = this.bones.Head || this.bones.mixamorigHead || this.bones['mixamorig:Head']; if (this.head) { this.headK = 0.64; this.head.scale.setScalar(this.headK); } }
   }
 
@@ -177,7 +181,7 @@ export class Character {
   // walks on air and the body jumps up when she sets off), and every gait lifts the collarbones (a shrug).
   // After the mixer has posed her: ease the collarbones back to the bind pose and drop the hips by the
   // walk's float, both scaled by how much those clips are playing, so the idle -> walk blend stays level.
-  fixGait(drop = GAIT_DROP, shrug = 0) {
+  fixGait(drop = GAIT_DROP, shrug = 1) {
     let d = 0, w = 0, idle = 0;
     for (const [n, a] of Object.entries(this.actions)) { const e = a.getEffectiveWeight(); if (e < 0.005) continue; if (drop[n]) d += drop[n] * e; if (GAITS.has(n)) w += e; if (n === 'Idle') idle = e; }
     const bone = (n) => this.bones[n] || this.bones['mixamorig' + n] || this.bones['mixamorig:' + n];
@@ -234,7 +238,25 @@ export class Character {
     a.play(); this.mixer.setTime(a.getClip().duration * t);
   }
 
-  update(dt) { this.mixer.update(dt); if (this.headK) this.head.scale.setScalar(this.headK); }
+  update(dt) { this.mixer.update(dt); if (this.headK) this.head.scale.setScalar(this.headK); if (this.steady) this.steadySit(); }
+
+  // The seated clips rock the hips back and forth and let the back and head slump. Once a seated clip is fully
+  // in: hold the hips where they were when it settled, and stand the spine, neck and head up as in the bind
+  // pose (in world terms, relative to the character), so she sits still with a straight back; arms keep the clip.
+  steadySit() {
+    const a = this.current, n = this.currentName;
+    if (!a || !SITS.has(n) || a.getEffectiveWeight() < 0.98 || this.noSteady) { this.sitHold = null; return; }
+    const bone = (k) => this.bones[k] || this.bones['mixamorig' + k];
+    const hips = bone('Hips'); if (!hips) return;
+    if (!this.sitHold || this.sitHold.name !== n) this.sitHold = { name: n, q: hips.quaternion.clone(), p: hips.position.clone() };
+    hips.quaternion.copy(this.sitHold.q); hips.position.copy(this.sitHold.p);
+    this.root.updateMatrixWorld(true); this.root.getWorldQuaternion(_qs2);
+    const rootQ = _qs2.clone();
+    for (const k of STEADY) {
+      const b = bone(k), r = this.restRel[k]; if (!b || !r || !b.parent) continue;
+      b.parent.getWorldQuaternion(_qs1).invert(); b.quaternion.copy(_qs1.multiply(_qs2.copy(rootQ).multiply(r))); b.updateMatrixWorld(true);
+    }
+  }
 }
 
 // Factory used by landmarks for statues: returns a posed, static Object3D

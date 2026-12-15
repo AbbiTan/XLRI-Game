@@ -46,7 +46,7 @@ export class Classroom {
     this.groundAt = classGround;
     this.door = { x: 7.9, z: BACK - 0.8 };                 // stand here (inside) to leave
     this.entry = { x: 7.9, z: BACK - 2.0, bearing: 0 };
-    this.title = 'Classroom, Learning Centre'; this.sub = 'Class is on. Abhinav kept you a seat in the second row, middle. Or press E at the door to leave.';
+    this.title = 'LH1, Learning Centre 1'; this.sub = 'Class is on. Abhinav kept you a seat in the second row, middle. Or press E at the door to leave.';
     this.exitLabel = 'leave the classroom';
     this.seats = []; this.people = []; this.t = 0;
     this.build();

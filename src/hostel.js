@@ -1,4 +1,4 @@
-// Her hostel room in MDP Residence: a single room with a bed by the window, a counter desk built into the
+// Her hostel room in Mother Teresa Residence: a single room with a bed by the window, a counter desk built into the
 // right-hand wall, an almirah built into the left wall, a ceiling fan and a few posters. She can lie on the bed and read, or sit at the table and write.
 // Same interface as the auditorium (hall.js). Room frame: x across, z from the window (-z) to the door (+z).
 // Three scenes in one room (setMode): her room by day ('solo'); a night in with Abhinav, a series on the
@@ -44,7 +44,7 @@ export class HostelRoom {
     this.col = new Collision(); this.camCol = new Collision();
     this.groundAt = () => 0;
     this.door = { x: 1.2, z: ZD - 0.55 }; this.entry = { x: 1.2, z: ZD - 0.9, bearing: 0 };
-    this.title = 'Your room, MDP Residence'; this.sub = 'Lie down with a book, or sit at the table and write. Press E at the door to leave.';
+    this.title = 'Your room, Mother Teresa Residence'; this.sub = 'Lie down with a book, or sit at the table and write. Press E at the door to leave.';
     this.exitLabel = 'leave your room'; this.camDist = 2.0;
     this.people = []; this.t = 0; this.mode = 'solo';
     // the bed: lie along it, head to the window; the study chair faces the table on the right-hand wall
@@ -167,7 +167,7 @@ export class HostelRoom {
     this.smoke = new Smoke(S);
     // Abhinav, shared by both scenes
     this.abhinav = new Character('Hero_Arjun', { height: 1.76 }); this.abhinav.root.visible = false; S.add(this.abhinav.root);
-    this.abhSmoke = new Smoker(this.abhinav, S, this.smoke, { every: 11, phase: 3 }); this.abhSmoke.setVisible(false);
+    this.abhSmoke = new Smoker(this.abhinav, S, this.smoke, { every: 7, phase: 3 }); this.abhSmoke.setVisible(false);
     // ---- the night in: a stool in front of the bed, the laptop on it facing the bed, an ashtray, chips ----
     const ch = this.chill = new THREE.Group(); ch.visible = false; S.add(ch);
     const red = new THREE.MeshStandardMaterial({ color: 0xc0392b, roughness: 0.6 });
@@ -227,10 +227,40 @@ export class HostelRoom {
     this.abhSmoke.setVisible(m === 'chill');
     // seats: her own room's, the bed beside Abhinav for the night in, none at the party
     this.seats = m === 'solo' ? BASE_SEATS() : m === 'chill' ? [{ x: -1.12, y: 0, z: -0.98, heading: Math.PI / 2, hip: 0.53, clip: 'SitIdle', label: 'sit beside Abhinav and watch', scene: 'chill', aisle: { x: -0.5, z: -0.9 }, taken: false }] : [];
-    this.player = player; this.reetSmoke?.setVisible(false);
+    this.player = player; this.reetSmoke?.setVisible(false); this.holder = 'a'; this.pass = null;
     this.talkers = { Abhinav: a }; for (const f of this.friends) this.talkers[f.name] = f;
     return this.modeEntry(m);
   }
+  // one cigarette between the two of them: whoever has it takes 2-3 drags, then hands it across
+  // (both reach to a point between them, it changes hands halfway). With her away or on her phone he keeps it.
+  shareSmoke(dt, player, share) {
+    const A = this.abhSmoke;
+    if (share && !this.reetSmoke) { this.reetSmoke = new Smoker(player.char, this.scene, this.smoke, { every: 6, side: 'Left', up: 0.06, fwd: 0.14 }); this.reetSmoke.setVisible(false); }
+    const R = this.reetSmoke, hA = this.abhinav.root.rotation.y, hR = player?.heading ?? 0;
+    if (!share) {
+      if (this.holder === 'r' || this.pass) { this.pass = null; this.holder = 'a'; A.setVisible(true); A.t = -1; }
+      R?.setVisible(false); this.holder = 'a'; A.update(dt, hA); return;
+    }
+    this.holder ||= 'a'; this.puffN ||= 2 + (Math.random() < 0.5 ? 1 : 0);
+    if (!this.pass) {
+      const S = this.holder === 'a' ? A : R; if (!S.on) S.setVisible(true);
+      (this.holder === 'a' ? R : A).setVisible(false);
+      S.update(dt, this.holder === 'a' ? hA : hR);
+      if (S.t >= (this.puffN - 1) * S.every + 4.0) this.pass = { t: 0, from: this.holder };   // last drag done and exhaled: hand it over
+      return;
+    }
+    // the hand-over: 1.8 s, the cigarette moves to the other hand at the midpoint
+    const p = this.pass; p.t += dt; const u = Math.min(1, p.t / 1.8);
+    const G = p.from === 'a' ? A : R, Rc = p.from === 'a' ? R : A;
+    const ss = THREE.MathUtils.smoothstep;
+    const wG = u < 0.65 ? ss(u, 0, 0.35) : 1 - ss(u, 0.65, 0.95), wR = u < 0.7 ? ss(u, 0.15, 0.45) : 1 - ss(u, 0.7, 1);
+    const pa = this.abhinav.root.position, pr = player.root.position;
+    const mid = this.passMid ||= new THREE.Vector3(); mid.set((pa.x + pr.x) / 2 + Math.sin(hA) * 0.3, 0.82, (pa.z + pr.z) / 2 + Math.cos(hA) * 0.3);
+    if (u >= 0.5 && G.cig.visible) { G.cig.visible = false; Rc.setVisible(true); Rc.t = -1.2; }   // changes hands
+    G.reach(dt, G === A ? hA : hR, mid, wG); Rc.reach(dt, Rc === A ? hA : hR, mid, wR);
+    if (u >= 1) { G.setVisible(false); this.holder = p.from === 'a' ? 'r' : 'a'; this.pass = null; this.puffN = 2 + (Math.random() < 0.5 ? 1 : 0); }
+  }
+
   // the scene's lines: once when she settles in (intro), then now and then (ambient)
   lines(kind) {
     if (this.mode === 'chill' && kind === 'intro') return [
@@ -239,9 +269,9 @@ export class HostelRoom {
     if (this.mode === 'chill' && this.player?.seat?.scene !== 'chill') return [['Abhinav', 'Come sit, you are missing the best part.'], ['Abhinav', 'Grab the chips on your way.'], ['Abhinav', 'Reet! It is starting again.']];
     if (this.mode === 'chill') return [
       ['You', 'Wait, why did she lie to him?'], ['Abhinav', 'Because the truth is worse. Obviously.'], ['You', 'You said one episode three episodes ago.'], ['Abhinav', 'This is the one where it all makes sense.'],
-      ['Abhinav', 'Bishu at seven tomorrow? We can finish the case there.'], ['You', 'Only if you buy the chai.'], ['Abhinav', '...I did not see that coming.'], ['You', 'Told you. Next episode?'], ['Abhinav', 'Next episode.']];
+      ['Abhinav', 'Bishu at seven tomorrow? We can finish the case there.'], ['You', 'Only if you buy the chai.'], ['Abhinav', '...I did not see that coming.'], ['You', 'Told you. Next episode?'], ['Abhinav', 'Next episode.'], ['Abhinav', 'Here, your turn. Do not finish it.'], ['You', 'Two drags and it is yours again.']];
     if (this.mode === 'party') return [
-      ['Kabir', 'Who is on aux? Play something Punjabi!'], ['Ishita', 'Reet! Come dance!'], ['Rohan', 'Warden does rounds at one, keep it down!'], ['Abhinav', 'Best room in MDP, I am telling you.'],
+      ['Kabir', 'Who is on aux? Play something Punjabi!'], ['Ishita', 'Reet! Come dance!'], ['Rohan', 'Warden does rounds at one, keep it down!'], ['Abhinav', 'Best room in Teresa, I am telling you.'],
       ['Meera', 'Somebody order Maggi from the night canteen.'], ['Tanvi', 'Abhinav, show them the step from Ensemble.'], ['Ananya', 'Is that my charger? That is my charger.'], ['Kabir', 'One more song! One more!']];
     return null;
   }
@@ -270,13 +300,10 @@ export class HostelRoom {
     this.abhinav.update(dt);
     if (this.mode === 'chill') {
       this.show.update(dt); this.glow.intensity = 1.6 * this.show.light;
-      this.abhSmoke.update(dt, this.abhinav.root.rotation.y);
-      // she smokes too while sitting beside him
       const seated = player?.seat?.scene === 'chill';
       // seated, she watches the screen (unless she is on her phone)
       if (seated && !player.phoneOn) { player.lookTarget = this.screenPos; this.looking = true; } else if (this.looking) { if (player.lookTarget === this.screenPos) player.lookTarget = null; this.looking = false; }
-      if (seated && !this.reetSmoke) this.reetSmoke = new Smoker(player.char, this.scene, this.smoke, { every: 13, phase: 7.5 });
-      if (this.reetSmoke) { if (this.reetSmoke.on !== seated) this.reetSmoke.setVisible(seated); if (seated && !player.phoneOn) this.reetSmoke.update(dt, player.heading); else if (seated) this.reetSmoke.cig.visible = false; }
+      this.shareSmoke(dt, player, seated && !player.phoneOn);
     }
     if (this.mode === 'party') {
       const beat = Math.max(0, Math.cos(this.t * Math.PI * 2 * 2)) ** 8;   // 120 bpm

@@ -2,9 +2,10 @@
 import * as THREE from 'three';
 import { Character } from './chars.js';
 import { LookAt, twoBoneIK } from './ik.js';
+import { phoneFeed } from './scenes.js';
 import { RideRig } from './bike.js';
 
-const SPEED = { walk: 1.85, jog: 3.9, sprint: 6.0, ride: 6.2, rideFast: 9.2 };
+const SPEED = { walk: 2.15, jog: 3.9, sprint: 6.0, ride: 6.2, rideFast: 9.2 };
 // natural ground speed of each clip at timeScale 1: measured from the motion capture by tools/retarget_mocap.py
 const CLIP_SPEED = { Walk: 1.52, Jog: 2.96, Sprint: 3.68 };
 const GRAVITY = 15, JUMP_V = 4.9, RADIUS = 0.33;
@@ -72,7 +73,7 @@ export class Player {
     if (this.seat) { // seated (auditorium): a scene drives the clips; lift eases the hips onto the cushion
       this.y = this.floor = this.seat.y;
       this.root.position.set(this.pos.x, this.seat.y + this.seatLift, this.pos.z); this.root.rotation.y = this.heading;
-      this.speed = 0; this.char.update(dt); this.mode = 'seated'; this.phoneIK(dt); this.updateProp(); return;
+      this.speed = 0; this.char.update(dt); this.mode = 'seated'; this.phoneIK(dt); this.updateProp(dt); return;
     }
     if (!this.locked && len > 0.08) {
       // Shift runs at full speed; C makes full-speed running the default (then Shift eases to a jog)
@@ -127,30 +128,72 @@ export class Player {
     if (this.hasBag) this.attachBag();
   }
 
+  // where the back tyre touches the ground (for skid marks)
+  rearWorld(s) {
+    const h = this.heading + (s ? s.yaw : 0);
+    return { x: this.pos.x - Math.sin(h) * 0.34, y: this.y, z: this.pos.z - Math.cos(h) * 0.34 };
+  }
+
   ride(dt, input, len) {
-    let target = 0, turn = 0;
-    if (!this.locked && len > 0.08) {
-      target = input.sprint || this.runMode ? SPEED.rideFast : SPEED.ride;
+    let target = 0, turn = 0, steer = 0;
+    const sk = this.skid;
+    // Space at speed: lock the back wheel and slide the tail out
+    if (input.jump && !sk && this.speed > 2.2 && !this.locked) {
+      const dir = Math.abs(this.turn) > 0.15 ? -Math.sign(this.turn) : (Math.random() < 0.5 ? -1 : 1);
+      this.skid = { travel: this.heading, yaw: 0, dir, t: 0, mark: 0 }; this.onSkid?.('start');
+    }
+    if (this.skid) {
+      const s = this.skid; s.t += dt;
+      this.speed = Math.max(0, this.speed - 6.5 * dt);                               // locked wheel: hard stop
+      s.yaw += (s.dir * Math.min(0.95, 0.35 + this.speed * 0.07) - s.yaw) * Math.min(1, dt * 5);  // tail swings out
+      s.travel += (this.heading - s.travel) * Math.min(1, dt * 0.8);                 // momentum keeps the old line
+      s.mark -= dt; if (s.mark <= 0 && this.speed > 0.4) { s.mark = 0.035; this.onSkidMark?.(this.rearWorld(s), this.heading + s.yaw, this.speed); }
+      if (this.speed < 0.35 || (s.t > 0.25 && !input.jump && this.speed < 1.2)) {  // done: she faces where the bike ended up
+        this.heading += s.yaw; this.skid = null; this.speed = Math.min(this.speed, 0.3); this.onSkid?.('end');
+      }
+    } else if (!this.locked && len > 0.08) {
       const want = Math.atan2(input.mx, input.mz);
       let d = want - this.heading; d = Math.atan2(Math.sin(d), Math.cos(d));
-      if (Math.abs(d) > 2.6) target *= 0.3;                       // asked to go backwards: brake and turn round
-      const rate = Math.min(2.4, 0.9 + 2.2 / Math.max(1, this.speed)); // tighter turns when slow
-      turn = THREE.MathUtils.clamp(d * 4, -rate, rate);
+      if (Math.abs(d) > 2.0 && this.speed < 0.6) {
+        // back: push the cycle backwards with her feet, the tail swinging toward where she points
+        let r = want - (this.heading + Math.PI); r = Math.atan2(Math.sin(r), Math.cos(r));
+        target = -1.4; turn = THREE.MathUtils.clamp(r * 2, -0.9, 0.9) * Math.min(1, -this.speed / 0.6 + 0.2); steer = -turn;
+      } else if (Math.abs(d) > 2.0) target = 0;                       // back while rolling forward: brake first
+      else {
+        target = input.sprint || this.runMode ? SPEED.rideFast : SPEED.ride;
+        const rate = Math.min(2.4, 0.9 + 2.2 / Math.max(1, this.speed)); // tighter turns when slow
+        turn = THREE.MathUtils.clamp(d * 4, -rate, rate) * Math.min(1, Math.max(0.15, this.speed / 1.2)); steer = turn;
+      }
     }
-    this.heading += turn * dt; this.turn += (turn - this.turn) * Math.min(1, dt * 5);
-    this.speed += (target - this.speed) * Math.min(1, (target > this.speed ? 1.6 : 2.8) * dt);
-    if (this.speed < 0.05 && target === 0) this.speed = 0;
-    const sx = Math.sin(this.heading) * this.speed * dt, sz = Math.cos(this.heading) * this.speed * dt;
-    const [nx, nz] = this.col.resolve(this.pos.x + sx, this.pos.z + sz, RADIUS);
+    this.heading += turn * dt; this.turn += (steer - this.turn) * Math.min(1, dt * 5);
+    if (!this.skid) this.speed += (target - this.speed) * Math.min(1, (Math.abs(target) > Math.abs(this.speed) && target * this.speed >= 0 ? 1.6 : 2.8) * dt);
+    if (Math.abs(this.speed) < 0.05 && target === 0) this.speed = 0;
+    const mv = this.skid ? this.skid.travel : this.heading;
+    const sx = Math.sin(mv) * this.speed * dt, sz = Math.cos(mv) * this.speed * dt;
+    let [nx, nz] = this.col.resolve(this.pos.x + sx, this.pos.z + sz, RADIUS);
+    // steps and plinths: a cycle cannot ride up stairs, so a rise is a wall (it can roll off an edge)
+    if (this.groundAt) {
+      const g0 = this.groundAt(this.pos.x, this.pos.z), lead = Math.sign(this.speed) * 0.75;
+      const ax = nx + Math.sin(mv) * lead, az = nz + Math.cos(mv) * lead;
+      if (this.groundAt(nx, nz) > g0 + 0.06 || this.groundAt(ax, az) > g0 + 0.06) {
+        // slide along the step edge if only one axis climbs
+        if (this.groundAt(nx, this.pos.z) <= g0 + 0.06 && this.groundAt(nx + Math.sin(mv) * lead, this.pos.z) <= g0 + 0.06) nz = this.pos.z;
+        else if (this.groundAt(this.pos.x, nz) <= g0 + 0.06 && this.groundAt(this.pos.x, nz + Math.cos(mv) * lead) <= g0 + 0.06) nx = this.pos.x;
+        else { nx = this.pos.x; nz = this.pos.z; this.speed *= 0.2; }
+      }
+      const g = this.groundAt(nx, nz);
+      this.y = g >= this.y ? g : Math.max(g, this.y - dt * 3.5);   // a drop off a kerb settles quickly
+    } else this.y = 0;
     const moved = Math.hypot(nx - this.pos.x, nz - this.pos.z);
-    if (moved < this.speed * dt * 0.3 && this.speed > 1) this.speed *= 0.5;   // ran into something
+    if (moved < Math.abs(this.speed) * dt * 0.3 && Math.abs(this.speed) > 1) this.speed *= 0.5;   // ran into something
     this.distance += moved; this.pos.x = nx; this.pos.z = nz;
-    // lean into turns (centripetal: speed x turn rate), steer the bars a little
-    const lean = THREE.MathUtils.clamp(-this.turn * this.speed * 0.075, -0.32, 0.32);
+    // lean into turns (centripetal: speed x turn rate), steer the bars a little; in a skid lean against the slide
+    const lean = this.skid ? this.skid.dir * 0.16 * Math.min(1, this.speed / 3) : THREE.MathUtils.clamp(-this.turn * Math.max(0, this.speed) * 0.075, -0.32, 0.32);
     this.lean += (lean - this.lean) * Math.min(1, dt * 4);
-    this.root.position.set(nx, 0, nz); this.root.rotation.set(0, this.heading, this.lean);
-    const b = this.bike; b.steerA += (THREE.MathUtils.clamp(this.turn * 0.22 / Math.max(1, this.speed * 0.6), -0.5, 0.5) - b.steerA) * Math.min(1, dt * 6);
-    b.steer.rotation.y = b.steerA; b.roll(moved);
+    this.root.position.set(nx, this.y, nz); this.root.rotation.set(0, this.heading + (this.skid ? this.skid.yaw : 0), this.lean);
+    const b = this.bike, sa = this.skid ? -this.skid.dir * 0.35 : THREE.MathUtils.clamp(this.turn * 0.22 / Math.max(1, Math.abs(this.speed) * 0.6), -0.5, 0.5);
+    b.steerA += (sa - b.steerA) * Math.min(1, dt * 6);
+    b.steer.rotation.y = b.steerA; b.roll(this.skid ? 0 : moved * Math.sign(this.speed || 1));
     const c = this.char; c.play('Ride', { fade: 0.25, speed: 0.3 });
     c.update(dt);
     this.rig.apply(b, 1);
@@ -169,38 +212,38 @@ export class Player {
       const cover = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.025), new THREE.MeshStandardMaterial({ color: 0x8b1e3f, roughness: 0.7 }));
       const pages = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.21, 0.027), new THREE.MeshStandardMaterial({ color: 0xf3eee0, roughness: 0.9 })); pages.position.z = 0.002;
       book.add(cover, pages); this.props.book = book;
-      // a phone with a feed that keeps scrolling (posts, photos, reels)
-      const fc = document.createElement('canvas'); fc.width = 128; fc.height = 1024; const g = fc.getContext('2d');
-      const cols = ['#e94e77', '#f6c453', '#4fb0c6', '#7c5cff', '#2ecc71', '#ff7a45', '#3d5a80', '#c06c84'];
-      g.fillStyle = '#101216'; g.fillRect(0, 0, 128, 1024);
-      for (let y = 0, i = 0; y < 1024; i++) {
-        const h = 90 + (i * 37) % 70; g.fillStyle = '#1c1f26'; g.fillRect(6, y + 4, 116, h + 30);
-        g.fillStyle = cols[i % cols.length]; g.beginPath(); g.arc(18, y + 16, 7, 0, 7); g.fill();
-        g.fillStyle = '#9aa1ad'; g.fillRect(30, y + 12, 50, 5);
-        g.fillStyle = cols[(i * 3 + 2) % cols.length]; g.fillRect(10, y + 28, 108, h - 8);
-        g.fillStyle = 'rgba(255,255,255,.75)'; g.fillRect(12, y + h + 24, 60, 4); y += h + 40;
-      }
-      const feed = new THREE.CanvasTexture(fc); feed.colorSpace = THREE.SRGBColorSpace; feed.wrapT = THREE.RepeatWrapping; feed.repeat.set(1, 0.22);
+      // a torn piece of roti between her fingers (mess meals)
+      const roti = new THREE.Mesh(new THREE.CircleGeometry(0.05, 14, 0, Math.PI * 1.3), new THREE.MeshStandardMaterial({ color: 0xc89a5a, roughness: 0.9, side: THREE.DoubleSide }));
+      roti.geometry.rotateX(-Math.PI / 2); const rg = new THREE.Group(); rg.add(roti); this.props.roti = rg;
+      // a phone with a feed she doomscrolls (scenes.js phoneFeed), a fixed status bar over it, a heart on a double-tap
+      const feed = phoneFeed();
       const phone = new THREE.Group();
       const body = new THREE.Mesh(new THREE.BoxGeometry(0.074, 0.152, 0.009), new THREE.MeshStandardMaterial({ color: 0x1a1b1f, roughness: 0.35, metalness: 0.4 }));
-      const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.066, 0.142), new THREE.MeshBasicMaterial({ map: feed, toneMapped: false }));
+      const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.066, 0.142), new THREE.MeshBasicMaterial({ map: feed.tex, toneMapped: false }));
+      const ui = new THREE.Mesh(new THREE.PlaneGeometry(0.066, 0.142), new THREE.MeshBasicMaterial({ map: feed.uiTex, transparent: true, toneMapped: false, alphaTest: 0.01 })); ui.position.z = 0.0053;
+      const hc = document.createElement('canvas'); hc.width = hc.height = 64; const hg = hc.getContext('2d'); hg.fillStyle = '#ffffff'; hg.font = '56px Arial'; hg.textAlign = 'center'; hg.fillText('♥', 32, 52);
+      const heart = new THREE.Mesh(new THREE.PlaneGeometry(0.03, 0.03), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(hc), transparent: true, toneMapped: false, depthWrite: false })); heart.position.z = 0.0056; heart.visible = false; this.phoneHeart = heart;
+      phone.add(ui, heart);
       screen.position.z = 0.0051; phone.add(body, screen); this.props.phone = phone; this.feed = feed;
     }
     for (const [k, m] of Object.entries(this.props)) { m.visible = k === kind; if (m.visible && m.parent !== this.root.parent) this.root.parent?.add(m); }
     this.prop = kind || null;
   }
-  updateProp() {
+  updateProp(dt = 1 / 60) {
     if (!this.prop) return;
     const b = (n) => this.char.bones['mixamorig' + n] || this.char.bones[n];
     const r = b('RightHand'), l = b('LeftHand'), hd = b('Head'); if (!r || !l) return;
     this.root.updateMatrixWorld(true);
-    if (this.prop === 'chai') {
+    if (this.prop === 'roti') {
+      const m = this.props.roti; r.getWorldPosition(this._v); this._v.add(new THREE.Vector3(0, 1, 0).applyQuaternion(r.getWorldQuaternion(this._q)).multiplyScalar(0.08));
+      m.position.copy(this._v); m.quaternion.copy(this._q);
+    } else if (this.prop === 'chai') {
       const m = this.props.chai; r.getWorldPosition(this._v); this._v.add(new THREE.Vector3(0, 1, 0).applyQuaternion(r.getWorldQuaternion(this._q)).multiplyScalar(0.075));
       m.position.copy(this._v); m.position.y -= 0.01;
     } else if (this.prop === 'phone') {
       const m = this.props.phone, a = r.getWorldPosition(new THREE.Vector3()), c = l.getWorldPosition(new THREE.Vector3());
       m.position.copy(a).add(c).multiplyScalar(0.5); m.position.y += 0.035; m.lookAt(hd.getWorldPosition(this._v));
-      this.feed.offset.y = (this.feed.offset.y + 0.0016 + (Math.sin(performance.now() * 0.0013) > 0.6 ? 0.006 : 0)) % 1; // thumb flicks
+      this.feed.update(dt); this.phoneHeart.visible = this.feed.heart > 0; this.phoneHeart.scale.setScalar(0.6 + Math.min(1, (0.8 - this.feed.heart) * 6) * 0.5);
     } else if (this.prop === 'book') {
       const m = this.props.book, a = r.getWorldPosition(new THREE.Vector3()), c = l.getWorldPosition(new THREE.Vector3());
       m.position.copy(a).add(c).multiplyScalar(0.5); m.lookAt(hd.getWorldPosition(this._v));
@@ -224,7 +267,7 @@ export class Player {
     for (const [side, s] of [['Right', -1], ['Left', 1]]) {
       const sh = b(side + 'Arm').getWorldPosition(new THREE.Vector3());
       const pole = sh.clone().addScaledVector(left, 0.3 * s).addScaledVector(f, -0.1); pole.y -= 0.5;
-      twoBoneIK(b(side + 'Arm'), b(side + 'ForeArm'), b(side + 'Hand'), c.clone().addScaledVector(left, 0.065 * s), pole, w);
+      twoBoneIK(b(side + 'Arm'), b(side + 'ForeArm'), b(side + 'Hand'), c.clone().addScaledVector(left, 0.048 * s), pole, w);
     }
     this.phoneLook = true; this.lookTarget = this.props?.phone?.position || null;
   }

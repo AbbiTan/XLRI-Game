@@ -10,13 +10,14 @@ Read this file first. It contains everything needed to continue the work without
 
 **Characters**
 - **Reet** (renamed from "the girl" / Hero_Girl): the player.
-- **Abhinav** (renamed from "Arjun" / Hero_Arjun): the guy she meets at the Tata Auditorium. From then on he is her **permanent sidekick** (see the new requests in section 9).
+- **Abhinav** (renamed from "Arjun" / Hero_Arjun): a **first-year** PGDM student like her (batch of 2028, from Pune, St. Thomas hostel). She meets him **just inside the Main Gate** (chapter 1 stop 'abhinav'). From then on he is her **permanent sidekick**. The story ends with him asking her out (c4 'propose').
 
 **Planned scenes**
 - Main Gate → Tata Auditorium walk, where Reet meets Abhinav
 - Tata Auditorium interior
-- Classroom (LC2)
-- Hostel room
+- Classroom (LH1, Learning Centre 1)
+- Her hostel room (Mother Teresa Residence) and an MDP guest room (hotel style)
+- Student mess (behind the Fr Enright entrance)
 - Bishu canteen
 
 **Planned actions:** sit, wave, handshake, pick up, ride a cycle, lie down and read, and (requested) phone doomscrolling.
@@ -169,7 +170,7 @@ Sources are in `assets/source/{characters,hero_base,mocap}`.
     - c1 First Day
     - c2 North Campus
     - c3 Home Run
-    - c4 Induction Week. Its stops are task stops: sit in Tata; sit in LC2; chai at a bench; LieRead in the hostel room.
+    - c4 Induction Week (the last chapter). Task stops: sit in Tata; sit in LH1 (`lc`, LC1 door); lunch in the mess (`mess`); chai at a bench; LieRead in her room (`hostel`, Mother Teresa door); then `propose: true` at the XL plaza (the finale, `proposal()` in main.js).
 - **`landmarks.js`**: hand-built landmarks.
   - Functions: `mainGate()`, `marineGate()`, `plaza()` (XL sign plaza), `flag`, `clockTower`, `tataFront()` (porch, pillars, 3 door sets), `hostelEntrance()` (currently on Fr Enright: steps, door, canopy, "FR ENRIGHT RESIDENCE" sign, `this.hostelDoor`), `bishu()` (grove, pergola, benches), `utilities`, `pond()` (cooling pond with the dandelion fountain, E 141 N −206), `tataPots`, `pools`, `addStatues`.
   - `this.lc2Door` (glass doors).
@@ -185,17 +186,20 @@ Sources are in `assets/source/{characters,hero_base,mocap}`.
     - Audience drawn from MODELS minus Chef, Worker and Doctor. Talk/applause cycle; Abhinav (Arjun) sits in row 5 and claps.
     - Side stairs at x ±(10.6..12.6). Exit door at `HALL_DOOR {x:0, z:BACK−0.9}`.
     - **Only one floor so far** (the user wants a balcony; see section 9).
-  - **`classroom.js`**: LC2.
+  - **`classroom.js`**: LH1 in Learning Centre 1 (door = `marks.lc1Door`, the LC1 grand porch).
     - 4 tiers, 60 seats with SitWrite, desks with name cards, whiteboards, projector screen.
     - **Class scene:** Abhinav sits in row 1 at x 0; the seat on his left (x −0.9, `scene:'class'`, label "sit beside Abhinav") is kept for her. The professor (OldClassy_Male) runs `plan` (lectern → class → right board, writing the next line of `wbLines` as he goes, redrawn on a canvas → class). `lines('intro'|'ambient')`, `speak()`, `introView()` (two-shot across the desk); seated beside him she looks at the professor (`player.lookTarget`).
     - Door at `{x:7.9, z:BACK−0.8}`.
-  - **`hostel.js`**: her room.
+  - **`hostel.js`**: her room in **Mother Teresa Residence** (door = `marks.hostelDoor` = `A.teresa`).
     - HX 1.9, ZW −2.6, ZD 2.6, CEIL 3.1.
     - Bed seat with LieRead plus a book prop (`direct:true`); desk seat with SitWrite.
-    - In MDP, built-in almirah, counter desk, shelf, posters, fan, barred window.
+    - Built-in almirah, counter desk, shelf, posters, fan, barred window.
     - **Three scenes, `setMode('solo'|'chill'|'party', player)`**, started from objects in the room (`actionAt`): her laptop at the desk end starts the night in; the speaker by the bed starts or ends the party. Each mode has its own Collision (`this.cols`) and lights (night window, tube off).
-      - chill: stool + laptop playing `ShowScreen`, Abhinav on the bed smoking (`Smoker`), her seat beside him (`scene:'chill'`); seated she watches the screen and smokes too. Intro lines, then ambient ones.
+      - chill: stool + laptop playing `ShowScreen`, Abhinav on the bed, her seat beside him (`scene:'chill'`); seated she watches the screen. **One cigarette between them** (`shareSmoke`): the holder takes 2–3 drags (`Smoker.puffs`), then both reach to a point between them (`Smoker.reach`, two-bone IK) and it changes hands at the midpoint. Her Smoker uses the left hand (`up`/`fwd` tune the mouth target). With her away or on the phone he keeps it.
       - party: five friends dancing, two on the bed talking, Abhinav dancing, `PartyLights` (orbiting coloured lamps, mirror ball, fairy lights), cans and a pizza box, `audio.party(true)` (a synthesised 120 bpm loop). E on the floor: dance (`startDance`/`stopDance` in main.js; moving stops it).
+  - **`hotel.js`**: `HotelRoom extends HostelRoom`, the MDP guest room (door `marks.mdpDoor`, the MDP RECEPTION porch): carpet, upholstered headboard, queen bed (LieRead), desk (SitWrite), armchair by curtained glass (SitTea), TV with a welcome screen, wardrobe, downlights. No scene modes.
+  - **`mess.js`**: the student mess (door `marks.messDoor` = `A.enright`, the Fr Enright porch; prompt "go inside the mess"). 3×2 steel-topped tables with benches (72 seats), thalis per diner (`thali(seat)`), serving counter with vessels, menu board, staff, a server walking a route, a queue. Abhinav at the left table; her seat across from him (`scene:'mess'`, SitTea with a `roti` prop). `updatePass`: every 11–19 s a katori of gulab jamun / a roti arcs across the table. Intro and ambient lines; seated she looks at him.
+  - **`talk.js`**: `AbhinavTalk.reply(text, ctx)` → `{text, act}`. Scripted (no AI): ~60 regex intents scored by match length (+4 if anchored), no-repeat picks, place lines, memory of what she likes, `act` 'wait'/'follow' for the sidekick. A leading "hey abhinav," is stripped so the rest is answered. main.js: T (or the TALK touch button) opens `#talkbox`; `sayToAbhinav()` shows both subtitles; `abhinavHere()` finds the sidekick or the scene's Abhinav.
   - **`scenes.js`**: `Smoke` (CPU point particles with a soft-disc shader), `Smoker` (cigarette on the right hand; every `every` s two-bone IK brings the hand to the mouth, the ember brightens, an exhale follows), `ShowScreen` (canvas "series" with subtitles and the red N), `PartyLights`.
   - **Indoor lines (main.js):** `startChat(lines, {view, seat})` / `updateChat(dt)` on simulation time. When she settles into a seat with `seat.scene`, `hall.lines('intro')` plays once with `hall.introView(seat)` held as the camera; afterwards `hall.lines('ambient')` plays two or three lines every 7–12 s. `hall.speak(name, on)` lets a speaker switch to SitTalk.
 - **Collision** (`collision.js`): segments, circles and polygons on a grid.
@@ -232,12 +236,12 @@ Sources are in `assets/source/{characters,hero_base,mocap}`.
 
 ## 6. Test API (`window.__XLRI__`), used by the tests
 
-`state()`, `stats()`, `teleport(E,N,bearing)`, `view(name)` (gate/avenue/avenueBack/lc1/admin/bishu/lc2/lawn), `camera({yaw,pitch,dist})`, `input({mx,mz,sprint,jump})`, `hold(on)`, `advance(sec,input)`, `night(on)`, `chapter(i, stop)`, `meeting()`, `free()`, `hall(on,key)` (key tata|lc|hostel), `doors()`, `hallState()`, `hallTeleport(x,z,bearing)` (interior-local), `hallApplause()`, `sit()`, `stand()`, `benches()`, `roomMode(m)` (hostel scene), `dance(on)`, `chat()` (current line), `phone()`, `coop(o)`, `bike(on)`, `probe(E,N)`, `bikes()`, `clipPose(name)`, `walkers()`, `collisionDump()`, `objective()`, `feet()`, `save()`.
+`state()`, `stats()`, `say(text)`, `talkReply(text)`, `teleport(E,N,bearing)`, `view(name)` (gate/avenue/avenueBack/lc1/admin/bishu/lc2/lawn), `camera({yaw,pitch,dist})`, `input({mx,mz,sprint,jump})`, `hold(on)`, `advance(sec,input)`, `night(on)`, `chapter(i, stop)`, `meeting()`, `free()`, `hall(on,key)` (key tata|lc|hostel|hotel|mess), `doors()`, `hallState()`, `hallTeleport(x,z,bearing)` (interior-local), `hallApplause()`, `sit()`, `stand()`, `benches()`, `roomMode(m)` (hostel scene), `dance(on)`, `chat()` (current line), `phone()`, `coop(o)`, `bike(on)`, `probe(E,N)`, `bikes()`, `clipPose(name)`, `walkers()`, `collisionDump()`, `objective()`, `feet()`, `save()`.
 
 Useful positions:
 - Tata door (E, N) = (92.23, −288.58); out point (92.71, −291.95), bearing 172.
-- LC2 door is near (10.34, 285.56).
-- Hostel door (current, Fr Enright) is near (12.58, −287.03).
+- LH1 (LC1) door (−79.56, −241.95); her room (Mother Teresa) door (−81.95, −288.54); MDP guest room door (119.19, −169.44); mess (Fr Enright) door (−12.11, −283.47).
+- `window.GAME.hall` / `.effects` / `.side` are getters for scratch tests.
 - Bishu benches are around (44, −258).
 - Main gate (22.2, −311.7).
 
@@ -274,7 +278,9 @@ Facts from the reference files that are relevant to the open requests:
 
 | Commit | Change |
 |---|---|
-| (this batch) | User report fixes: audi balcony raised (hall.js B0 7.2, 2.8 m headroom over the rear stalls) and the camera kept under the balcony (`hall.ceilAt` → `cam.ceilAt`); seated look target at seat + 1.15 m (head no longer bowed); phone camera `phoneView()` in front of her so the phone is visible; C auto-run now runs at Shift speed (Shift while auto-running jogs); arms: `fixGait` no longer re-poses the collarbones (shrug 0), which had pinned the arms behind her; NPCs follow `world.stepAt` onto porches/steps (`NPCs.stepY`); stock NPC heads scaled 0.64 (`Character.headK`, re-applied after the mixer); Mother Teresa Residence porch (north face, `A.teresa`, cooler + notice board, CLEAR lawn in front) |
+| (this batch, 15 Dec) | User list of 15 Dec: walk shrug fixed with arm-preserving collarbone easing (`fixGait` shrug 1) and walk 2.15 m/s; seated characters held upright and still (`Character.steadySit`); phone shot is Reet's POV of the doomscrolling feed (`phoneFeed`, `phoneView`); Abhinav enters Tata with her and sits beside her (`hall.takesSidekick`, `seatBeside`); typed chat (talk.js); Abhinav a first-year met at the Main Gate; more Tata audience; cycle: reverse from a stop, Space skid (marks, dust, screech), cannot ride up steps; class in LH1 (LC1); cars on roads moved to the kerb (`world.kerbside`); groups and story NPCs stand on porches; shared cigarette; her room → Mother Teresa, MDP → hotel-style guest room; Fr Enright → mess interior with a shared meal; proposal finale (Yes only). Playtest: 20 checks |
+| 8a1dbf2 | Scenes: class with Abhinav, hostel night in, room party |
+| 1c17e8f | User report fixes: audi balcony raised (hall.js B0 7.2, 2.8 m headroom over the rear stalls) and the camera kept under the balcony (`hall.ceilAt` → `cam.ceilAt`); seated look target at seat + 1.15 m (head no longer bowed); phone camera `phoneView()` in front of her so the phone is visible; C auto-run now runs at Shift speed (Shift while auto-running jogs); arms: `fixGait` no longer re-poses the collarbones (shrug 0), which had pinned the arms behind her; NPCs follow `world.stepAt` onto porches/steps (`NPCs.stepY`); stock NPC heads scaled 0.64 (`Character.headK`, re-applied after the mixer); Mother Teresa Residence porch (north face, `A.teresa`, cooler + notice board, CLEAR lawn in front) |
 | 1d644ef | Walk-start lift fixed: `Character.fixGait()` (chars.js) drops the hips by the walk clip's 8.3 cm float and eases the collarbones to the standing pose; LC1 marigold stretch (world.js, buildFlora) |
 | 9102216 | Tata balcony (hall.js `balcony()`): 8 raked rows over the rear stalls, parapet, stair doors BALCONY/STALLS at x = ±11 on the rear wall; `hall.level` switches `groundAt`, collision (`colS`/`colB`) and which seats are offered; main.js `changeLevel()` |
 | b41bfaf | Abhinav sidekick (src/sidekick.js): attached after the Tata meeting (`joinSidekick`), `progress.metAbhinav` persists; follows her breadcrumb trail, rides side-saddle on the cycle carrier, takes a free bench beside her, hidden indoors; playtest check added |
@@ -383,7 +389,7 @@ The user sent 16 annotated screenshots and said more are coming. **Refer to the 
   - Stairs up from the side stairs or a foyer.
   - Its seats are usable with sit.
   - Collision and camera polygons must be added.
-- **The hostel room belongs in MDP Residence, not Fr Enright.**
+- ~~The hostel room belongs in MDP Residence~~ — superseded on 15 Dec: her room is in **Mother Teresa Residence**; MDP has a hotel-style guest room.
   - Move the entrance: `hostelEntrance()` and `marks.hostelDoor` to an MDP door; update `missions.js` c4 'room' stop `at` and sub, and the README.
   - In the room, the almirah is **built into the wall**, and a **counter-type structure in the wall** opposite it serves as the table.
 
@@ -395,6 +401,8 @@ The user sent 16 annotated screenshots and said more are coming. **Refer to the 
 - Optional: retarget CMU clips onto NPCs
 
 **Note from the user's first screenshot:** "Forma", an open-source Rust 3D modelling engine for AI agents (MCP + CLI, exports GLB, GPL-3.0). This is a possible tool for generating watertight props such as stands, counters and railings. Evaluate it only if there is a real advantage; the code-built geometry already works fine. It is GPL, which is fine for the generated asset files.
+
+**15 Dec list:** all done (see section 8). Next: the upgrade backlog (new crowd characters via Tripo, more props, crowd mocap, vlog comparison, Mac GPU check of the new interiors).
 
 **User report of 14 Dec (late):** fixed in the batch above, and the three scenes it asked for are built (class with Abhinav, night in with Netflix and smoking, room party); see `classroom.js`, `hostel.js`, `scenes.js` in section 5.
 

@@ -172,7 +172,7 @@ export class Landmarks {
       for (const sx of [-1, 1]) signPlane(6, 0.36, [{ text: 'MDP RECEPTION', font: '800 84px "Segoe UI",Arial', color: '#8a2a3a' }], { bg: '#ffffff', w: 2048, h: 180 }, sx * 3.46, 4.6, 8, rec, sx * Math.PI / 2);
       for (const x of [-2.9, 2.9]) { cyl(0.18, 4.4, WHITE, x, 2.2, 7.0, rec, 14); }
     }
-    this.hostelDoor = rec.userData.door;
+    this.mdpDoor = rec.userData.door;
     this.entrance(...face('mdp_east_wing', 3, 0), 0.5, { kind: 'door', w: 2.0, sign: 'MDP RESIDENCE · BLOCK B', signFg: '#8a2a3a', signBg: '#ffffff' });
     this.entrance(...face('mdp_east_wing', 1, 2), 0.45, { kind: 'door', w: 2.0 });
     this.entrance(...face('xceed', 4, 5), 0.5, { kind: 'porch', w: 2.4, pw: 5.6, depth: 3.4, h: 3.8, arch: true, sign: 'CENTRE FOR SMALL ENTERPRISES', signBg: '#f2efe8', signFg: '#3a3f47' });
@@ -187,6 +187,7 @@ export class Landmarks {
     this.entrance(...face('gymnasium', 4, 5), 0.38, { kind: 'porch', w: 2.8, pw: 5.6, depth: 3, h: 3.6, sign: 'BADMINTON COURTS', signFg: '#1d3f8c', signBg: '#ffffff' });
     // LC1: the grand front between the two statues, and the covered back path from the hostel road
     A.lc1 = this.entrance([-80.6, -244.6], [-83.1, -227.1], 0.14, { kind: 'grand', w: 3.2, pw: 6.6, depth: 4.6, h: 6.0, cols: 4, sign: 'LEARNING CENTRE 1', signFg: '#2f3a4d', signBg: '#ecebe6' });
+    this.lc1Door = A.lc1.userData.door; this.hostelDoor = A.teresa.userData.door; this.messDoor = A.enright.userData.door;
     this.coveredWalk([-95, -289.0], [-95, -271.6], 3.0);
     this.entrance([-105.0, -273.4], [-83.7, -268.8], 0.47, { kind: 'door', w: 2.4 });
     // eateries: order at the windows

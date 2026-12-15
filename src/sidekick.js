@@ -24,13 +24,27 @@ export class Sidekick {
     if (!this.c.root.parent) this.scene.add(this.c.root);
     this.mode = 'follow'; this.snap(player);
   }
+  // move him into another space (an interior that takes him along, or back out to the campus)
+  setWorld(scene, { groundAt, seatNear } = {}) {
+    this.scene = scene; if (groundAt) this.groundAt = groundAt; if (seatNear) this.seatNear = seatNear;
+    if (this.c) { this.leaveBike(); this.leaveSeat(); scene.add(this.c.root); }
+    this.trail = []; this.hidden = false;
+  }
+  // beside her at her left shoulder (walking in through a door together)
+  snapBeside(player) {
+    if (!this.c || this.mode === 'off') return;
+    this.leaveBike(); this.leaveSeat();
+    this.wait = false; const [ox, oz] = rot(player.heading, 0.75, -0.3);
+    this.pos.set(player.pos.x + ox, 0, player.pos.z + oz); this.heading = player.heading; this.trail = []; this.speed = 0;
+    this.c.root.visible = true; this.place(); this.play('Idle');
+  }
   remove() { if (this.c) { this.leaveBike(); this.leaveSeat(); this.c.root.removeFromParent(); } this.mode = 'off'; this.trail = []; }
 
   // put him just behind her (after a teleport, a chapter start, leaving a building)
   snap(player) {
     if (!this.c || this.mode === 'off') return;
     this.leaveBike(); this.leaveSeat();
-    const h = player.heading, [ox, oz] = rot(h, 0.7, -GAP);
+    this.wait = false; const h = player.heading, [ox, oz] = rot(h, 0.7, -GAP);
     this.pos.set(player.pos.x + ox, 0, player.pos.z + oz); this.heading = h; this.trail = []; this.speed = 0;
     this.c.root.visible = true; this.place(); this.play('Idle');
   }
@@ -60,12 +74,13 @@ export class Sidekick {
     this.seat = seat; seat.taken = true; this.mode = 'seat';
     const [ox, oz] = rot(seat.heading, -0.21, -0.54);
     this.pos.set(seat.x - ox, 0, seat.z - oz); this.heading = seat.heading;
-    this.c.root.position.set(this.pos.x, seat.hip - this.hip, this.pos.z); this.c.root.rotation.set(0, seat.heading, 0);
-    this.play('SitTalk');
+    this.c.root.position.set(this.pos.x, (seat.y || 0) + seat.hip - this.hip, this.pos.z); this.c.root.rotation.set(0, seat.heading, 0);
+    this.play(seat.sideClip || 'SitTalk');
   }
   leaveSeat() {
     const s = this.seat; if (!s) return; s.taken = false; this.seat = null; this.mode = 'follow';
-    this.pos.set(s.x - Math.sin(s.heading) * 0.8, 0, s.z - Math.cos(s.heading) * 0.8); this.place(); this.play('Idle');
+    const a = this.aisle?.(s); if (a) this.pos.set(a.x, 0, a.z); else this.pos.set(s.x - Math.sin(s.heading) * 0.8, 0, s.z - Math.cos(s.heading) * 0.8);
+    this.place(); this.play('Idle');
   }
 
   update(dt, player, { inside = false, busy = false } = {}) {
@@ -75,7 +90,7 @@ export class Sidekick {
     if (this.hidden) { this.hidden = false; this.snap(player); }
     this.c.update(dt); if (this.mode === 'follow') this.c.fixGait();
     if (this.mode === 'bike') { if (player.bike !== this.bike) this.leaveBike(); return; }
-    if (this.mode === 'seat') { if (!player.seat) this.leaveSeat(); return; }
+    if (this.mode === 'seat') { if (!player.seat) this.leaveSeat(); else if (this.talkT > 0) { this.talkT -= dt; if (this.anim !== 'SitTalk' && this.anim !== 'SitClap') this.play('SitTalk'); if (this.talkT <= 0) this.play(this.seat?.sideClip || 'SitTalk'); } return; }
 
     const px = player.pos.x, pz = player.pos.z, lag = Math.hypot(px - this.pos.x, pz - this.pos.z);
     // she got on a cycle: he jogs straight over and hops on behind (from far off, he catches up off-screen)
@@ -84,7 +99,10 @@ export class Sidekick {
     if (toBike) this.trail = [[px, pz]];
     // she sat down: the seat beside hers, if one is free
     if (player.seat && !player.seat.direct && lag < 6 && !busy) { const s = this.seatNear(player.seat); if (s) return this.takeSeat(s); }
-    if (lag > 45) return this.snap(player);   // left far behind (a long sprint): catch up off-screen
+    if (lag > 45 && !this.wait) return this.snap(player);   // left far behind (a long sprint): catch up off-screen
+    if (this.talkT > 0) this.talkT -= dt;
+    // told to wait: he stays where he is, turns to watch her, chats if she is close
+    if (this.wait) { this.trail = []; this.speed = 0; if (lag < 25) this.turnTo(Math.atan2(px - this.pos.x, pz - this.pos.z), dt, 2.5); this.place(); this.play(this.talkT > 0 ? 'Talk' : 'Idle'); return; }
 
     // her trail
     const last = this.trail[this.trail.length - 1];
@@ -111,7 +129,7 @@ export class Sidekick {
     this.place();
     const v = this.speed;
     // no seat free beside her: he stands and chats
-    if (v < 0.15) this.play(player.seat && lag < 3.5 ? 'Talk' : 'Idle'); else if (v < 2.6) this.play('Walk', v / 1.45); else if (v < 4.8) this.play('Jog', v / 3.6); else this.play('Sprint', v / 6);
+    if (v < 0.15) this.play((player.seat && lag < 3.5) || this.talkT > 0 ? 'Talk' : 'Idle'); else if (v < 2.6) this.play('Walk', v / 1.45); else if (v < 4.8) this.play('Jog', v / 3.6); else this.play('Sprint', v / 6);
   }
   turnTo(h, dt, rate) { let dd = h - this.heading; dd = Math.atan2(Math.sin(dd), Math.cos(dd)); this.heading += dd * Math.min(1, dt * rate); }
 }

@@ -28,9 +28,11 @@ export class ChaseCam {
   update(dt, player) {
     if (this.cine) { // scripted shot: glide to a fixed position, look at a point
       const c = this.cine, k = Math.min(1, dt * (c.k || 2.5));
+      if (c.follow) c.follow(c);   // a shot that moves with someone (her eyes on her phone)
       if (!c.started) { c.started = true; c.look = this.cam.position.clone().add(this.cam.getWorldDirection(new THREE.Vector3()).multiplyScalar(4)); }
       this.cam.position.lerp(c.pos, k); c.look.lerp(c.at, k);
-      this.cam.fov += (50 - this.cam.fov) * k; this.cam.updateProjectionMatrix();
+      const near = c.near || 0.25; if (this.cam.near !== near) this.cam.near = near;
+      this.cam.fov += ((c.fov || 50) - this.cam.fov) * k; this.cam.updateProjectionMatrix();
       if (c.dyaw || c.dpitch) { // free look: rotate the aim about the camera
         const d = c.look.clone().sub(this.cam.position), L = d.length();
         const yaw = Math.atan2(d.x, d.z) + (c.dyaw || 0), pitch = THREE.MathUtils.clamp(Math.asin(d.y / L) + (c.dpitch || 0), -1.45, 1.45);
@@ -39,6 +41,7 @@ export class ChaseCam {
       this.pos.copy(this.cam.position);
       return;
     }
+    if (this.cam.near !== 0.25) { this.cam.near = 0.25; this.cam.updateProjectionMatrix(); }
     this.idle += dt;
     // after a moment without mouse input, swing behind the player while moving
     if (this.idle > 1.6 && player.speed > 0.6) {
