@@ -17,6 +17,7 @@ import { Hall } from './hall.js';
 import { Classroom } from './classroom.js';
 import { HostelRoom } from './hostel.js';
 import { HotelRoom } from './hotel.js';
+import { twoBoneIK } from './ik.js';
 import { Mess } from './mess.js';
 import { loadCharacters, statue } from './chars.js';
 import { Player } from './player.js';
@@ -302,13 +303,37 @@ const MAYBE_JOKES = ['Maybe? In this economy? Pick again.', 'The professor says:
   'Maybe is just Yes with stage fright.', 'Abhinav will wait… but this button won’t.'];
 function roseFor(c) {
   const g = new THREE.Group();
-  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.32, 6), new THREE.MeshStandardMaterial({ color: 0x2f6b2a, roughness: 0.7 })); stem.position.y = 0.16;
-  const bloom = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 10), new THREE.MeshStandardMaterial({ color: 0xb3122a, roughness: 0.5 })); bloom.scale.set(1, 1.2, 1); bloom.position.y = 0.34;
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.3, 6), new THREE.MeshStandardMaterial({ color: 0x1f5a1c, roughness: 0.7 })); stem.position.y = 0.15;
+  const bloom = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 10), new THREE.MeshStandardMaterial({ color: 0xb3122a, roughness: 0.5 })); bloom.scale.set(1.15, 1.3, 1.15); bloom.position.y = 0.31;
   const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6), stem.material); leaf.scale.set(1.6, 0.3, 0.7); leaf.position.set(0.02, 0.2, 0);
   g.add(stem, bloom, leaf);
   const hand = c.bones?.mixamorigRightHand || c.bones?.RightHand;
-  if (hand) { c.root.updateMatrixWorld(true); const k = 1 / (hand.getWorldScale(new THREE.Vector3()).x || 1); g.scale.setScalar(k); g.position.set(0, 0.07 * k, 0.02 * k); hand.add(g); }
-  return g;
+  g.position.y = -0.1; const holder = new THREE.Group(); holder.add(g); scene.add(holder);   // the stem's grip point is the holder's origin
+  const bn = (n) => c.bones?.['mixamorig' + n] || c.bones?.[n];
+  heldRose = { g: holder, hand, c, arm: bn('RightArm'), fore: bn('RightForeArm'), w: 0, offer: 1 };
+  return holder;
+}
+// the rose stays upright in his fist whatever the hand bone's twist, leaning its bloom toward Reet
+let heldRose = null;
+const _rq = new THREE.Quaternion(), _rv = new THREE.Vector3(), _ra = new THREE.Vector3();
+function updateRose() {
+  const r = heldRose; if (!r) return;
+  if (!r.g.parent) { heldRose = null; return; }
+  r.c.root.updateMatrixWorld(true);
+  // his arm brings the rose out in front of his chest, toward her
+  r.w += (r.offer - r.w) * Math.min(1, 1 / 60 * 4);
+  if (r.arm && r.fore && r.w > 0.01) {
+    const root = r.c.root.position, dx = player.pos.x - root.x, dz = player.pos.z - root.z, l = Math.hypot(dx, dz) || 1, fx = dx / l, fz = dz / l, rx = -fz, rz = fx;
+    const tgt = new THREE.Vector3(root.x + fx * 0.36 - rx * 0.12, root.y + 1.12, root.z + fz * 0.36 - rz * 0.12);
+    const pole = r.arm.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(-rx * 0.4 - fx * 0.1, -0.5, -rz * 0.4 - fz * 0.1));
+    twoBoneIK(r.arm, r.fore, r.hand, tgt, pole, r.w); r.hand.updateMatrixWorld(true);
+  }
+  r.hand.getWorldPosition(_rv); r.hand.getWorldQuaternion(_rq);
+  _ra.set(0, 1, 0).applyQuaternion(_rq);                       // along the fingers: the fist is ~7 cm out from the wrist
+  r.g.position.copy(_rv).addScaledVector(_ra, 0.07);
+  const to = _ra.set(player.pos.x - r.g.position.x, 0, player.pos.z - r.g.position.z).normalize();
+  const tilt = new THREE.Vector3(to.x * 0.45, 1, to.z * 0.45).normalize();
+  r.g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tilt);
 }
 function chooseYes() {
   return new Promise((resolve) => {
@@ -347,7 +372,6 @@ async function proposal(st) {
   cam.cine = { pos: new THREE.Vector3(mx + rx * 2.7, 1.45, mz + rz * 2.7), at: new THREE.Vector3(mx, 1.3, mz), k: 2.2 };
   player.char.play('Idle', { fade: 0.3 });
   if (st.dialogue) await dialogue(st.dialogue, side);
-  side.c.play('Interact', { fade: 0.3 }); side.anim = 'Interact';   // holds the rose out
   hud.subtitle('Abhinav', 'Reet… will you be my girlfriend?'); audio.talk();
   await chooseYes();
   hud.subtitle(null);
@@ -359,7 +383,7 @@ async function proposal(st) {
   player.char.play('Dance', { fade: 0.3 }); side.c.play('Dance', { fade: 0.3 }); side.anim = 'Dance'; player.lockAnim = true;
   await wait(3200);
   player.lockAnim = false; player.char.play('Idle', { fade: 0.4 });
-  rose.removeFromParent(); side.wait = false; cam.cine = null; cam.snapBehind(player);
+  rose.removeFromParent(); heldRose = null; side.wait = false; cam.cine = null; cam.snapBehind(player);
 }
 
 let reaching = false; // a stop with no dialogue resolves after a microtask: don't count it twice meanwhile
@@ -954,6 +978,7 @@ function step(dt) {
   if (game.state === 'play' || game.state === 'cutscene' || game.state === 'title') {
     player.update(dt, input);
     side?.update(dt, player, { inside: inside && !side.indoors, busy: game.busy && !player.seat });
+    updateRose();
     coop.update(dt, player, inside ? curDoor?.key || 'inside' : 'campus', activeScene);
     if (!inside) { npcs.update(dt, player, camera); meeting?.update(dt); }
     else if (hall.update(dt, player.pos, player) === 'applause') {
