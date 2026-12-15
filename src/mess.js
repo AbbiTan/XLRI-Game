@@ -32,7 +32,7 @@ export class Mess {
     this.door = { x: 5.8, z: BACK - 0.6 }; this.entry = { x: 5.8, z: BACK - 1.6, bearing: 0 };
     this.title = 'Student Mess'; this.sub = 'Lunch is on. Abhinav has a table by the window with a thali waiting for you. E at the door to leave.';
     this.exitLabel = 'leave the mess'; this.camDist = 3.2;
-    this.seats = []; this.people = []; this.t = 0;
+    this.seats = []; this.people = []; this.t = 0; this.takesSidekick = true;
     this.build();
   }
 
@@ -163,7 +163,7 @@ export class Mess {
     const ab = this.seats.find((s) => s.tx === TX_[0] && s.side > 0 && Math.abs(s.z - (TZ[0] - TL / 2 + 0.32 + 2 * 0.63)) < 0.01);
     const mine = this.seats.find((s) => s.tx === TX_[0] && s.side < 0 && Math.abs(s.z - ab.z) < 0.01);
     ab.taken = true; Object.assign(mine, { label: 'sit across from Abhinav and eat', scene: 'mess', clip: 'SitTea', prop: 'roti', hip: 0.47 });
-    this.abSeat = ab; this.mySeat = mine;
+    this.abSeat = ab; this.mySeat = mine; ab.sideAt = { x: ab.x, y: 0.05, z: ab.z, h: ab.heading }; ab.sideClip = 'SitIdle';
     this.abhinav = new Character('Hero_Arjun', { height: 1.76 }); this.abhinav.root.position.set(ab.x, 0.05, ab.z); this.abhinav.root.rotation.y = ab.heading; S.add(this.abhinav.root);
     this.abhinav.play('SitIdle'); this.people.push(this.abhinav);
     this.thali(ab, true); this.thali(mine, false);
@@ -205,7 +205,7 @@ export class Mess {
       ['Abhinav', 'My roommate eats four rotis and then says he is on a diet.'], ['You', 'Haha. Mine sleeps through every alarm.'],
       ['Abhinav', 'Chai at Bishu after this?'], ['You', 'You and chai. Fine. Yes.'], ['Abhinav', 'One more jamun? Last one, I promise.']];
   }
-  speak(name, on) { if (name === 'Abhinav' && !this.pass) this.abhinav.play(on ? 'SitTalk' : 'SitIdle', { fade: 0.35 }); }
+  speak(name, on) { if (name === 'Abhinav' && !this.pass) this.abPlay(on ? 'SitTalk' : 'SitIdle'); }
   introView(seat) {
     if (seat.scene !== 'mess') return null;
     return { pos: new THREE.Vector3(seat.tx, 1.55, seat.z + 1.9), at: new THREE.Vector3(seat.tx, 0.95, seat.z), k: 2.4 };
@@ -214,8 +214,27 @@ export class Mess {
     if (seat.scene === 'mess') return { pos: new THREE.Vector3(seat.x - 1.1, 1.75, seat.z + 1.1), at: new THREE.Vector3(seat.tx + 0.9, 0.95, seat.z - 0.2), k: 2.2 };
     return { pos: new THREE.Vector3(seat.x - seat.side * 1.6, 1.85, seat.z + 1.2), at: new THREE.Vector3(seat.tx, 0.8, seat.z), k: 2.2 };
   }
-  clearView(pos, r = 1.2) { for (const c of this.people) { const q = c.root.position; c.root.visible = c === this.abhinav || Math.hypot(q.x - pos.x, q.z - pos.z) > r; } }
-  showAll() { for (const c of this.people) c.root.visible = true; }
+  clearView(pos, r = 1.2) { for (const c of this.people) { const q = c.root.position; c.root.visible = c === this.abhinav ? !this.sideC : Math.hypot(q.x - pos.x, q.z - pos.z) > r; } }
+  showAll() { for (const c of this.people) c.root.visible = !(c === this.abhinav && this.sideC); }
+  // the seat he takes: his own across from her place, else the one across the table from hers, else beside her
+  seatBeside(seat) {
+    const at = (s) => { s.sideAt = { x: s.x, y: 0.05, z: s.z, h: s.heading }; s.sideClip = 'SitIdle'; return s; };
+    if (seat === this.mySeat && !this.abSeat.taken) return this.abSeat;
+    const across = this.seats.find((q) => !q.taken && q.tx === seat.tx && q.side === -seat.side && Math.abs(q.z - seat.z) < 0.05);
+    if (across) return at(across);
+    const next = this.seats.filter((q) => !q.taken && q.tx === seat.tx && q.side === seat.side && Math.abs(Math.abs(q.z - seat.z) - 0.63) < 0.05)[0];
+    return next ? at(next) : null;
+  }
+  // Abhinav comes in with her (main.js hands over the sidekick): the Abhinav already sitting here steps out and
+  // the one who walked in takes his place; lines and gestures then go to him
+  get ab() { return this.sideC || this.abhinav; }
+  abPlay(name) { if (this.sideC) this.side.play(name); else this.abhinav.play(name, { fade: 0.35 }); }
+  sidekickIn(on, side) {
+    this.side = on ? side : null; this.sideC = on ? side?.c : null;
+    if (this.abhinav) this.abhinav.root.visible = !on;
+    if (this.abSeat) this.abSeat.taken = !on;
+  }
+
   nearestSeat(x, z, maxD = 1.3) {
     let best = null, bd = maxD;
     for (const s of this.seats) { if (s.taken) continue; const d = Math.hypot(s.x - x, s.z - z); if (d < bd) { bd = d; best = s; } }
@@ -232,12 +251,12 @@ export class Mess {
       const a = his ? this.abSeat : this.mySeat, b = his ? this.mySeat : this.abSeat;
       this.pass = { o, t: 0, dur: 1.3, from: new THREE.Vector3(a.tx + a.side * 0.12, 0.8, a.z - 0.2), to: new THREE.Vector3(b.tx + b.side * 0.24, 0.8, b.z - 0.21), his };
       o.visible = true; o.position.copy(this.pass.from); this.passN++;
-      if (his) this.abhinav.play('SitTalk', { fade: 0.25 });
+      if (his) this.abPlay('SitTalk');
       return;
     }
     const p = this.pass; p.t += dt; const u = Math.min(1, p.t / p.dur), e = u * u * (3 - 2 * u);
     p.o.position.lerpVectors(p.from, p.to, e); p.o.position.y = 0.8 + Math.sin(Math.PI * e) * 0.22;
-    if (u >= 1) { if (p.his) this.abhinav.play('SitIdle', { fade: 0.4 }); this.pass = null; this.passT = 11 + Math.random() * 8; }
+    if (u >= 1) { if (p.his) this.abPlay('SitIdle'); this.pass = null; this.passT = 11 + Math.random() * 8; }
   }
 
   update(dt, near, player) {
@@ -253,7 +272,7 @@ export class Mess {
     // across from him she looks at Abhinav while they talk (not while on her phone)
     if (player) {
       this.abHead ||= new THREE.Vector3();
-      if (seated && !player.phoneOn) { player.lookTarget = this.abHead.copy(this.abhinav.root.position).setY(1.25); this.looking = true; }
+      if (seated && !player.phoneOn) { player.lookTarget = this.abHead.copy(this.ab.root.position).setY(1.25); this.looking = true; }
       else if (this.looking) { if (player.lookTarget === this.abHead) player.lookTarget = null; this.looking = false; }
     }
     for (const c of this.people) c.update(dt);

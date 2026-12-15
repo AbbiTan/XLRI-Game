@@ -72,9 +72,13 @@ export class Sidekick {
   // ---- benches: the free seat beside hers ----
   takeSeat(seat) {
     this.seat = seat; seat.taken = true; this.mode = 'seat';
-    const [ox, oz] = rot(seat.heading, -0.21, -0.54);
-    this.pos.set(seat.x - ox, 0, seat.z - oz); this.heading = seat.heading;
-    this.c.root.position.set(this.pos.x, (seat.y || 0) + seat.hip - this.hip, this.pos.z); this.c.root.rotation.set(0, seat.heading, 0);
+    const at = seat.sideAt;   // an interior can say exactly where he sits (as its own seated people are placed)
+    if (at) { this.pos.set(at.x, 0, at.z); this.heading = at.h; this.c.root.position.set(at.x, at.y, at.z); this.c.root.rotation.set(0, at.h, 0); }
+    else {
+      const [ox, oz] = rot(seat.heading, -0.21, -0.54);
+      this.pos.set(seat.x - ox, 0, seat.z - oz); this.heading = seat.heading;
+      this.c.root.position.set(this.pos.x, (seat.y || 0) + seat.hip - this.hip, this.pos.z); this.c.root.rotation.set(0, seat.heading, 0);
+    }
     this.play(seat.sideClip || 'SitTalk');
   }
   leaveSeat() {
@@ -98,7 +102,7 @@ export class Sidekick {
     if (toBike && (lag < 1.6 || lag > 12)) { if (lag > 12) this.snap(player); return this.takeBike(player.bike); }
     if (toBike) this.trail = [[px, pz]];
     // she sat down: the seat beside hers, if one is free
-    if (player.seat && !player.seat.direct && lag < 6 && !busy) { const s = this.seatNear(player.seat); if (s) return this.takeSeat(s); }
+    if (player.seat && (!player.seat.direct || this.indoors) && lag < 6 && !busy) { const s = this.seatNear(player.seat); if (s) return this.takeSeat(s); }
     if (lag > 45 && !this.wait) return this.snap(player);   // left far behind (a long sprint): catch up off-screen
     if (this.talkT > 0) this.talkT -= dt;
     // told to wait: he stays where he is, turns to watch her, chats if she is close

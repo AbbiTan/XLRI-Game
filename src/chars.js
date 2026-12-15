@@ -21,9 +21,9 @@ export async function loadCharacters(onProgress = () => {}) {
   const files = [...MODELS, ...HEROES, 'anims']; let done = 0;
   await Promise.all(files.map(async (name) => {
     const g = await loader.loadAsync(`assets/characters/${name}.glb`);
-    if (name === 'anims') clips = g.animations;
+    if (name === 'anims') { clips = g.animations; holdTracks(clips); }
     else {
-      const hero = HEROES.includes(name);
+      const hero = HEROES.includes(name); if (hero) holdTracks(g.animations);
       g.scene.traverse((o) => {
         if (!o.isMesh) return;
         o.castShadow = true; o.frustumCulled = false;
@@ -37,6 +37,17 @@ export async function loadCharacters(onProgress = () => {}) {
     }
     onProgress(++done / files.length);
   }));
+}
+
+// A track with a single key (a bone the clip holds still, like the retargeted collarbones) is not written by
+// the mixer, so that bone kept whatever pose the last code left it in and every clip's arms hung off the wrong
+// shoulder. Give such tracks a second key at the clip's end so they are applied like any other.
+function holdTracks(list) {
+  for (const c of list || []) for (const t of c.tracks) {
+    if (t.times.length !== 1) continue;
+    const n = t.values.length, v = new t.values.constructor(n * 2); v.set(t.values); v.set(t.values, n);
+    t.times = new t.times.constructor([0, Math.max(c.duration, 1e-3)]); t.values = v;
+  }
 }
 
 export function clip(name) { return clips.find((c) => c.name === name); }
@@ -102,8 +113,9 @@ function mergeParts(root) {
 
 const ARM_TUCK = -0.16, _fwd = new THREE.Vector3(), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qd = new THREE.Quaternion();
 const _pa = new THREE.Vector3(), _pb = new THREE.Vector3(), _pc = new THREE.Vector3();
+const _va = new THREE.Vector3(), _vb = new THREE.Vector3(), _vc = new THREE.Vector3(), _vd = new THREE.Vector3();
 const _qg1 = new THREE.Quaternion(), _qg2 = new THREE.Quaternion(), _qs1 = new THREE.Quaternion(), _qs2 = new THREE.Quaternion();
-const STEADY = ['Spine', 'Spine1', 'Spine2', 'Neck', 'Head'], SITS = new Set(['SitIdle', 'SitTalk', 'SitWrite', 'SitTea', 'SitClap']);
+const STEADY = ['Spine', 'Spine1', 'Spine2', 'Neck', 'Head'], STEADY_HEAD = ['Neck', 'Head'], LEAN_IN = new Set(['SitWrite', 'SitTea']), SITS = new Set(['SitIdle', 'SitTalk', 'SitWrite', 'SitTea', 'SitClap']);
 const RELAX = [['LeftUpLeg', 0.8], ['RightUpLeg', 0.8], ['LeftLeg', 0.85], ['RightLeg', 0.85], ['LeftFoot', 0.7], ['RightFoot', 0.7],
   ['Hips', 0.5], ['Spine', 0.6], ['Spine1', 0.6], ['Spine2', 0.5], ['Neck', 0.4], ['LeftForeArm', 0.45], ['RightForeArm', 0.45]];
 
@@ -138,7 +150,7 @@ export class Character {
     // the stock students and staff have cartoon-sized heads next to the heroes: shrink the head (the clips key
     // bone scale, so update() re-applies it after the mixer)
     // heroes sit still and upright (see steadySit): the spine chain's bind-pose rotation relative to the root
-    if (t.hero) { this.steady = true; this.root.updateMatrixWorld(true); this.restRel = {};
+    if (t.hero) { this.steady = true; this.snap = Object.values(this.bones).map((b) => [b, b.quaternion.clone(), b.position.clone()]); this.root.updateMatrixWorld(true); this.restRel = {};
       for (const n of STEADY) { const b = this.bones[n] || this.bones['mixamorig' + n]; if (b) this.restRel[n] = b.getWorldQuaternion(new THREE.Quaternion()); } }
     if (!t.hero) { this.head = this.bones.Head || this.bones.mixamorigHead || this.bones['mixamorig:Head']; if (this.head) { this.headK = 0.64; this.head.scale.setScalar(this.headK); } }
   }
@@ -195,9 +207,23 @@ export class Character {
       ['Left', 'Right'].forEach((side, i) => {
         const sh = bone(side + 'Shoulder'), arm = bone(side + 'Arm'), q = this.calmShoulders?.[i] || (sh && this.rest[sh.name]?.q);
         if (!sh || !arm || !q) return;
-        arm.getWorldQuaternion(_qg1);
-        sh.quaternion.slerp(q, shrug * Math.min(1, w)); sh.updateMatrixWorld(true);
+        arm.getWorldQuaternion(_qg1); const fore = bone(side + 'ForeArm'); fore?.getWorldPosition(_pb);
+        // only take the lift out: swing the collarbone so the shoulder joint sits at the standing height, keeping
+        // the clip's forward/back set (a full return to the standing pose pinched the arms in behind her back)
+        const v = _va.copy(arm.position).applyQuaternion(sh.quaternion), vc = _vb.copy(arm.position).applyQuaternion(q);
+        sh.parent.getWorldQuaternion(_qg2).invert(); const up = _vc.set(0, 1, 0).applyQuaternion(_qg2);
+        const L = v.length(), t = _vd.copy(v).addScaledVector(up, vc.dot(up) - v.dot(up)).setLength(L);
+        _qg2.setFromUnitVectors(v.normalize(), t.normalize());
+        sh.quaternion.premultiply(_qs1.identity().slerp(_qg2, shrug * Math.min(1, w))); sh.updateMatrixWorld(true);
         sh.getWorldQuaternion(_qg2).invert(); arm.quaternion.copy(_qg2.multiply(_qg1));
+        // and aim the upper arm back at the elbow the clip had, so the arm swings out a little from the lowered
+        // shoulder instead of dropping into her side (and the bag)
+        if (fore) {
+          arm.updateMatrixWorld(true); arm.getWorldPosition(_pa); fore.getWorldPosition(_pc);
+          const d1 = _va.copy(_pc).sub(_pa).normalize(), d2 = _vb.copy(_pb).sub(_pa).normalize();
+          _qg2.setFromUnitVectors(d1, d2).multiply(arm.getWorldQuaternion(_qs1));
+          sh.getWorldQuaternion(_qs1).invert(); arm.quaternion.copy(_qs1.multiply(_qg2));
+        }
       });
     }
     const hips = bone('Hips');
@@ -238,7 +264,17 @@ export class Character {
     a.play(); this.mixer.setTime(a.getClip().duration * t);
   }
 
-  update(dt) { this.mixer.update(dt); if (this.headK) this.head.scale.setScalar(this.headK); if (this.steady) this.steadySit(); }
+  // The mixer only writes a bone when its animated value changes, so a bone a clip holds still (collarbones in
+  // the walk, arms in a seated pose) keeps any correction or IK laid on it afterwards, frame after frame, and
+  // the next clip's arms then hang off the wrong collarbone. For the heroes (who get those corrections) put
+  // every bone back to what the mixer last gave it before it runs again.
+  update(dt) {
+    const snap = this.snap;
+    if (snap) for (const e of snap) { e[0].quaternion.copy(e[1]); e[0].position.copy(e[2]); }
+    this.mixer.update(dt);
+    if (snap) for (const e of snap) { e[1].copy(e[0].quaternion); e[2].copy(e[0].position); }
+    if (this.headK) this.head.scale.setScalar(this.headK); if (this.steady) this.steadySit();
+  }
 
   // The seated clips rock the hips back and forth and let the back and head slump. Once a seated clip is fully
   // in: hold the hips where they were when it settled, and stand the spine, neck and head up as in the bind
@@ -252,7 +288,9 @@ export class Character {
     hips.quaternion.copy(this.sitHold.q); hips.position.copy(this.sitHold.p);
     this.root.updateMatrixWorld(true); this.root.getWorldQuaternion(_qs2);
     const rootQ = _qs2.clone();
-    for (const k of STEADY) {
+    // the writing and tea poses lean in over a desk or a table with the forearms on it: keep that lean (standing
+    // the back up lifts her hands off the table and up past her head) and only hold the neck and head steady
+    for (const k of LEAN_IN.has(n) ? STEADY_HEAD : STEADY) {
       const b = bone(k), r = this.restRel[k]; if (!b || !r || !b.parent) continue;
       b.parent.getWorldQuaternion(_qs1).invert(); b.quaternion.copy(_qs1.multiply(_qs2.copy(rootQ).multiply(r))); b.updateMatrixWorld(true);
     }

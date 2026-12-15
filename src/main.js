@@ -589,7 +589,7 @@ async function enterHall(door = doors[0]) {
   // Abhinav comes in with her where the interior takes him (the auditorium); elsewhere he has his own place in the scene
   if (side?.active && hall.takesSidekick) {
     side.setWorld(hall.scene, { groundAt: hall.groundAt, seatNear: (s) => hall.seatBeside?.(s) }); side.aisle = (s) => hall.aisleBeside(s); side.snapBeside(player); side.indoors = true;
-    hall.sidekickIn?.(true);
+    hall.sidekickIn?.(true, side);
   }
   post?.setIndoor(true); renderer.toneMappingExposure = 1.0; audio.indoor(true);
   $('minimap-wrap').style.visibility = 'hidden';

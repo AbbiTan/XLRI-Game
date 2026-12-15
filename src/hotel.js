@@ -53,7 +53,8 @@ export class HotelRoom extends HostelRoom {
   constructor(quality) {
     super(quality);
     this.title = 'Guest room, MDP Residence'; this.sub = 'A proper hotel room for visiting faculty and MDP guests. Lie down, sit at the desk, or have a tea by the window. E at the door to leave.';
-    this.exitLabel = 'leave the room'; this.seats = SEATS();
+    this.exitLabel = 'leave the room'; this.seats = SEATS(); this.takesSidekick = true;
+    this.sub = 'A proper hotel room for visiting faculty and MDP guests. Abhinav tags along. Lie down, sit at the desk, or have a tea by the window. E at the door to leave.';
   }
 
   build() {
@@ -175,5 +176,19 @@ export class HotelRoom extends HostelRoom {
   }
   introView() { return null; }
   aisleBeside(seat) { return seat.clip === 'LieRead' ? { x: 0.45, z: -0.5 } : seat.clip === 'SitTea' ? { x: -0.25, z: -1.35 } : { x: 0.35, z: -1.4 }; }
+  // Abhinav came up with her: he takes whichever of the armchair and the desk chair she is not in
+  sidekickIn(on, side) { this.sideIn = on; this.side = on ? side : null; }
+  seatBeside(seat) {
+    for (const s of [this.seats[2], this.seats[1]]) if (s !== seat && !s.taken) { s.sideClip = s.clip === 'SitWrite' ? 'SitIdle' : 'SitTalk'; return s; }
+    return null;
+  }
+  // and the two of them talk a little while she sits or lies there
+  lines() {
+    if (!this.sideIn) return null;
+    return [['Abhinav', 'So this is how MDP people live. Carpet. A TV. A kettle.'], ['You', 'And room service on 9. We are in the wrong programme.'],
+      ['Abhinav', 'The armchair alone is nicer than my whole room in hostel.'], ['You', 'Do not get comfortable. They check out guests, not freeloaders.'],
+      ['Abhinav', 'Five more minutes. Then chai.'], ['You', 'You and chai. Fine.']];
+  }
+  speak(name, on) { if (name === 'Abhinav' && this.side?.mode === 'seat') this.side.play(on ? 'SitTalk' : 'SitIdle'); }
   update(dt) { this.t += dt; return null; }
 }

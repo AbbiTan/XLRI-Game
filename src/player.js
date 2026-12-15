@@ -73,7 +73,7 @@ export class Player {
     if (this.seat) { // seated (auditorium): a scene drives the clips; lift eases the hips onto the cushion
       this.y = this.floor = this.seat.y;
       this.root.position.set(this.pos.x, this.seat.y + this.seatLift, this.pos.z); this.root.rotation.y = this.heading;
-      this.speed = 0; this.char.update(dt); this.mode = 'seated'; this.phoneIK(dt); this.updateProp(dt); return;
+      this.speed = 0; this.char.update(dt); this.mode = 'seated'; this.sipCap(); this.phoneIK(dt); this.updateProp(dt); return;
     }
     if (!this.locked && len > 0.08) {
       // Shift runs at full speed; C makes full-speed running the default (then Shift eases to a jog)
@@ -247,6 +247,27 @@ export class Player {
     } else if (this.prop === 'book') {
       const m = this.props.book, a = r.getWorldPosition(new THREE.Vector3()), c = l.getWorldPosition(new THREE.Vector3());
       m.position.copy(a).add(c).multiplyScalar(0.5); m.lookAt(hd.getWorldPosition(this._v));
+    }
+  }
+
+  // The tea clip's sip lifts the glass hand past her face on her proportions (to her forehead): when either hand
+  // rises above her mouth, pull it in to just in front of her mouth instead, eased by how far over it went.
+  sipCap() {
+    const b = (n) => this.char.bones['mixamorig' + n] || this.char.bones[n];
+    const hd = b('Head'); if (!hd || this.phoneOn) return;
+    this.root.updateMatrixWorld(true);
+    const h = this.heading, f = this._f ||= new THREE.Vector3(), head = hd.getWorldPosition(this._hv ||= new THREE.Vector3());
+    f.set(Math.sin(h), 0, Math.cos(h));
+    const mouthY = head.y + 0.03;
+    for (const [side, s] of [['Right', -1], ['Left', 1]]) {
+      const hand = b(side + 'Hand'), arm = b(side + 'Arm'), fore = b(side + 'ForeArm'); if (!hand || !arm || !fore) continue;
+      const hy = hand.getWorldPosition(this._hp ||= new THREE.Vector3()).y, over = hy - (mouthY - 0.06);
+      if (over <= 0) continue;
+      const w = Math.min(1, over / 0.08);
+      const left = new THREE.Vector3(Math.cos(h), 0, -Math.sin(h));
+      const tgt = head.clone().addScaledVector(f, 0.17).addScaledVector(left, 0.05 * s); tgt.y = mouthY - 0.09;
+      const pole = arm.getWorldPosition(new THREE.Vector3()).addScaledVector(left, 0.35 * s).addScaledVector(f, -0.05); pole.y -= 0.45;
+      twoBoneIK(arm, fore, hand, tgt, pole, w);
     }
   }
 
