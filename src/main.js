@@ -301,7 +301,7 @@ function startTrial(course) {
 
 // from the meeting on, Abhinav goes wherever Reet goes
 // the free bench beside hers (same side of the table, next place along), else across the table
-function campusSeatNear(seat) { let b = null, bd = 3.2; for (const s of benches) { if (s.taken || s === seat) continue; const d = Math.hypot(s.x - seat.x, s.z - seat.z) + (s.heading !== seat.heading ? 1 : 0); if (d < bd) { bd = d; b = s; } } return b; }
+function campusSeatNear(seat) { let b = null, bd = 3.2; for (const s of benches) { if (s.taken || s === seat || s.center !== seat.center) continue; const d = Math.hypot(s.x - seat.x, s.z - seat.z) + (s.heading !== seat.heading ? 1 : 0); if (d < bd) { bd = d; b = s; } } return b; }
 function joinSidekick(sNpc) {
   npcs.story = npcs.story.filter((s) => s !== sNpc);
   for (const it of world.col.items) if (it.t === 'c' && it.x === sNpc.x && it.z === sNpc.z) it.r = 0;   // his standing spot stops blocking
@@ -791,8 +791,14 @@ async function sitDown(seat) {
   cam.cine = inside ? hall.seatView(seat) : benchView(seat); cam.cine.free = true; if (inside) hall.clearView(cam.cine.pos);
   fade(false);
 }
-function benchView(seat) { // over her right shoulder, across the table
+function benchView(seat) {
   const h = seat.heading, fx = Math.sin(h), fz = Math.cos(h), rx = -Math.cos(h), rz = Math.sin(h);
+  if (seat.center) {
+    // Keep both people in the frame, even on the sheltered benches.
+    const center = seat.center, drift = seat.side * 0.68;
+    return { pos: center.clone().add(new THREE.Vector3(fx*2.4 + rx*drift, 1.29, fz*2.4 + rz*drift)),
+      at: center.clone().add(new THREE.Vector3(fx*.12, .9, fz*.12)), k: 2.6, fov: 43 };
+  }
   return { pos: new THREE.Vector3(seat.x - fx * 1.9 + rx * 0.6, 1.95, seat.z - fz * 1.9 + rz * 0.6), at: new THREE.Vector3(seat.x + fx * 2.5, 0.8, seat.z + fz * 2.5), k: 2.2 };
 }
 function standUp(instant = false) {
@@ -809,7 +815,7 @@ function standUp(instant = false) {
 function seatDone(seat) {
   seat.taken = false; player.seat = null; player.seatLift = 0; player.holdProp(null); player.lockAnim = false; player.locked = false;
   let p;
-  if (inside) { p = hall.aisleBeside(seat); hall.showAll(); } else p = { x: seat.x - Math.sin(seat.heading) * 0.8, z: seat.z - Math.cos(seat.heading) * 0.8 };
+  if (inside) { p = hall.aisleBeside(seat); hall.showAll(); } else p = seat.exit || { x: seat.x - Math.sin(seat.heading) * 0.8, z: seat.z - Math.cos(seat.heading) * 0.8 };
   player.place(p.x, p.z, ((Math.PI - seat.heading) * 180 / Math.PI + 360) % 360); player.char.play('Idle', { fade: 0.1 }); cam.cine = null; cam.dist = inside ? hall.camDist ?? 3.6 : 4.2; cam.snapBehind(player);
 }
 function updateSeat(dt) {
@@ -942,6 +948,7 @@ function buildBenches() {
     const taken = npcs.groups.some((g) => g.kind === 'sit' && Math.hypot(g.x - x, g.z - z) < 0.5);
     benches.push({ x, y: 0, z, heading: side > 0 ? Math.PI : 0, hip: 0.52, clip: 'SitTea', taken });
   }
+  benches.push(...marks.outdoorSeats);
 }
 function freeBench(x, z, maxD = 1.3) { let b = null, bd = maxD; for (const s of benches) { if (s.taken) continue; const d = Math.hypot(s.x - x, s.z - z); if (d < bd) { bd = d; b = s; } } return b; }
 // her own eyes on the phone: the camera sits just in front of her face and looks down at the screen
@@ -986,7 +993,7 @@ function hallAction() {
   const s = hall.nearestSeat(player.pos.x, player.pos.z); if (s) sitDown(s);
 }
 // task stops (chapter 4): done once she has settled into the right kind of seat
-function seatPlace() { return !player.seat ? null : inside ? curDoor?.key : 'bench'; }
+function seatPlace() { return !player.seat ? null : inside ? curDoor?.key : player.seat.place || 'bench'; }
 function taskCheck() {
   const st = currentStop(); if (!st?.task || game.busy || game.free || seatAnim) return;
   if (seatPlace() === st.task.sit && (!st.task.clip || player.seat.clip === st.task.clip)) reachStop();
@@ -1227,11 +1234,11 @@ function step(dt) {
       const [x, z] = W(...st.at);
       if (!st.task && Math.hypot(player.pos.x - x, player.pos.z - z) < st.r) reachStop();
     }
-    // the auditorium doors, a free bench at Bishu
+    // indoor entrances and outdoor seats
     if (!game.busy && !player.bike && !player.seat) {
       nearBench = freeBench(player.pos.x, player.pos.z);
       const nd = nearDoor(); const d = nd ? 'door' : nearBench ? 'bench' : null;
-      if (d !== hallNear || nd !== nearDoorAt) { nearDoorAt = nd; hallNear = d; if (d) game.replay = null; const k = `<kbd>E</kbd>`; hud.prompt(d === 'door' ? `${k} ${INTERIORS[nd.key].label}` : d === 'bench' ? `${k} sit down for a chai` : null); }
+      if (d !== hallNear || nd !== nearDoorAt) { nearDoorAt = nd; hallNear = d; if (d) game.replay = null; const k = `<kbd>E</kbd>`; hud.prompt(d === 'door' ? `${k} ${INTERIORS[nd.key].label}` : d === 'bench' ? `${k} ${nearBench.place ? 'sit down · ' + nearBench.place : 'sit down for a chai'}` : null); }
     } else if (player.seat) hallNear = null;
     // replay spots in free roam
     if (game.free && !game.busy && !hallNear && !player.seat) {

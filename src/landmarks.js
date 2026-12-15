@@ -99,12 +99,12 @@ function anchor(parent, e, n, fx, fz) {
   g.position.set(x, 0, z); g.rotation.y = Math.atan2(fx, fz); parent.add(g); return g;
 }
 // local box footprint -> world collision polygon
-function solid(world, g, cx, cz, w, d) {
+function solid(world, g, cx, cz, w, d, height) {
   g.updateMatrixWorld(true);
   const pts = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([a, b]) => {
     const v = new THREE.Vector3(cx + a, 0, cz + b).applyMatrix4(g.matrixWorld); return [v.x, v.z];
   });
-  world.col.addPolygon(pts);
+  world.col.addPolygon(pts, { height });
 }
 
 const PAVERS = new THREE.MeshStandardMaterial({ color: 0xcac1ab, map: TX.photo('PavingStones131_Color'), normalMap: TX.photo('PavingStones131_NormalGL', { srgb: false }), roughness: 0.93 });
@@ -156,6 +156,7 @@ export class Landmarks {
     this.scene = scene; this.world = world; this.data = world.data;
     this.group = new THREE.Group(); scene.add(this.group);
     this.flags = [];
+    this.outdoorSeats = [];
     this.font = new FontLoader().parse(fontData);
   }
 
@@ -449,7 +450,20 @@ export class Landmarks {
     }
     for (let i = 0; i < 5; i++) box(1.94, 0.055, 0.084, GREEN_STEEL, 0, y+0.45, z+0.1*i-0.19, g);
     for (let i = 0; i < 3; i++) box(1.94, 0.095, 0.046, GREEN_STEEL, 0, y+0.63+0.125*i, z-0.22-0.015*i, g);
-    solid(this.world, g, 0, z, 1.91, 0.53);
+    solid(this.world, g, 0, z, 1.91, 0.53, y+0.96);
+    this.seatPair(g, 0, y, z, 0.55, 'JLT Lawn');
+  }
+
+  // Derive both sit points, the shot and the stand-up positions from the
+  // bench frame before static batching removes its separate meshes.
+  seatPair(g, x, y, z, hip, place) {
+    const center = g.localToWorld(new THREE.Vector3(x, y, z));
+    for (const side of [-1,1]) {
+      const at = g.localToWorld(new THREE.Vector3(x+side*0.4, y, z+0.02));
+      const exit = g.localToWorld(new THREE.Vector3(x+side*0.4, y, z+0.94));
+      this.outdoorSeats.push({ x: at.x, y, z: at.z, center, exit, side, heading: g.rotation.y,
+        hip, place, clip: 'SitIdle', taken: false });
+    }
   }
 
   // Outdoor return stair above the gym entrance. Alternating flights meet
@@ -585,7 +599,8 @@ export class Landmarks {
     const teal = mat(0x208079);
     for (const x of [4.67,5.52,6.37]) box(0.16, 0.45, 0.48, teal, x, 0.31, 0, g);
     box(1.92, 0.1, 0.51, teal, 5.52, 0.55, 0, g);
-    solid(this.world, g, 5.52, 0, 1.92, 0.51);
+    solid(this.world, g, 5.52, 0, 1.92, 0.51, 0.61);
+    this.seatPair(g, 5.52, 0.085, 0, 0.58, 'XLRI Sign Plaza');
     ['#ff8022','#e5bb13','india','#b3288a'].forEach((color, i) => {
       const v = g.localToWorld(new THREE.Vector3([-5.12, 0.04, 4.57, 5.21][i], 0, -1.5));
       this.flag(v.x, -v.z, color);

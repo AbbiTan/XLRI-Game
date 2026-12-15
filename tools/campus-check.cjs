@@ -11,7 +11,7 @@ async function check(browser) {
   await page.goto((process.argv[2] || 'http://localhost:8765/') + '?free=1&seed=7&q=low');
   await page.waitForFunction(() => window.__XLRI__?.state().state === 'play', null, { timeout: 300000 });
   await page.evaluate(() => { __XLRI__.hold(); __XLRI__.sidekick(false); });
-  const results = await page.evaluate(() => {
+  const results = await page.evaluate(async () => {
     const api = __XLRI__, { player, camera, cam, world, marks } = GAME;
     const tick = (time, fx = 0, sx = 0, sprint = false) => api.advance(time, { fx, sx, sprint }, false);
     const error = () => Math.abs(Math.atan2(Math.sin(cam.yaw-player.heading-Math.PI), Math.cos(cam.yaw-player.heading-Math.PI)));
@@ -54,6 +54,30 @@ async function check(browser) {
       api.teleport(x,-z,b+180); tick(2.4,1);
       const gap = Math.hypot(player.pos.x-door.x, player.pos.z-door.z);
       test(name+' stair approach', gap < 1.2 && Math.abs(player.floor-height)<0.01, {gap, floor: player.floor});
+    }
+    // Use the same E action as a player. The camera must clear the bench
+    // when standing up, while both actors still collide with the furniture.
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const action = () => {
+      dispatchEvent(new KeyboardEvent('keydown', {code:'KeyE'}));
+      dispatchEvent(new KeyboardEvent('keyup', {code:'KeyE'}));
+    };
+    tick(0.5);
+    api.sidekick(true);
+    const seats = marks.outdoorSeats;
+    test('eight paired outdoor benches', seats.length === 16, seats.length);
+    for (const seat of [seats.find(s => s.place === 'JLT Lawn' && s.y > 0), seats.find(s => s.place === 'XLRI Sign Plaza')]) {
+      const {x, z} = seat.exit;
+      api.teleport(x,-z,180-seat.heading*180/Math.PI); tick(0.3);
+      action(); await wait(600); tick(4);
+      const pair = api.sidekick();
+      test(seat.place + ' paired seating', player.seat === seat && pair.mode === 'seat' &&
+        Math.abs(pair.gap - 0.8) < .03 && api.hallState().place === seat.place, pair);
+      api.say('hello'); tick(2.4);
+      test(seat.place + ' seated conversation', !!GAME.side.c.face.phrase && player.seat === seat, api.state().anim);
+      action(); tick(1.1); await wait(1100); tick(.5);
+      test(seat.place + ' exit', !player.seat && !seat.taken && GAME.side.mode === 'follow' &&
+        Math.hypot(player.pos.x-x,player.pos.z-z) < .05 && cam.curDist > 1.2, cam.curDist);
     }
     return checks;
   });

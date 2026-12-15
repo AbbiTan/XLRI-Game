@@ -73,6 +73,7 @@ export class Coop {
   }
   unbuild(p) {
     if (!p.c) return;
+    for (const mesh of p.rig.grips) mesh.geometry.dispose();
     p.c.root.parent?.remove(p.c.root); p.tag.material.map.dispose(); p.tag.material.dispose(); p.c = null; p.bike = null;
   }
 
@@ -103,7 +104,7 @@ export class Coop {
       if (s.mode === 'ride') {
         if (!p.bike) { p.bike = new Bike(0x7a1f1f); root.add(p.bike.root); }
         p.bike.roll(Math.hypot(root.position.x - ox, root.position.z - oz));
-      } else if (p.bike) { root.remove(p.bike.root); p.bike = null; }
+      } else if (p.bike) { p.rig.apply(p.bike, 0); root.remove(p.bike.root); p.bike = null; }
       if (p.anim !== s.anim || p.spd !== s.speed) {   // a clip this model lacks falls back to its idle
         p.anim = s.anim; p.spd = s.speed;
         if (!p.c.play(s.anim, { speed: s.speed })) p.c.play(s.mode === 'seated' ? 'SitIdle' : 'Idle');

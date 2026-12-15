@@ -76,7 +76,9 @@ export class ChaseCam {
       const turn = Math.atan2(Math.sin(delta), Math.cos(delta));
       const follow = riding ? 9 : 5.4;
       this.yaw += turn * (1 - Math.exp(-follow * dt));
-      this.pitch = damp(this.pitch, riding ? 0.195 : 0.115, 2, dt);
+      // See over the passenger without tilting the horizon or shifting sideways.
+      const pitch = player.bike?.passenger ? 0.30 : riding ? 0.195 : 0.115;
+      this.pitch = damp(this.pitch, pitch, 2, dt);
     }
 
     const close = this.framing === 'close';
@@ -102,7 +104,7 @@ export class ChaseCam {
     const right = this.right.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
     const shoulder = riding ? 0 : indoors ? 0.29 : (wide ? 0.34 : 0.53) * (1 - 0.8 * this.runBlend);
     const end = this.endpoint.copy(this.target).addScaledVector(right, shoulder + 0.16);
-    const space = this.col.firstHit(this.target.x, this.target.z, end.x, end.z);
+    const space = this.col.firstHit(this.target.x, this.target.z, end.x, end.z, this.target.y - .14);
     const limit = Math.max(0, space * (shoulder + 0.16) - 0.16);
     this.offset = Math.min(limit, damp(this.offset, shoulder, 6, dt));
     const pivot = this.pivot.copy(this.target).addScaledVector(right, this.offset);
@@ -113,7 +115,7 @@ export class ChaseCam {
     let hit = 1;
     for (const edge of [-width, 0, width]) {
       const dx = right.x * edge, dz = right.z * edge;
-      hit = Math.min(hit, this.col.firstHit(pivot.x + dx, pivot.z + dz, far.x + dx, far.z + dz));
+      hit = Math.min(hit, this.col.firstHit(pivot.x + dx, pivot.z + dz, far.x + dx, far.z + dz, Math.min(pivot.y, far.y) - .14));
     }
     const allowed = Math.max(0.35, hit * (wantDist + 0.22) - 0.22);
     this.curDist = Math.min(allowed, damp(this.curDist, allowed, 5, dt));

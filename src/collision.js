@@ -16,8 +16,8 @@ export class Collision {
   }
 
   // pts: [[x,z],...] closed polygon. solid: also blocks if fully inside.
-  addPolygon(pts, { solid = true } = {}) {
-    const poly = { pts, solid };
+  addPolygon(pts, { solid = true, height = Infinity } = {}) {
+    const poly = { pts, solid, height };
     let minx = 1e9, minz = 1e9, maxx = -1e9, maxz = -1e9;
     for (const [x, z] of pts) { minx = Math.min(minx, x); minz = Math.min(minz, z); maxx = Math.max(maxx, x); maxz = Math.max(maxz, z); }
     poly.box = [minx, minz, maxx, maxz];
@@ -123,12 +123,12 @@ export class Collision {
   }
 
   // distance along a->b before first building hit (0..1), 1 if clear
-  firstHit(ax, az, bx, bz) {
+  firstHit(ax, az, bx, bz, minY = 0) {
     const r = Math.hypot(bx - ax, bz - az);
     const cx = (ax + bx) / 2, cz = (az + bz) / 2;
     let best = 1;
     for (const it of this._near(cx, cz, r / 2 + 1)) {
-      if (it.t !== 's' || !it.poly) continue;
+      if (it.t !== 's' || !it.poly || minY > it.poly.height) continue;
       const t = segT(ax, az, bx, bz, it.ax, it.az, it.bx, it.bz);
       if (t !== null && t < best) best = t;
     }

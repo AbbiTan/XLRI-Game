@@ -54,6 +54,7 @@ export class Player {
   // get off: leave the cycle standing where it is and step off to its left
   dismount(scene) {
     const b = this.bike; if (!b) return null;
+    this.rig.apply(b, 0);
     this.bike = null; this.skid = null; this.turn = 0; this.lean = 0; this.root.rotation.z = 0; b.steer.rotation.y = 0; b.steerA = 0;
     b.root.removeFromParent(); b.root.position.copy(this.pos); b.root.rotation.set(0, this.heading, 0); scene.add(b.root);
     const lx = Math.cos(this.heading), lz = -Math.sin(this.heading);

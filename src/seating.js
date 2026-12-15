@@ -85,7 +85,7 @@ export class SeatPose {
     const root = c.root, b = this.bones;
     root.getWorldQuaternion(rootQ);
     const lean = (c.model === 'Hero_Girl' ? .25 : .19) + .33 * write + .08 * tea + .04 * talk
-      + .008 * Math.sin(this.time * 1.79);
+      + (this.onCarrier ? .22 : 0) + .008 * Math.sin(this.time * 1.79);
     for (const name of spine) {
       const head = name === 'Head' || name === 'Neck';
       this.orient(name, head ? .045 + write * .45 + tea * .10 : lean, w);

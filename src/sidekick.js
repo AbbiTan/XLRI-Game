@@ -55,14 +55,16 @@ export class Sidekick {
   // ---- the cycle: Reet rides, he sits sideways on the carrier, facing her left ----
   takeBike(bike) {
     this.leaveSeat(); this.bike = bike; this.mode = 'bike';
+    bike.passenger = this.c.seatPose.onCarrier = true;
     const r = this.c.root; r.removeFromParent(); bike.root.add(r);
     // his hips sit over the carrier (0.75 m up, 0.34 behind the saddle post); the clip's hips are `hip` above its root
-    r.position.set(0.06, 0.75 + 0.05 - this.c.seatHeight, -0.36); r.rotation.set(0, Math.PI / 2, 0); r.visible = true;
+    r.position.set(0.085, 0.75 + 0.05 - this.c.seatHeight, -0.36); r.rotation.set(0, Math.PI / 2, 0); r.visible = true;
     this.play('SitIdle'); this.trail = [];
   }
   leaveBike() {
     if (!this.bike) return;
     const r = this.c.root, w = new THREE.Vector3(); r.getWorldPosition(w);
+    this.bike.passenger = this.c.seatPose.onCarrier = false;
     const bh = this.bike.root.getWorldQuaternion(new THREE.Quaternion());
     const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(bh), left = new THREE.Vector3(1, 0, 0).applyQuaternion(bh);
     r.removeFromParent(); this.scene.add(r); this.bike = null; this.mode = 'follow';
@@ -83,7 +85,7 @@ export class Sidekick {
   }
   leaveSeat() {
     const s = this.seat; if (!s) return; s.taken = false; this.c.seatLift = null; this.seat = null; this.mode = 'follow';
-    const a = this.aisle?.(s); if (a) this.pos.set(a.x, 0, a.z); else this.pos.set(s.x - Math.sin(s.heading) * 0.8, 0, s.z - Math.cos(s.heading) * 0.8);
+    const a = s.exit || this.aisle?.(s); if (a) this.pos.set(a.x, 0, a.z); else this.pos.set(s.x - Math.sin(s.heading) * 0.8, 0, s.z - Math.cos(s.heading) * 0.8);
     this.place(); this.play('Idle');
   }
 

@@ -20,6 +20,9 @@ async function main() {
         export * from './src/scenes.js';
         export * from './src/vapour.js';
         export { HostelRoom } from './src/hostel.js';
+        export { Bike } from './src/bike.js';
+        export { ChaseCam } from './src/camera.js';
+        export { fingerAxis } from './src/ik.js';
         export { Player } from './src/player.js';
         export { Sidekick } from './src/sidekick.js';
         export * as T from 'three';
@@ -97,6 +100,47 @@ async function main() {
       assert(result.discontinuity < .015, 'handoff continuity');
       assert(result.steam > 30 && result.emissions > 0, 'vapour active');
     }
+    // Both steering and lean change the target in 3D. Compare the palm
+    // against the moving handlebar, then verify dismount releases the grip.
+    const ride = await page.evaluate(() => {
+      const { T, Player, Bike, ChaseCam, Sidekick, fingerAxis } = Rig;
+      const scene = new T.Scene(), player = new Player(scene, { col: { resolve: (x,z) => [x,z] } });
+      const bike = new Bike(), v = new T.Vector3(), q = new T.Quaternion(), grip = new T.Vector3();
+      scene.add(bike.root); player.mount(bike);
+      let maxGap = 0, pedalTilt = 0;
+      for (const fps of [30,60,120]) for (let i = 0; i < fps*3; i++) {
+        player.update(1/fps, { mx:0, mz:1, throttle:1, steer:Math.sin(i*2/fps) });
+        if (i < fps/2) continue;
+        for (const side of ['Left','Right']) {
+          const hand = player.char.seatPose.bones[side+'Hand'];
+          const palm = hand.getWorldPosition(new T.Vector3());
+          palm.addScaledVector(fingerAxis(player.char,side,v).applyQuaternion(hand.getWorldQuaternion(q)), .069);
+          bike.gripWorld(side === 'Left' ? 1 : -1, grip);
+          grip.addScaledVector(v.set(0,1,0).transformDirection(bike.steer.matrixWorld), .029);
+          maxGap = Math.max(maxGap, palm.distanceTo(grip));
+        }
+        for (const pedal of bike.pedals) pedalTilt = Math.max(pedalTilt, Math.abs(pedal.rotation.x+bike.crank.rotation.x));
+      }
+      const curled = player.rig.grips.some(mesh => mesh.morphTargetInfluences[0] === 1);
+      const side = new Sidekick(scene);
+      side.spawn(player); side.takeBike(bike);
+      const camera = new T.PerspectiveCamera(54,16/9,.12,250);
+      const chase = new ChaseCam(camera, { col: { firstHit: () => 1 } });
+      chase.dist = 5.2; chase.snapBehind(player);
+      for (let i = 0; i < 120; i++) {
+        player.update(1/60, { mx:0, mz:1, throttle:1, steer:0 });
+        side.update(1/60, player); chase.update(1/60, player);
+      }
+      camera.updateMatrixWorld();
+      const screen = c => c.face.head.getWorldPosition(new T.Vector3()).project(camera);
+      const gap = Math.abs(screen(player.char).x-screen(side.c).x);
+      const visible = gap > .02 && chase.offset === 0 && chase.pitch > .28;
+      player.dismount(scene); side.update(1/60,player);
+      const passenger = visible && !bike.passenger && !side.c.seatPose.onCarrier && side.mode === 'follow';
+      return { maxGap, pedalTilt, curled, passenger, released: player.rig.grips.every(mesh => mesh.morphTargetInfluences[0] === 0) };
+    });
+    console.log(ride);
+    assert(ride.maxGap < .005 && ride.pedalTilt < .001 && ride.curled && ride.released && ride.passenger, 'cycling contact');
     // A seated player can put the phone away and resume any activity
     // without losing the prop, moving the seat or leaving effects behind.
     const checks = await page.evaluate(() => {
