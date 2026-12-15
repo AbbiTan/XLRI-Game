@@ -1,6 +1,6 @@
 # XLRI: Campus Days
 
-A third-person walk around XLRI Jamshedpur in the browser. Walk the campus tour in three chapters (old campus, north campus, the walk home), watch the original campus clips at each stop, or roam freely.
+A third-person walk around XLRI Jamshedpur in the browser. Follow Reet through the story, watch the original campus clips, explore in free roam, or race the clock in two optional time trials.
 
 **Play:** https://abbitan.github.io/XLRI-Game/ (once GitHub Pages is switched on, see below). It runs in Chrome, Edge, Firefox or Safari on any reasonably recent PC or laptop, with nothing to install. Phones and tablets get touch controls.
 
@@ -10,17 +10,22 @@ A third-person walk around XLRI Jamshedpur in the browser. Walk the campus tour 
 |---|---|---|
 | Move | W A S D / arrows | left stick |
 | Look | mouse (click the game first) | drag on the right side |
-| Sprint | hold Shift | RUN |
+| Camera distance | V | Settings → Outdoor camera |
+| Day or night | N | ☾ or ☀ |
+| Sprint | hold Shift | RUN or FAST |
 | Walk / jog | C | |
-| Jump (on a cycle: skid) | Space | JUMP |
+| Jump (on a cycle: skid) | Space | JUMP or SKID |
 | Talk, watch a clip, skip | E | E |
-| Get on / off a parked cycle (gate, Bishu, hostels); back from a stop rolls it backwards | F | E |
+| Get on / off a parked cycle (gate, Bishu, hostels) | F | E or OFF |
+| Pedal, steer, brake or reverse | W, A/D, S | push up, left/right, down |
 | Type a message to Abhinav (he answers) | T | TALK |
 | Go inside (Tata Auditorium, LH1 in LC1, the mess at Fr Enright, your room in Mother Teresa, the MDP guest room); sit, lie down, get up | E | E |
 | Map | M | |
 | Pause | Esc | ☰ |
 
-On a slow laptop, open Settings and choose **Low** graphics.
+**Time trials** are available from the title and the outdoor free roam pause menu. Ride the Library loop or run the Tata sprint. The clock starts on movement and stops while paused or reading the map. Follow the gold checkpoints in order. Personal bests stay in this browser, separate from story progress.
+
+Use **Settings** to switch between daylight, golden hour and night, toggle wet roads, change the visual style, or disable speed zoom and camera lean. Phones start on **Low**. **Medium** and above add dynamic shadows, contact shading and reflections on wet roads.
 
 ## Switching on GitHub Pages (one time)
 

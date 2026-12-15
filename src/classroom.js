@@ -10,6 +10,7 @@ import { Collision } from './collision.js';
 import { Character, MODELS } from './chars.js';
 import { worldUV, boxAt, carpetTexture } from './hall.js';
 import * as TX from './textures.js';
+import { windowMaterial } from './interiors.js';
 
 const HW = 9, FRONT = -7, BACK = 9, CEIL = 4.6;
 const TIERS = 4, T0 = -1.5, TD = 2.2, RISE = 0.32;   // tier i spans z T0+i*TD .. +TD, floor i*RISE
@@ -65,9 +66,10 @@ export class Classroom {
       metal: new THREE.MeshStandardMaterial({ color: 0x8a8d92, roughness: 0.35, metalness: 0.8 }),
       board: new THREE.MeshStandardMaterial({ color: 0xf4f5f2, roughness: 0.25 }),
       lamp: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff6e8, emissiveIntensity: 1.8 }),
-      sky: new THREE.MeshStandardMaterial({ color: 0xbfd6ea, emissive: 0xcfe3f5, emissiveIntensity: 1.1 }),
+      view: windowMaterial('10_scholar_and_east_road', 0.52, 0.03, 0.46, 0.45, 1),
       dark: new THREE.MeshStandardMaterial({ color: 0x2a2624, roughness: 0.8 }),
     };
+    this.M = M;
     const add = (geo, mat, shadow = true) => { const m = new THREE.Mesh(geo, mat); m.castShadow = shadow; m.receiveShadow = true; S.add(m); return m; };
 
     // floor: lecture floor, four tiers, rear landing
@@ -104,7 +106,12 @@ export class Classroom {
     add(mergeGeometries(lamps), M.lamp, false);
     const wins = [], frames = [];
     for (let z = -5; z <= 7; z += 3) { wins.push(boxAt(0.02, 1.7, 2.2, HW - 0.02, 2.4, z)); frames.push(boxAt(0.08, 1.85, 0.08, HW - 0.05, 2.4, z - 1.12), boxAt(0.08, 0.08, 2.3, HW - 0.05, 1.5, z), boxAt(0.08, 0.08, 2.3, HW - 0.05, 3.3, z)); }
-    add(mergeGeometries(wins), M.sky, false); add(mergeGeometries(frames), M.metal, false);
+    add(mergeGeometries(wins), M.view, false); add(mergeGeometries(frames), M.metal);
+    // The opaque parts of the window wall block the sun and project bands across the desks.
+    const reveals = [boxAt(0.14, 1.55, BACK - FRONT, HW + 0.09, 0.775, (BACK + FRONT) / 2),
+      boxAt(0.14, CEIL - 3.25, BACK - FRONT, HW + 0.09, (CEIL + 3.25) / 2, (BACK + FRONT) / 2)];
+    for (let z = -3.5; z < 7; z += 3) reveals.push(boxAt(0.14, 1.7, 0.8, HW + 0.09, 2.4, z));
+    add(mergeGeometries(reveals), M.wall);
     // wood dado round the room
     add(worldUV(mergeGeometries([boxAt(0.04, 1.0, BACK - FRONT, -HW + 0.02, 0.5, (BACK + FRONT) / 2), boxAt(2 * HW, 1.0, 0.04, 0, 0.5, FRONT + 0.02)]), 0.6), M.panel, false);
 
@@ -140,10 +147,11 @@ export class Classroom {
     const clk = add(new THREE.CylinderGeometry(0.22, 0.22, 0.04, 24), M.board, false); clk.rotation.x = Math.PI / 2; clk.position.set(0, CEIL - 0.6, BACK - 0.04);
 
     // light: bright and even, daylight from the windows
-    S.add(new THREE.HemisphereLight(0xfff8ee, 0x5a5048, 1.4));
+    this.hemi = new THREE.HemisphereLight(0xfff8ee, 0x5a5048, 1.4);
+    S.add(this.hemi);
     const sun = new THREE.DirectionalLight(0xfff0dc, 1.6); sun.position.set(14, 8, 2); sun.target.position.set(0, 0, 1);
     if (this.q.shadows) { sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12, near: 1, far: 40 }); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.03; }
-    S.add(sun, sun.target);
+    S.add(sun, sun.target); this.sun = sun;
     for (const [x, z] of [[-4, -3], [4, -3], [-4, 4], [4, 4]]) { const p = new THREE.PointLight(0xfff4e6, 9, 12, 1.4); p.position.set(x, CEIL - 0.4, z); S.add(p); }
 
     // collision: room walls for both; desks and the lecture furniture for her

@@ -22,6 +22,8 @@ const WHITE = mat(0xf2efe8, { roughness: 0.6 });
 const GRANITE = mat(0x0c0c0d, { roughness: 0.3, metalness: 0.0, envMapIntensity: 0.6 });
 const GREEN_STEEL = mat(0x1f4d33, { roughness: 0.6, metalness: 0.1 });
 const GLASS = mat(0x3d4f5c, { roughness: 0.06, metalness: 0.7 });
+const counter = TX.counterTexture();
+const COUNTER = mat(0xba9982, { map: counter, emissive: 0xffcf9a, emissiveIntensity: 0.67, emissiveMap: counter });
 const MARBLE = mat(0xf4f2ee, { roughness: 0.45 });
 // entrance doors (Tata, LC2, the hostel) share these, so they add no draw calls of their own
 const TEAK = mat(0x5a3520, { map: TX.photo('Wood049_Color'), roughness: 0.5 }), BRASS = mat(0xc09a52, { roughness: 0.35, metalness: 0.7 });
@@ -124,7 +126,11 @@ export class Landmarks {
     const y0 = plinth;
     if (kind === 'window') {
       box(w + 0.3, 1.35, 0.12, mat(0x2a2522), 0, 1.7, 0.03, g);
-      plane(w, 1.1, mat(0xfff6dc, { emissive: 0xffe9c0, emissiveIntensity: 0.6, roughness: 0.4 }), 0, 1.72, 0.1, g);
+      plane(w, 1.1, COUNTER, 0, 1.72, 0.1, g);
+      for (const side of [-1, 1]) {
+        box(0.05, 1.22, 0.05, GRANITE, side * w * 0.157, 1.72, 0.13, g);
+        for (let i = 0; i < 3; i++) cyl(0.05, 0.13, WHITE, side * (0.45 + i * 0.12), 1.115, 0.38, g, 10);
+      }
       box(w + 0.4, 0.06, 0.5, mat(0xd8d2c4, { roughness: 0.5 }), 0, 1.02, 0.25, g);
       const aw = box(w + 0.6, 0.05, 0.9, o.awning ? mat(o.awning) : GREEN_STEEL, 0, 2.55, 0.42, g); aw.rotation.x = 0.18;
       if (sign) signPlane(Math.max(w, 1.6), 0.42, [{ text: sign, font: '800 92px "Segoe UI",Arial', color: signFg }], { bg: signBg, w: 1024, h: 230 }, 0, 2.98, 0.08, g);
@@ -303,6 +309,16 @@ export class Landmarks {
     plane(3.4, 3.0, new THREE.MeshStandardMaterial({ map: emblemTexture(), roughness: 0.5 }), -6.5, 5.1, 2.51, g);
     const glass = plane(4.4, 2.6, GLASS, -6.5, 1.6, 2.52, g); glass.receiveShadow = true;
     box(4.8, 0.12, 1.2, mat(0xe8e6e0), -6.5, 3.1, 3.0, g);
+    // Recessed glazing, stone plinths and brushed horizontal trim.
+    for (let i = -2; i <= 2; i++) box(0.065, 2.68, 0.09, STEEL, -6.5 + i * 1.1, 1.6, 2.57, g);
+    for (const y of [0.31, 1.12, 2.41, 2.91]) box(4.48, 0.07, 0.09, STEEL, -6.5, y, 2.57, g);
+    box(5.1, 0.28, 5.2, GRANITE, -6.5, 0.14, 0, g);
+    box(1.44, 0.45, 1.44, GRANITE, 4.65, 0.225, 0, g);
+    for (let y = 0.5; y < 5.5; y += 0.74) box(1.31, 0.025, 1.31, STEEL, 4.65, y, 0, g);
+    for (const x of [-2.7, 0, 2.7]) for (const z of [-1.4, 1.4]) {
+      cyl(0.17, 0.04, GRANITE, x, 5.53, z, g);
+      cyl(0.13, 0.025, mat(0xffebc2, { emissive: 0xffdda1, emissiveIntensity: 2 }), x, 5.51, z, g);
+    }
     // red gates, swung open inward
     const gm = new THREE.MeshStandardMaterial({ map: gateTexture(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.3 });
     for (const s of [-1, 1]) {
@@ -491,6 +507,14 @@ export class Landmarks {
   bishu() {
     const [e, n] = this.data.landm.bishuTables;
     const g = anchor(this.group, e, n, 0, 1);
+    const pad = plane(11, 10, mat(0xdfb89b, {
+      map: TX.photo('PavingStones070_Color'),
+      normalMap: TX.photo('PavingStones070_NormalGL', { srgb: false }),
+    }), 0, 0.035, 0, g);
+    pad.rotation.x = -Math.PI / 2; pad.receiveShadow = true;
+    const uv = pad.geometry.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 5.5, uv.getY(i) * 5);
+    this.world.canteenPad = [e - 5.5, -n - 5, 11, 10];
     for (const [x, z] of [[-4.5, -3.5], [4.5, -3.5], [4.5, 3.5], [-4.5, 3.5], [0, -3.5], [0, 3.5]]) { box(0.14, 3, 0.14, GREEN_STEEL, x, 1.5, z, g); g.updateMatrixWorld(true); const v = new THREE.Vector3(x, 0, z).applyMatrix4(g.matrixWorld); this.world.col.addCircle(v.x, v.z, 0.15); }
     for (let z = -3.6; z <= 3.6; z += 0.6) box(9.4, 0.08, 0.18, GREEN_STEEL, 0, 3.05, z, g);
     for (const x of [-4.5, 0, 4.5]) box(0.16, 0.2, 7.4, GREEN_STEEL, x, 2.95, 0, g);
@@ -500,7 +524,14 @@ export class Landmarks {
     for (const [x, z] of [[-2.4, -1.6], [2.4, -1.6], [-2.4, 1.6], [2.4, 1.6]]) {
       box(1.6, 0.06, 0.8, wood, x, 0.76, z, g); box(0.08, 0.74, 0.08, wood, x, 0.37, z, g);
       g.updateMatrixWorld(true); (this.steamSpots ||= []).push(g.localToWorld(new THREE.Vector3(x + 0.35, 0.86, z - 0.12)));   // a chai glass on each table
-      for (const s of [-1, 1]) { box(1.5, 0.05, 0.3, wood, x, 0.45, z + s * 0.65, g); }
+      cyl(0.048, 0.1, MARBLE, x + 0.35, 0.84, z - 0.12, g, 12);
+      cyl(0.04, 0.005, TEAK, x + 0.35, 0.89, z - 0.12, g, 12);
+      for (const s of [-1, 1]) {
+        box(1.5, 0.05, 0.3, wood, x, 0.45, z + s * 0.65, g);
+        box(0.07, 0.72, 0.07, GREEN_STEEL, x + s * 0.56, 0.38, z, g);
+        box(0.07, 0.07, 1.56, GREEN_STEEL, x + s * 0.56, 0.07, z, g);
+        for (const dz of [-0.65, 0.65]) box(0.06, 0.36, 0.06, GREEN_STEEL, x + s * 0.56, 0.25, z + dz, g);
+      }
     }
     // Nescafe kiosk
     const [ke, kn] = this.data.landm.nescafe;
@@ -510,10 +541,10 @@ export class Landmarks {
     signPlane(2.1, 0.45, [{ text: 'NESCAFÉ', font: '800 110px Georgia,serif', color: '#ffffff' }], { bg: '#c62828', w: 1024, h: 220 }, 0, 2.0, 0.81, k, 0, true);
     box(1.8, 0.06, 0.5, mat(0xeeeeee), 0, 1.05, 1.0, k);
     // display windows on its other red walls (it is a kiosk you order at, not a room you walk into)
-    const disp = mat(0xfff4dc, { emissive: 0xffe6b8, emissiveIntensity: 0.7, roughness: 0.3 });
+    plane(1.77, 0.68, COUNTER, 0, 1.44, 0.81, k);
     for (const [x, z, ry, ww] of [[0, -0.81, Math.PI, 1.6], [1.11, 0, Math.PI / 2, 1.1], [-1.11, 0, -Math.PI / 2, 1.1]]) {
       plane(ww + 0.12, 0.92, mat(0x5a0d0d), x * 1.0, 1.5, z * 1.0, k, ry);
-      plane(ww, 0.8, disp, x * 1.005, 1.5, z * 1.005, k, ry);
+      plane(ww, 0.8, COUNTER, x * 1.005, 1.5, z * 1.005, k, ry);
     }
     solid(this.world, k, 0, 0, 2.2, 1.6);
   }

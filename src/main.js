@@ -14,6 +14,7 @@ import { Effects } from './fx.js';
 import { Meeting } from './meet.js';
 import { Bike, PARKED } from './bike.js';
 import { Hall } from './hall.js';
+import { prepareInterior, lightInterior } from './interiors.js';
 import { Classroom } from './classroom.js';
 import { HostelRoom } from './hostel.js';
 import { HotelRoom } from './hotel.js';
@@ -26,6 +27,7 @@ import { Nav } from './nav.js';
 import { NPCs, bearingToHeading, GROUPS as NPC_SPOTS } from './npcs.js';
 import { CampusCrowd } from './crowd.js';
 import { HUD } from './hud.js';
+import { Trial, COURSES, courseLength, elapsedTime } from './trials.js';
 import { Audio } from './audio.js';
 import * as TX from './textures.js';
 import { Post } from './post.js';
@@ -49,7 +51,8 @@ const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem('xlri.' + k)) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem('xlri.' + k, JSON.stringify(v)); } catch { /* private mode */ } },
 };
-const settings = Object.assign({ quality: IS_TOUCH ? 'low' : 'medium', volume: 0.7, sens: 1, invertY: false, night: false }, store.get('settings', {}));
+const settings = Object.assign({ quality: IS_TOUCH ? 'low' : 'medium', volume: 0.7, sens: 1, invertY: false, night: false, sunset: false, wet: true,
+  look: 'real', framing: 'follow', motion: !matchMedia('(prefers-reduced-motion: reduce)').matches }, store.get('settings', {}));
 if (Q.get('q')) settings.quality = Q.get('q');
 // Save format. v2 adds quest state (flags and counters for objectives) next to chapter progress.
 const SAVE_VERSION = 2;
@@ -64,7 +67,9 @@ const quality = PRESETS[settings.quality] || PRESETS.medium;
 
 // ---------------- renderer ----------------
 const canvas = $('game');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.aa, powerPreference: 'high-performance' });
+const LOOK = Q.get('look') || settings.look;
+// The HDR target already has MSAA. The final fullscreen pass needs no second resolve.
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.aa && LOOK === 'raw', powerPreference: 'high-performance' });
 const pixelRatio = () => Math.min(devicePixelRatio, quality.pixel, Math.max(1, 1920 / innerWidth)) * resScale;
 // Dynamic resolution: hold ~60 fps by trimming the render size in small steps (never below 65%),
 // and grow it back when there is headroom. Off for automated runs (?seed) and with ?dynres=0.
@@ -91,19 +96,19 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure
 renderer.info.autoReset = false; // reset once per frame in render(): post passes add up to the frame's real cost
 quality.shadows = Math.min(quality.shadows, renderer.capabilities.maxTextureSize);
 quality.msaa = Math.min(quality.msaa, renderer.capabilities.maxSamples ?? 4);
-renderer.shadowMap.enabled = quality.shadows > 0; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled = quality.shadows > 0; renderer.shadowMap.type = THREE.PCFShadowMap;
 TX.setAniso(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
 const scene = new THREE.Scene();
 let activeScene = scene; // the campus, or the auditorium hall while she is inside
 const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.25, quality.far + 200);
-const LOOK = Q.get('look') || 'subtle';
 const post = LOOK === 'raw' ? null : new Post(renderer, LOOK, quality);
-const draw = () => (post ? post.render(activeScene, camera) : renderer.render(activeScene, camera));
+const draw = () => (post ? post.render(activeScene, camera, player, side) : renderer.render(activeScene, camera));
 addEventListener('resize', () => { renderer.setPixelRatio(pixelRatio()); renderer.setSize(innerWidth, innerHeight); post?.setSize(); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
 
 const audio = new Audio(); audio.setVolume(settings.volume);
 let side = null; // Abhinav, once they have met
 let world, marks, player, cam, nav, npcs, hud, grass, effects, meeting = null, bikes = [], nearBike = null;
+let trial, trialBike;
 let hall = null, inside = false, hallNear = null; // Tata Auditorium interior (built on first visit)
 // the auditorium doors on campus: stand on the top step to go in; she comes back out a little further south
 const TATA_DOOR = [92.23, -288.58], TATA_OUT = [92.71, -291.95, 172];
@@ -161,11 +166,12 @@ async function load() {
   player.onSkid = (e) => { if (e === 'start') audio.screech(Math.min(1.2, 0.35 + player.speed * 0.1)); };
   player.onSkidMark = (p, h, sp) => effects.skidMark(p, h, sp);
   player.onStep = (k) => { audio.step(k, world.onRoad(player.pos.x, player.pos.z) ? 'road' : 'grass'); effects.step(player); };
-  cam = new ChaseCam(camera, world); cam.sens = 0.0024 * settings.sens; cam.invertY = settings.invertY;
+  cam = new ChaseCam(camera, world); cam.framing = settings.framing; cam.motion = Number(settings.motion); cam.sens = 0.0024 * settings.sens; cam.invertY = settings.invertY;
   hud = new HUD(world);
+  trial = new Trial(scene, hud, audio, store);
   player.groundAt = cam.groundAt = world.stepAt;   // entrance steps and porch floors are walkable
   hud.onPick = (x, z) => { // click the big map: go straight there (the nearest open ground, off roofs)
-    if (game.busy || inside || player.seat) return;
+    if (trial.course || inside || game.busy || player.seat) return;
     let px = x, pz = z;
     search: for (let r = 0; r < 40; r += 1.5) for (let a = 0; a < 6.28; a += r ? 0.5 / r + 0.2 : 7) {
       const qx = x + Math.cos(a) * r, qz = z + Math.sin(a) * r;
@@ -189,12 +195,29 @@ async function load() {
 // ---------------- game state ----------------
 const game = { state: 'loading', chapter: -1, stop: 0, free: false, t0: 0, dist0: 0, jumps0: 0, busy: false, replay: null };
 const keys = new Set();
-let mouseLocked = false;
+let mouseLocked = false, jumpPressed = false;
 
 function show(id, on) { $(id).classList.toggle('hidden', !on); }
 function fade(on) { $('fade').classList.toggle('on', on); return new Promise((r) => setTimeout(r, 480)); }
 
+function resetOutdoorActivity() {
+  if (trial.course) trial.stop();
+  if (player.seat) standUp(true);
+  if (player.bike) player.dismount(scene);
+  trialBike?.root.removeFromParent();
+  cam.dist = 4.2;
+  nearBike = null;
+  hallNear = null;
+  game.replay = null;
+  hud.blips = [];
+  hud.prompt(null);
+  hud.setBlip(null);
+  hud.setRoute(null);
+  hud.objective(null);
+}
+
 function toTitle() {
+  resetOutdoorActivity();
   game.state = 'title'; show('hud', false); show('pause', false); show('panel', false); show('touch', false); show('title', true);
   const v = $('titlevideo'); if (!v.src) v.src = 'assets/clips/c1_03_xlri_sign_plaza.mp4'; v.play().catch(() => {});
   document.exitPointerLock?.();
@@ -209,6 +232,7 @@ function enterPlay() {
 
 async function startChapter(ci, opts = {}) {
   await fade(true);
+  resetOutdoorActivity();
   const ch = CHAPTERS[ci];
   game.chapter = ci; game.stop = opts.stop || 0; game.free = false;
   npcs.clearStory(); for (const st of ch.stops) npcs.addStory(st);
@@ -222,14 +246,56 @@ async function startChapter(ci, opts = {}) {
   setTimeout(() => setStopObjective(), 2200);
 }
 
-function startFree() {
+function startFree(showHint = true) {
+  if (trial.course) trial.stop();
   game.free = true; game.chapter = -1;
   npcs.clearStory();
   hud.chapter('Free roam', ''); hud.setRoute(null); hud.setBlip(null);
   placeSidekick();
   hud.blips = CHAPTERS.flatMap((c) => c.stops.map((s) => { const [x, z] = W(...s.at); return { x, z, color: '#7cc6ff', stop: s }; }));
   enterPlay();
-  hud.objective('Explore the campus. Blue dots on the map are places from the videos: walk up to one and press <em>E</em> to watch it.');
+  if (showHint) hud.objective('Visit a <em>blue marker</em> to replay a campus memory.');
+}
+
+function trialPanel() {
+  const on = {};
+  const cards = COURSES.map((course) => {
+    on[course.id] = () => startTrial(course);
+    const best = store.get('trial.' + course.id, 0);
+    return `<button class="course" data-go="${course.id}">
+      <img src="assets/clips/${course.poster}.jpg" alt="">
+      <span><b>${course.name}</b>${course.ride ? 'Cycle' : 'Run'} · ${courseLength(course)} m · ${course.points.length - 1} checkpoints
+      ${best ? '<small>Personal best ' + elapsedTime(best) + '</small>' : ''}</span>
+    </button>`;
+  }).join('');
+  panel(`<h2>Time trials</h2>${cards}<p>Follow the gold markers. The clock starts when you move.</p>
+    <div class="menu"><button data-go="back">Back</button></div>`, { on });
+}
+
+function startTrial(course) {
+  resetOutdoorActivity();
+  startFree(false);
+  const [[x, n], [nx, nn]] = course.points;
+  const bearing = Math.atan2(nx - x, nn - n);
+  player.place(x, -n, THREE.MathUtils.radToDeg(bearing));
+  if (course.ride) {
+    if (!trialBike) {
+      trialBike = new Bike(0xf9a82f);
+      bikes.push(trialBike);
+    }
+    trialBike.root.position.copy(player.pos);
+    trialBike.root.rotation.set(0, player.heading, 0);
+    player.mount(trialBike);
+    cam.dist = 5.2;
+  }
+  side.snap(player);
+  cam.snapBehind(player);
+  cam.update(0.016, player);
+  hud.blips = [];
+  trial.start(course);
+  hud.objective(IS_TOUCH ? 'Push the stick to start · Hold ' + (course.ride ? 'FAST' : 'RUN') + ' for speed' :
+    course.ride ? '<em>W</em> pedal · <em>A / D</em> steer · <em>Shift</em> sprint · <em>S</em> brake' :
+    '<em>W</em> move · Hold <em>Shift</em> to sprint');
 }
 
 // from the meeting on, Abhinav goes wherever Reet goes
@@ -267,10 +333,25 @@ function updateRoute(dt) {
 
 // arrival at a stop: greet, cutscene, dialogue
 async function arrive(st) {
+  document.body.classList.add('story-shot');
+  try { await playMemory(st); }
+  finally { document.body.classList.remove('story-shot'); }
+}
+
+async function playMemory(st) {
   if (player.bike) { player.dismount(scene); cam.dist = 4.2; }
   game.busy = true; player.locked = true; hud.setRoute(null); hud.prompt(null);
   audio.checkpoint();
-  if (st.propose) { await proposal(st); player.locked = false; game.busy = false; return; }
+  if (st.propose) {
+    // Sunset at the XL plaza is scripted. Keep the player's own time of day for free roam.
+    world.setNight(false, true);
+    try { await proposal(st); }
+    finally {
+      world.setNight(settings.night, settings.sunset);
+      player.locked = false; game.busy = false;
+    }
+    return;
+  }
   const sNpc = npcs.story.find((s) => s.stop === st);
   if (sNpc && st.npc.meet) { // scripted meeting: the place's clip first, then he walks up, handshake, talk
     if (st.clip) await cutscene(st.clip, st.name, st.sub);
@@ -449,7 +530,7 @@ function dialogue(lines, sNpc) {
     let i = -1, timer = null;
     const next = () => {
       clearTimeout(timer); i++;
-      if (i >= lines.length) { removeEventListener('keydown', onKey); removeEventListener('pointerdown', onPtr); hud.subtitle(null); hud.prompt(null); resolve(); return; }
+      if (i >= lines.length) { clearTimeout(listen); removeEventListener('keydown', onKey); removeEventListener('pointerdown', onPtr); hud.subtitle(null); hud.prompt(null); resolve(); return; }
       const [sp, text] = lines[i];
       hud.subtitle(sp, text); audio.talk();
       if (sNpc) sNpc.c.play(sp === 'You' ? 'Idle' : 'Talk', { fade: 0.3 });
@@ -459,7 +540,8 @@ function dialogue(lines, sNpc) {
     };
     const onKey = (e) => { if (['KeyE', 'Space', 'Enter'].includes(e.code)) next(); };
     const onPtr = (e) => { if (!e.target.closest('#tbtns,#stick')) next(); };
-    addEventListener('keydown', onKey); setTimeout(() => addEventListener('pointerdown', onPtr), 200);
+    addEventListener('keydown', onKey);
+    const listen = setTimeout(() => addEventListener('pointerdown', onPtr), 200);
     next();
   }).then(() => { if (!player.seat) player.lockAnim = false; });
 }
@@ -484,18 +566,33 @@ function panel(html, ctx = {}) {
     if (k === 'volume') { settings.volume = +el.value; audio.setVolume(settings.volume); }
     if (k === 'sens') { settings.sens = +el.value; cam.sens = 0.0024 * settings.sens; }
     if (k === 'invertY') { settings.invertY = el.checked; cam.invertY = el.checked; }
-    if (k === 'night') { setNight(el.value === 'night'); }
+    if (k === 'period') {
+      settings.sunset = el.value === 'sunset';
+      setNight(el.value === 'night');
+    }
+    if (k === 'wet') { settings.wet = el.checked; updateRoads(); }
+    if (k === 'look') { settings.look = el.value; post?.setLook(el.value); }
+    if (k === 'framing') { settings.framing = cam.framing = el.value; }
+    if (k === 'motion') { settings.motion = el.checked; cam.motion = Number(settings.motion); }
     store.set('settings', settings);
   };
-  box.oninput = box.onchange;
+  box.oninput = (event) => {
+    if (event.target.type === 'range') box.onchange(event);
+  };
 }
 
 // day / night: on-screen button, N key, settings menu and the test API all come here
+function updateRoads() {
+  world.wetness.value = settings.wet ? 1 : 0;
+  if (post) post.mLit.uniforms.wetRoads.value = settings.wet && quality.ao ? 1 : 0;
+}
+
 function setNight(on) {
   settings.night = on; store.set('settings', settings);
   if (inside) post?.setIndoor(false);
-  world.setNight(on);
-  if (inside) { post?.setIndoor(true); renderer.toneMappingExposure = 1.0; }
+  world.setNight(on, settings.sunset);
+  updateRoads();
+  if (inside) { lightInterior(hall, world.period); post?.setIndoor(true); renderer.toneMappingExposure = 1.0; }
   const b = $('daynight'); if (b) { b.textContent = on ? '☀' : '☾'; b.title = on ? 'Switch to day (N)' : 'Switch to night (N)'; }
 }
 function toggleNight() { setNight(!settings.night); }
@@ -512,8 +609,8 @@ function chaptersPanel() {
 
 function controlsPanel() {
   const rows = IS_TOUCH
-    ? [['Move', 'Left stick'], ['Look', 'Drag on the right side'], ['Run', 'RUN button (hold)'], ['Jump', 'JUMP'], ['Talk / watch, ride a cycle', 'E'], ['Menu', '☰']]
-    : [['Move', 'W A S D or arrow keys'], ['Look', 'Mouse (click the game first)'], ['Run', 'Hold Shift'], ['Walk / run by default', 'C'], ['Day / night', 'N or the ☾ button'], ['Jump (on a cycle: skid)', 'Space'], ['Talk / watch / skip', 'E'], ['Type to Abhinav', 'T'], ['Get on / off a cycle', 'F'], ['Cycle backwards', 'S or down arrow from a stop'], ['Map', 'M'], ['Pause', 'Esc']];
+    ? [['Move', 'Left stick'], ['Look', 'Drag on the right side'], ['Run / pedal faster', 'Hold RUN or FAST'], ['Jump / skid', 'JUMP or SKID'], ['Cycle controls', 'Push up to pedal, sideways to steer, down to brake'], ['Talk / watch, mount / dismount', 'E or OFF'], ['Menu', '☰']]
+    : [['Move', 'W A S D or arrow keys'], ['Look', 'Mouse (click the game first)'], ['Run', 'Hold Shift'], ['Walk / run by default', 'C'], ['Day / night', 'N or the ☾ button'], ['Camera distance', 'V'], ['Jump (on a cycle: skid)', 'Space'], ['Talk / watch / skip', 'E'], ['Type to Abhinav', 'T'], ['Get on / off a cycle', 'F'], ['Cycle controls', 'W to pedal · A/D to steer · S to brake or reverse'], ['Map', 'M'], ['Pause', 'Esc']];
   panel(`<h2>Controls</h2>${rows.map(([a, b]) => `<div class="row"><b>${a}</b><span>${b}</span></div>`).join('')}<div class="menu"><button data-go="back" class="back">Back</button></div>`);
 }
 
@@ -521,7 +618,11 @@ function settingsPanel() {
   const opt = (v, l, cur) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${l}</option>`;
   panel(`<h2>Settings</h2>
     <div class="row"><b>Graphics</b><select data-set="quality">${opt('low', 'Low (laptops, phones)', settings.quality)}${opt('medium', 'Medium', settings.quality)}${opt('high', 'High (gaming PC)', settings.quality)}${opt('ultra', 'Ultra (desktop graphics card)', settings.quality)}</select></div>
-    <div class="row"><b>Time of day</b><select data-set="night">${opt('day', 'Late afternoon', settings.night ? 'night' : 'day')}${opt('night', 'Night', settings.night ? 'night' : 'day')}</select></div>
+    <div class="row"><b>Time of day</b><select data-set="period">${opt('day', 'Daylight', world.period)}${opt('sunset', 'Golden hour', world.period)}${opt('night', 'Night', world.period)}</select></div>
+    <div class="row"><b>After rain</b><input type="checkbox" ${settings.wet ? 'checked' : ''} data-set="wet"></div>
+    <div class="row"><b>Visual style</b><select data-set="look">${opt('real', 'Cinematic', settings.look)}${opt('subtle', 'Painted', settings.look)}${opt('ink', 'Ink', settings.look)}</select></div>
+    <div class="row"><b>Outdoor camera</b><select data-set="framing">${opt('close', 'Close', settings.framing)}${opt('follow', 'Follow', settings.framing)}${opt('wide', 'Wide', settings.framing)}</select></div>
+    <div class="row"><b>Speed zoom and lean</b><input type="checkbox" ${settings.motion ? 'checked' : ''} data-set="motion"></div>
     <div class="row"><b>Volume</b><input type="range" min="0" max="1" step="0.05" value="${settings.volume}" data-set="volume"></div>
     <div class="row"><b>Mouse sensitivity</b><input type="range" min="0.3" max="2.5" step="0.1" value="${settings.sens}" data-set="sens"></div>
     <div class="row"><b>Invert look up/down</b><input type="checkbox" ${settings.invertY ? 'checked' : ''} data-set="invertY"></div>
@@ -566,11 +667,20 @@ function coopPanel(refresh = false) {
 setInterval(() => { if (coop.connected) coop.onChange(); }, 3000);   // friends' names and places in the menu
 
 function pause(on) {
-  if (on && game.state === 'play') { game.state = 'paused'; show('pause', true); document.exitPointerLock?.(); }
+  if (on && game.state === 'play') {
+    const menu = $('pausemenu');
+    menu.querySelector('[data-act=trials]').hidden = !game.free || inside || game.busy || !!trial.course;
+    menu.querySelector('[data-act=quit]').hidden = game.busy;
+    menu.querySelector('[data-act=retry]').hidden = !trial.course;
+    menu.querySelector('[data-act=endtrial]').hidden = !trial.course;
+    menu.querySelector('[data-act=chapters]').hidden = inside || game.busy || !!trial.course;
+    game.state = 'paused'; show('pause', true); document.exitPointerLock?.(); }
   else if (!on && game.state === 'paused') { game.state = 'play'; show('pause', false); }
 }
 
 function openMap(on) {
+  if (on) document.querySelector('.bigmap-hint').textContent =
+    (trial.course || inside || game.busy || player.seat ? '' : 'Click a spot to go there · ') + 'Drag to pan · Scroll to zoom · M or Esc to close';
   if (on && (game.state === 'play' || game.state === 'paused')) { game.mapFrom = game.state; game.state = 'map'; show('pause', false); show('bigmap', true); hud.openBig(player); document.exitPointerLock?.(); }
   else if (!on && game.state === 'map') { show('bigmap', false); hud.big.open = false; game.state = game.mapFrom === 'paused' ? 'paused' : 'play'; if (game.state === 'paused') show('pause', true); }
 }
@@ -581,7 +691,14 @@ async function enterHall(door = doors[0]) {
   game.busy = true; player.locked = true; hud.prompt(null); hud.areaTimer = 0; document.getElementById("area")?.classList.remove("show");   // the campus area name does not follow her indoors
   await fade(true);
   if (player.bike) player.dismount(scene);
-  hall = builtInteriors[door.key] ||= INTERIORS[door.key].make(); curDoor = door; hall.setLevel?.('stalls');
+  if (!builtInteriors[door.key]) {
+    const room = INTERIORS[door.key].make();
+    prepareInterior(room, renderer);
+    builtInteriors[door.key] = room;
+  }
+  hall = builtInteriors[door.key];
+  lightInterior(hall, world.period);
+  curDoor = door; hall.setLevel?.('stalls');
   hall.scene.add(player.root);
   player.col = hall.col; player.groundAt = hall.groundAt; cam.col = hall.camCol; cam.groundAt = hall.groundAt; cam.ceilAt = hall.ceilAt || null;
   player.place(hall.entry.x, hall.entry.z, hall.entry.bearing); cam.dist = hall.camDist ?? 3.6; cam.snapBehind(player);
@@ -631,7 +748,7 @@ async function sitDown(seat) {
   if (seat.direct) { // lying down: cut straight to the pose behind the fade
     player.pos.set(seat.x, 0, seat.z); player.char.play(seat.clip, { fade: 0 }); player.seatLift = lift(seat, seat.clip); player.holdProp(seat.prop);
     seatAnim = null; game.busy = false;
-    setTimeout(() => { if (player.seat) { hud.prompt(`<kbd>${IS_TOUCH ? 'ACT' : 'E'}</kbd> get up`); setTimeout(() => { if (player.seat && !game.busy) hud.prompt(null); }, 3000); } }, 500);
+    setTimeout(() => { if (player.seat) { hud.prompt(`<kbd>E</kbd> get up`); setTimeout(() => { if (player.seat && !game.busy) hud.prompt(null); }, 3000); } }, 500);
   } else {
     const [ox, oz] = rot(seat.heading, -0.21, -0.54); player.pos.set(seat.x - ox, 0, seat.z - oz);
     const a = player.char.play('SitDown', { once: true, fade: 0.05 });
@@ -667,7 +784,7 @@ function updateSeat(dt) {
       const [ox, oz] = rot(s.seat.heading, 0, -0.01); player.pos.set(s.seat.x - ox, 0, s.seat.z - oz);
       player.char.play(s.seat.clip, { fade: 0.3 }); player.holdProp(s.seat.prop !== undefined ? s.seat.prop : s.seat.clip === 'SitTea' ? 'chai' : null); game.busy = false;
       if (inside && s.seat.scene && !s.seat.introDone) { const L = hall.lines?.('intro', s.seat); if (L) { s.seat.introDone = true; startChat(L, { view: hall.introView?.(s.seat), seat: s.seat }); } }
-      hud.prompt(`<kbd>${IS_TOUCH ? 'ACT' : 'E'}</kbd> stand up &nbsp; <kbd>${IS_TOUCH ? 'PHONE' : 'Q'}</kbd> phone &nbsp; mouse to look around`); setTimeout(() => { if (player.seat && !game.busy) hud.prompt(null); }, 4500);
+      hud.prompt(`<kbd>E</kbd> stand up &nbsp; <kbd>${IS_TOUCH ? 'PHONE' : 'Q'}</kbd> phone &nbsp; mouse to look around`); setTimeout(() => { if (player.seat && !game.busy) hud.prompt(null); }, 4500);
     }
   } else if (s.mode === 'settle' || s.mode === 'unclap') { // ease the lift across the cross-fade into the seated clip
     const to = lift(s.seat, s.seat.clip); player.seatLift = s.from + (to - s.from) * Math.min(1, s.t / 0.35);
@@ -724,6 +841,7 @@ async function switchMode(m) {
   await fade(true);
   stopChat(); if (player.dancing) stopDance(); if (player.seat) standUp(true);
   const e = hall.setMode(m, player); player.col = hall.col;
+  lightInterior(hall, world.period);
   player.place(e.x, e.z, e.bearing); cam.snapBehind(player); cam.update(0.016, player);
   audio.party?.(m === 'party'); chatWait = m === 'party' ? 2 : 6; chatAmb = 0;
   renderer.compile(hall.scene, camera);
@@ -831,28 +949,34 @@ function taskCheck() {
 function nearDoor() { return doors.find((d) => Math.hypot(player.pos.x - d.x, player.pos.z - d.z) < 2.6) || null; }
 
 function toggleBike() {
-  if (game.state !== 'play' || game.busy || inside) return;
+  if (game.state !== 'play' || game.busy || inside || trial.course || player.seat) return;
   if (player.bike) { player.dismount(scene); cam.dist = 4.2; hud.prompt(null); return; }
   if (nearBike && !nearBike.root) { // a stand cycle: swap the parked instance for a rideable one
     const v = world.vehicles.takeCycle(nearBike[0], nearBike[1], 0.01); if (!v) return;
     const k = new Bike(new THREE.Color(v[3]).getHex()); k.root.position.set(v[0], 0, v[1]); k.root.rotation.y = v[2] + Math.PI / 2; scene.add(k.root); bikes.push(k); nearBike = k;
   }
-  if (nearBike) { player.mount(nearBike); nearBike = null; cam.dist = 5.2; hud.prompt('<kbd>F</kbd> get off'); setTimeout(() => { if (player.bike) hud.prompt(null); }, 2500); }
+  if (nearBike) { player.mount(nearBike); nearBike = null; cam.dist = 5.2; hud.prompt(`<kbd>${IS_TOUCH ? 'OFF' : 'F'}</kbd> get off`); setTimeout(() => { if (player.bike) hud.prompt(null); }, 2500); }
 }
 
 // ---------------- input ----------------
 addEventListener('keydown', (e) => {
   if (e.target?.closest?.('input,textarea')) return;   // typing in a box (the chat with Abhinav, the co-op form)
-  if (e.code === 'KeyT' && game.state === 'play' && !game.busy) { e.preventDefault(); openTalk(); return; }
-  if (e.repeat && e.code !== 'KeyW') { keys.add(e.code); return; }
+  if (e.code === 'KeyT' && game.state === 'play' && !game.busy && !trial.course) { e.preventDefault(); openTalk(); return; }
   keys.add(e.code);
+  if (e.repeat) return;
   if (e.code === 'Escape' || e.code === 'KeyP') { if (game.state === 'map') openMap(false); else if (game.state === 'play') pause(true); else if (game.state === 'paused') pause(false); }
   if (e.code === 'KeyM') { if (game.state === 'map') openMap(false); else openMap(true); }
   if (e.code === 'KeyC' && game.state === 'play') { player.runMode = !player.runMode; hud.prompt(player.runMode ? 'Running' : 'Walking'); setTimeout(() => hud.prompt(null), 900); }
   if (e.code === 'KeyN' && (game.state === 'play' || game.state === 'paused')) toggleNight();
+  if (e.code === 'KeyV' && game.state === 'play' && !inside && !cam.cine) {
+    const views = ['close', 'follow', 'wide'];
+    settings.framing = cam.framing = views[(views.indexOf(cam.framing) + 1) % views.length];
+    store.set('settings', settings);
+  }
+  if (e.code === 'Space' && game.state === 'play' && !game.busy) jumpPressed = true;
   if (e.code === 'KeyF') toggleBike();
   if (e.code === 'KeyQ' && game.state === 'play') togglePhone();
-  if (e.code === 'KeyE' && game.state === 'play' && !game.busy) {
+  if (e.code === 'KeyE' && game.state === 'play' && !game.busy && !trial.course) {
     if (inside) hallAction();
     else if (player.seat) { if (seatAnim && seatAnim.mode !== 'down' && seatAnim.mode !== 'up') seatAnim = null; standUp(); }
     else if (hallNear === 'door' && nearDoorAt && !player.bike) enterHall(nearDoorAt);
@@ -862,7 +986,7 @@ addEventListener('keydown', (e) => {
   if (['Space', 'ArrowUp', 'ArrowDown'].includes(e.code) && game.state === 'play') e.preventDefault();
 });
 addEventListener('keyup', (e) => keys.delete(e.code));
-const releaseAll = () => { keys.clear(); touch.sprint = false; touch.mx = touch.my = 0; touch.lookId = null; dragLook = null; };
+const releaseAll = () => { keys.clear(); jumpPressed = false; touch.jump = false; touch.sprint = false; touch.mx = touch.my = 0; touch.lookId = null; dragLook = null; };
 addEventListener('blur', releaseAll);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { releaseAll(); if (game.state === 'play') pause(true); audio.ctx?.suspend?.(); }
@@ -872,7 +996,7 @@ canvas.addEventListener('click', () => { if (game.state === 'play' && !IS_TOUCH)
 document.addEventListener('pointerlockchange', () => {
   const was = mouseLocked; mouseLocked = document.pointerLockElement === canvas;
   show('clickhint', !mouseLocked && !IS_TOUCH);
-  if (was && !mouseLocked && game.state === 'play') pause(true);
+  if (was && !mouseLocked && game.state === 'play' && !game.choosing) pause(true);
 });
 addEventListener('mousemove', (e) => { if (mouseLocked && game.state === 'play') cam.look(e.movementX, e.movementY); });
 // mouse drag look without pointer lock as a fallback
@@ -913,19 +1037,27 @@ $('titlemenu').addEventListener('click', (e) => {
   const a = e.target.closest('button')?.dataset.act; if (!a) return; audio.init(); audio.ui();
   if (a === 'play') { const ci = Math.min(progress.unlocked - 1, CHAPTERS.length - 1); show('title', false); startChapter(progress.done[CHAPTERS[ci].id] ? 0 : ci); }
   if (a === 'chapters') chaptersPanel();
+  if (a === 'trials') trialPanel();
   if (a === 'free') { show('title', false); startFree(); }
   if (a === 'controls') controlsPanel();
   if (a === 'settings') settingsPanel();
 });
-$('pausemenu').addEventListener('click', (e) => {
+$('pausemenu').addEventListener('click', async (e) => {
   const a = e.target.closest('button')?.dataset.act; if (!a) return; audio.ui();
   if (a === 'resume') pause(false);
+  if (a === 'trials') { show('pause', false); trialPanel(); }
+  if (a === 'retry') startTrial(trial.course);
+  if (a === 'endtrial') startFree();
   if (a === 'map') openMap(true);
   if (a === 'chapters') { show('pause', false); game.state = 'paused'; chaptersPanel(); }
   if (a === 'controls') { show('pause', false); controlsPanel(); }
   if (a === 'settings') { show('pause', false); settingsPanel(); }
   if (a === 'coop') { show('pause', false); coopPanel(); }
-  if (a === 'quit') { show('pause', false); toTitle(); }
+  if (a === 'quit') {
+    show('pause', false);
+    if (inside) await leaveHall();
+    toTitle();
+  }
 });
 
 // ---------------- loop ----------------
@@ -937,8 +1069,12 @@ function loop() {
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, clock.getDelta());
   frames++; fpsT += dt; if (fpsT > 1) { fps = frames / fpsT; frames = 0; fpsT = 0; }
-  if (!player || held) return; // held: the test API drives time itself (see __XLRI__.advance)
-  const a = performance.now(); step(dt); const b = performance.now(); render(); const c = performance.now();
+  // Menus and the map can use the last composited frame. The test API
+  // advances the clock explicitly when held.
+  if (!player || held || (game.state !== 'play' && game.state !== 'cutscene')) return;
+  const a = performance.now();
+  step(dt);
+  const b = performance.now(); render(); const c = performance.now();
   cpu.step += (b - a - cpu.step) * 0.05; cpu.render += (c - b - cpu.render) * 0.05; // smoothed ms per frame
   if (game.state === 'play') dynamicResolution(dt);
 }
@@ -969,14 +1105,20 @@ function step(dt) {
   const [cfx, cfz] = cam.forward(); const rx = -cfz, rz = cfx;
   const input = {
     mx: cfx * fx + rx * sx, mz: cfz * fx + rz * sx,
+    throttle: fx, steer: sx,
     sprint: keys.has('ShiftLeft') || keys.has('ShiftRight') || touch.sprint || botInput.sprint,
-    jump: playing && (keys.has('Space') || touch.jump || botInput.jump),
+    jump: playing && !game.busy && (jumpPressed || touch.jump || botInput.jump),
     analog: IS_TOUCH && !!(touch.mx || touch.my),
   };
-  touch.jump = false; botInput.jump = false;
+  jumpPressed = false; touch.jump = false; botInput.jump = false;
   if (Math.hypot(input.mx, input.mz) > 1) { const l = Math.hypot(input.mx, input.mz); input.mx /= l; input.mz /= l; }
-  if (game.state === 'play' || game.state === 'cutscene' || game.state === 'title') {
-    player.update(dt, input);
+  if (playing || game.state === 'cutscene') {
+    // Bound movement steps without updating the whole campus multiple times per frame.
+    const steps = Math.max(1, Math.ceil(dt * 45));
+    for (let i = 0; i < steps; i++) {
+      player.update(dt / steps, input);
+      input.jump = false;
+    }
     side?.update(dt, player, { inside: inside && !side.indoors, busy: game.busy && !player.seat });
     updateRose();
     coop.update(dt, player, inside ? curDoor?.key || 'inside' : 'campus', activeScene);
@@ -1000,8 +1142,9 @@ function step(dt) {
   cam.update(dt, player);
   if (!inside) {
     marks.update(t);
+    world.sky.material.uniforms.time.value = t;
     world.followSun(player.pos); world.updateLamps(player.pos.x, player.pos.z);
-    world.forest?.update(dt, t, camera.position, camera, world.sunDir);
+    world.forest?.update(dt, t, camera.position, camera, world.lightDir);
     world.flora?.update(dt, camera.position);
     world.vehicles?.update(dt, camera.position);
     grass?.update(camera, player?.pos);
@@ -1019,9 +1162,13 @@ function step(dt) {
       else if ((nearSeat = hall.nearestSeat(player.pos.x, player.pos.z))) p = 'seat:' + (nearSeat.label || 'sit down');
     }
     taskCheck();
-    if (p !== hallNear) { hallNear = p; hud.prompt(p === 'exit' ? `<kbd>${IS_TOUCH ? 'ACT' : 'E'}</kbd> ${hall.exitLabel}` : p?.startsWith('seat') ? `<kbd>${IS_TOUCH ? 'ACT' : 'E'}</kbd> ${p.slice(5)}` : null); }
+    if (p !== hallNear) { hallNear = p; hud.prompt(p === 'exit' ? `<kbd>E</kbd> ${hall.exitLabel}` : p?.startsWith('seat') ? `<kbd>E</kbd> ${p.slice(5)}` : null); }
   }
-  if (playing && !inside) {
+  if (playing && !inside && trial.course) {
+    trial.update(dt, player);
+    if (!trial.course) startFree(false);
+  }
+  if (playing && !inside && !trial.course) {
     hud.area(player, dt);
     updateRoute(dt);
     // mission trigger
@@ -1034,7 +1181,7 @@ function step(dt) {
     if (!game.busy && !player.bike && !player.seat) {
       nearBench = freeBench(player.pos.x, player.pos.z);
       const nd = nearDoor(); const d = nd ? 'door' : nearBench ? 'bench' : null;
-      if (d !== hallNear || nd !== nearDoorAt) { nearDoorAt = nd; hallNear = d; if (d) game.replay = null; const k = `<kbd>${IS_TOUCH ? 'ACT' : 'E'}</kbd>`; hud.prompt(d === 'door' ? `${k} ${INTERIORS[nd.key].label}` : d === 'bench' ? `${k} sit down for a chai` : null); }
+      if (d !== hallNear || nd !== nearDoorAt) { nearDoorAt = nd; hallNear = d; if (d) game.replay = null; const k = `<kbd>E</kbd>`; hud.prompt(d === 'door' ? `${k} ${INTERIORS[nd.key].label}` : d === 'bench' ? `${k} sit down for a chai` : null); }
     } else if (player.seat) hallNear = null;
     // replay spots in free roam
     if (game.free && !game.busy && !hallNear && !player.seat) {
@@ -1045,12 +1192,16 @@ function step(dt) {
     if (!game.busy && !player.bike) {
       let nb = null; for (const k of bikes) if (k.root.parent === scene && Math.hypot(k.root.position.x - player.pos.x, k.root.position.z - player.pos.z) < 1.8) nb = k;
       if (!nb) nb = world.vehicles?.takeCycle(player.pos.x, player.pos.z, 1.6, true) || null;   // a cycle parked in a stand
-      if (nb !== nearBike) { nearBike = nb; if (!game.replay) hud.prompt(nb ? `<kbd>${IS_TOUCH ? 'ACT' : 'F'}</kbd> ride the cycle` : null); }
+      if (nb !== nearBike) { nearBike = nb; if (!game.replay) hud.prompt(nb ? `<kbd>${IS_TOUCH ? 'E' : 'F'}</kbd> ride the cycle` : null); }
     }
     taskCheck();
-    hud.drawMinimap(player, cam.yaw);
   }
-  audio.update(dt, settings.night || inside);
+  if (playing) {
+    if (!inside) hud.drawMinimap(player, cam.yaw);
+    hud.navigation(player, cam.yaw, !inside && !game.busy && !player.seat);
+    if (IS_TOUCH) hud.touchControls(!!player.bike, !!trial.course);
+  }
+  audio.update(dt, settings.night || inside, playing && player.bike ? Math.abs(player.speed) : 0);
   if (Q.has('fps')) document.title = `${fps.toFixed(0)} fps`;
   if (Q.has('shot') && t > (+Q.get('shot') || 3)) window.DONE = true;
 }
@@ -1095,7 +1246,13 @@ window.__XLRI__ = {
   camera(o = {}) { if (o.yaw != null) cam.yaw += o.yaw; if (o.pitch != null) cam.pitch = o.pitch; if (o.dist != null) cam.dist = cam.curDist = o.dist; cam.idle = -100; },
   input(o = {}) { Object.assign(botInput, o); },
   hold(on = true) { held = on; },
-  advance(sec = 1, input) { if (input) Object.assign(botInput, input); const n = Math.max(1, Math.round(sec * 60)); for (let i = 0; i < n; i++) step(1 / 60); render(); return this.state(); },
+  advance(sec = 1, input, drawFrame = true) {
+    if (input) Object.assign(botInput, input);
+    const n = Math.max(1, Math.round(sec * 60));
+    for (let i = 0; i < n; i++) step(1 / 60);
+    if (drawFrame) render();
+    return this.state();
+  },
   night(on) { setNight(on); },
   chapter(i = 0, stop = 0) { return startChapter(i, { stop }); },
   meeting() { return meeting && { phase: meeting.phase, t: +meeting.t.toFixed(2), ik: +meeting.ik.toFixed(2), gap: +meeting.frame().toFixed(2), dbg: meeting.dbg }; },

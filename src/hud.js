@@ -9,6 +9,12 @@ const PPM = 2; // map pixels per metre
 export class HUD {
   constructor(world) {
     this.world = world;
+    this.waypoint = $('waypoint');
+    this.arrow = this.waypoint.querySelector('i');
+    this.distance = this.waypoint.querySelector('span');
+    this.ride = $('ride');
+    this.speed = this.ride.querySelector('strong');
+    this.meter = this.ride.querySelector('div');
     this.mm = $('minimap'); this.mctx = this.mm.getContext('2d');
     this.route = null; this.blip = null; this.blips = [];
     this.areaName = ''; this.areaTimer = 0;
@@ -30,14 +36,14 @@ export class HUD {
       g.beginPath(); pts.forEach(([x, z], i) => { const [u, v] = P(x, z); i ? g.lineTo(u, v) : g.moveTo(u, v); }); g.closePath();
       if (fill) { g.fillStyle = fill; g.fill(); } if (stroke) { g.strokeStyle = stroke; g.lineWidth = lw; g.stroke(); }
     };
-    g.fillStyle = '#2b3a2c'; g.fillRect(0, 0, c.width, c.height);
-    poly(this.world.boundary, '#3c5138', '#c9c1ae', 2);
-    for (const a of this.world.areaPolys) poly(a.xz, a.court ? '#3f6f73' : '#4f6a3e');
+    g.fillStyle = '#12272a'; g.fillRect(0, 0, c.width, c.height);
+    poly(this.world.boundary, '#254340', '#c9c1ae', 2);
+    for (const a of this.world.areaPolys) poly(a.xz, a.court ? '#386270' : '#376154');
     for (const r of this.world.roadLines) {
-      g.strokeStyle = r.kind === 'road' ? '#9aa0a6' : '#b48f80'; g.lineWidth = r.w * PPM; g.lineCap = 'round'; g.lineJoin = 'round';
+      g.strokeStyle = r.kind === 'road' ? '#819392' : '#637e7c'; g.lineWidth = r.w * PPM; g.lineCap = 'round'; g.lineJoin = 'round';
       g.beginPath(); r.xz.forEach(([x, z], i) => { const [u, v] = P(x, z); i ? g.lineTo(u, v) : g.moveTo(u, v); }); g.stroke();
     }
-    for (const b of this.world.buildings) poly(b.xz, '#d9d3c4', '#7d7768', 1);
+    for (const b of this.world.buildings) poly(b.xz, '#d6d6c8', '#485f5e', 1);
   }
 
   toMap(x, z) { return [(x - this.minX) * PPM, (z - this.minZ) * PPM]; }
@@ -45,11 +51,40 @@ export class HUD {
   setRoute(path) { this.route = path; }
   setBlip(x, z) { this.blip = x == null ? null : [x, z]; }
 
+  touchControls(cycling, racing) {
+    if (this.cycling === cycling && this.racing === racing) return;
+    this.cycling = cycling;
+    this.racing = racing;
+    $('t-jump').textContent = cycling ? 'SKID' : 'JUMP';
+    $('t-sprint').textContent = cycling ? 'FAST' : 'RUN';
+    $('t-act').textContent = cycling ? 'OFF' : 'E';
+    for (const id of ['t-act', 't-phone', 't-talk']) $(id).hidden = racing;
+  }
+
+  navigation(player, camYaw, visible) {
+    const guide = visible && !!this.blip;
+    if (this.waypoint.hidden === guide) this.waypoint.hidden = !guide;
+    if (guide) {
+      const dx = this.blip[0] - player.pos.x, dz = this.blip[1] - player.pos.z;
+      this.arrow.style.transform = `rotate(${Math.atan2(dx, -dz) + camYaw}rad)`;
+      const metres = Math.round(Math.hypot(dx, dz)) + ' m';
+      if (this.distance.textContent !== metres) this.distance.textContent = metres;
+    }
+    const cycling = visible && !!player.bike;
+    if (this.ride.hidden === cycling) this.ride.hidden = !cycling;
+    if (cycling) {
+      const speed = Math.abs(player.speed);
+      const kmh = Math.round(speed * 3.6).toString();
+      if (this.speed.textContent !== kmh) this.speed.textContent = kmh;
+      this.meter.style.transform = `scaleX(${Math.min(1, speed / 9.2)})`;
+    }
+  }
+
   drawMinimap(player, camYaw) {
     const g = this.mctx, S = this.mm.width, R = S / 2;
     const zoom = 1.35 / PPM * (player.speed > 4.5 ? 0.85 : 1); // screen px per map px
     g.save();
-    g.fillStyle = '#20301f'; g.fillRect(0, 0, S, S);
+    g.fillStyle = '#102022'; g.fillRect(0, 0, S, S);
     g.translate(R, R);
     // rotate so the camera's view direction is up
     g.rotate(camYaw);
@@ -59,7 +94,7 @@ export class HUD {
     g.drawImage(this.map, 0, 0);
     // GPS route
     if (this.route && this.route.length > 1) {
-      g.strokeStyle = '#b388ff'; g.lineWidth = 5 / zoom * 0.9; g.lineCap = 'round'; g.lineJoin = 'round';
+      g.strokeStyle = '#ffc146'; g.lineWidth = 5 / zoom * 0.9; g.lineCap = 'round'; g.lineJoin = 'round';
       g.beginPath(); this.route.forEach(([x, z], i) => { const [u, v] = this.toMap(x, z); i ? g.lineTo(u, v) : g.moveTo(u, v); }); g.stroke();
     }
     g.restore();
@@ -72,7 +107,7 @@ export class HUD {
     for (const b of this.blips) { const [u, v] = clampCircle(...toScreen(b.x, b.z), R, 10); dot(g, u, v, 4, b.color || '#7cc6ff'); }
     if (this.blip) {
       const [u, v] = clampCircle(...toScreen(...this.blip), R, 12);
-      g.fillStyle = '#f2c14e'; g.strokeStyle = '#000'; g.lineWidth = 2;
+      g.fillStyle = '#ffc146'; g.strokeStyle = '#000'; g.lineWidth = 2;
       g.beginPath(); g.arc(u, v, 7, 0, 7); g.fill(); g.stroke();
     }
     // player arrow (points along the player's heading relative to the camera)
@@ -81,8 +116,8 @@ export class HUD {
     g.beginPath(); g.moveTo(0, -9); g.lineTo(6.5, 7); g.lineTo(0, 3.5); g.lineTo(-6.5, 7); g.closePath(); g.fill(); g.stroke();
     g.restore();
     // north marker
-    const n = $('mm-n'), k = this.mm.clientWidth / S;
-    n.style.left = `${(R + Math.sin(camYaw) * (R - 13)) * k}px`; n.style.top = `${(R - Math.cos(camYaw) * (R - 13)) * k - 6}px`;
+    const n = $('mm-n'), k = 100 / S;
+    n.style.left = `${(R + Math.sin(camYaw) * (R - 13)) * k}%`; n.style.top = `${(R - Math.cos(camYaw) * (R - 13)) * k}%`;
   }
 
   // ---------- full map ----------
@@ -113,18 +148,18 @@ export class HUD {
     const cv = this.bc; cv.width = innerWidth * devicePixelRatio; cv.height = innerHeight * devicePixelRatio;
     const g = cv.getContext('2d'), k = (cv.height / (this.map.height / PPM)) * this.big.zoom * 1.0;
     this.big.scale = k / devicePixelRatio;
-    g.fillStyle = '#16211a'; g.fillRect(0, 0, cv.width, cv.height);
+    g.fillStyle = '#102022'; g.fillRect(0, 0, cv.width, cv.height);
     g.save(); g.translate(cv.width / 2, cv.height / 2); g.scale(k / PPM, k / PPM);
     const [cu, cv2] = this.toMap(this.big.cx, this.big.cz); g.translate(-cu, -cv2);
     g.drawImage(this.map, 0, 0);
-    if (this.route) { g.strokeStyle = '#b388ff'; g.lineWidth = 6; g.lineCap = 'round'; g.beginPath(); this.route.forEach(([x, z], i) => { const [u, v] = this.toMap(x, z); i ? g.lineTo(u, v) : g.moveTo(u, v); }); g.stroke(); }
+    if (this.route) { g.strokeStyle = '#ffc146'; g.lineWidth = 6; g.lineCap = 'round'; g.beginPath(); this.route.forEach(([x, z], i) => { const [u, v] = this.toMap(x, z); i ? g.lineTo(u, v) : g.moveTo(u, v); }); g.stroke(); }
     g.restore();
     const S = (x, z) => [cv.width / 2 + (x - this.big.cx) * k, cv.height / 2 + (z - this.big.cz) * k];
     g.font = `${12 * devicePixelRatio}px Segoe UI,Arial`; g.textAlign = 'center';
     for (const [name, [e, n]] of AREAS) {
       const [x, y] = S(...W(e, n)); g.fillStyle = 'rgba(0,0,0,.55)'; g.fillText(name, x + 1, y + 1); g.fillStyle = '#f5f2ea'; g.fillText(name, x, y);
     }
-    if (this.blip) { const [x, y] = S(...this.blip); dot(g, x, y, 9 * devicePixelRatio, '#f2c14e'); }
+    if (this.blip) { const [x, y] = S(...this.blip); dot(g, x, y, 9 * devicePixelRatio, '#ffc146'); }
     const p = this.big.player;
     if (p) { const [x, y] = S(p.pos.x, p.pos.z); g.save(); g.translate(x, y); g.rotate(Math.PI - p.heading); g.fillStyle = '#fff'; g.strokeStyle = '#000'; g.lineWidth = 2; const s = devicePixelRatio * 1.4; g.beginPath(); g.moveTo(0, -10 * s); g.lineTo(7 * s, 8 * s); g.lineTo(0, 4 * s); g.lineTo(-7 * s, 8 * s); g.closePath(); g.fill(); g.stroke(); g.restore(); }
   }

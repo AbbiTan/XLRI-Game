@@ -221,8 +221,8 @@ export class Forest {
 
   // distant trees: render each variant once into an atlas, then draw camera-facing cards
   bakeImpostors(renderer) {
-    const N = this.kinds.length, cols = Math.ceil(Math.sqrt(N)), cell = 256;
-    const rt = new THREE.WebGLRenderTarget(cols * cell, cols * cell, { samples: 4 });
+    const N = this.kinds.length, cols = Math.ceil(Math.sqrt(N)), cell = this.q.aa ? 256 : 128;
+    const rt = new THREE.WebGLRenderTarget(cols * cell, cols * cell, { samples: Math.min(4, this.q.msaa ?? 4) });
     rt.texture.generateMipmaps = true; rt.texture.minFilter = THREE.LinearMipmapLinearFilter;
     const sc = new THREE.Scene();
     sc.add(new THREE.HemisphereLight(0xdfe6ee, 0x5d5140, 1.1));
@@ -238,6 +238,9 @@ export class Forest {
       cam.left = -w / 2; cam.right = w / 2; cam.position.set(0, 0, 5); cam.updateProjectionMatrix();
       const x = (i % cols) * cell, y = Math.floor(i / cols) * cell;
       rt.viewport.set(x, y, cell, cell); rt.scissor.set(x, y, cell, cell); rt.scissorTest = true;
+      // The whole atlas is allocated above. Generate its mip chain only once,
+      // after the last cell has been drawn, instead of after every tree.
+      rt.texture.generateMipmaps = i === N - 1;
       renderer.setRenderTarget(rt); renderer.render(sc, cam);
       sc.remove(b, l);
       k.imp = { w, u: x / (cols * cell), v: y / (cols * cell), s: cell / (cols * cell) };

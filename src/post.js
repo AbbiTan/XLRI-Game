@@ -3,8 +3,8 @@
 //   AO      half-res, normals rebuilt from depth (N8AO-style, CC0 ideas), bilateral blur
 //   shafts  half-res march through the sun's shadow map -> how much sunlit air each ray crosses
 //   lit     colour * AO, then height haze with sun in-scattering (aerial perspective + god rays)
-//   bloom   six-mip down/up chain (Jimenez 2014), Karis average against fireflies
-//   final   light Kuwahara (painted patches) + ink edges + bloom + grade + tone map + paper
+//   bloom   multi-scale down/up chain (Jimenez 2014), Karis average against fireflies
+//   final   adaptive detail or painted finish + bloom + grade + tone map
 // Notes and sources: research_notes/Graphics upgrade techniques/notes.md
 import * as THREE from 'three';
 
@@ -108,6 +108,41 @@ const LIT_FRAG = /* glsl */`
 ${COMMON}
 uniform sampler2D tColor, tAO, tVol;
 uniform vec3 camPos, sunDir, sunCol, hazeCol, extRGB, aoTint;
+uniform vec3 hero, companion;
+uniform float wetRoads;
+float contact(vec3 delta) {
+  float height = 1.0 - smoothstep(0.06, 0.26, abs(delta.y));
+  float r2 = dot(delta.xz, delta.xz);
+  return height * (0.37 * exp(-r2 * 19.0) + 0.21 * exp(-r2 * 3.4));
+}
+// March only on the damp asphalt mask. Reject occluders in front of the
+// road and taper at the screen boundary, revealing the sky probe below.
+vec3 roadReflection(vec3 pos, vec3 rd, vec3 base, float mask) {
+  vec3 ray = transpose(mat3(camWorld)) * reflect(rd, vec3(0., 1., 0.));
+  float previous = 0.0;
+  for (int i = 1; i <= 14; i++) {
+    float dist = float(i) * (0.16 + 0.14 * float(i));
+    vec3 samplePos = pos + ray * dist;
+    vec4 clip = proj * vec4(samplePos, 1.);
+    if (clip.w < 0.1) break;
+    vec2 uv = clip.xy / clip.w * 0.5 + 0.5;
+    vec2 edge = min(uv, 1.0 - uv);
+    if (min(edge.x, edge.y) < 0.0) break;
+    float depth = linZ(textureLod(tDepth, uv, 0.).r);
+    float gap = -samplePos.z - depth;
+    if (gap > 0.0 && depth > -pos.z + 0.08 && gap < dist - previous + 0.15) {
+      float fade = smoothstep(0.0, 0.08, min(edge.x, edge.y));
+      float fresnel = pow(1.0 - abs(rd.y), 3.0);
+      // The footprint spreads vertically for distant hits on rough asphalt.
+      vec2 spread = vec2(0.45, 0.65 + dist * 0.12) / vec2(textureSize(tColor, 0));
+      vec3 reflected = 0.5 * textureLod(tColor, uv, 0.).rgb
+        + 0.25 * (textureLod(tColor, uv + spread, 0.).rgb + textureLod(tColor, uv - spread, 0.).rgb);
+      return mix(base, min(reflected, vec3(2.)), mask * fade * (0.1 + 0.42 * fresnel));
+    }
+    previous = dist;
+  }
+  return base;
+}
 uniform float fogA, fogB, fogStart, mieG, sunScatter, aoIntensity, useAO, useVol, skyHaze;
 varying vec2 vUv;
 float upsample(sampler2D t, vec2 uv, float zFull){
@@ -120,7 +155,8 @@ float upsample(sampler2D t, vec2 uv, float zFull){
 }
 float hg(float mu, float g){ float g2 = g * g; return (1.0 - g2) / pow(max(1.0 + g2 - 2.0 * g * mu, 1e-4), 1.5); }
 void main(){
-  vec3 col = texture(tColor, vUv).rgb;
+  vec4 source = texture(tColor, vUv);
+  vec3 col = source.rgb;
   float d = texture(tDepth, vUv).x;
   vec3 v = vpos(vUv, d); vec3 wp = (camWorld * vec4(v, 1.0)).xyz;
   float zFull = -v.z;
@@ -132,6 +168,11 @@ void main(){
     col *= mix(vec3(1.0), aoTint, 1.0 - ao);
   }
   vec3 rd = wp - camPos; float t = length(rd); rd /= max(t, 1e-4);
+  float wet = (1.0 - source.a) * wetRoads;
+  if (wet > 0.025 && t < 38.0 && wp.y > 0.02 && wp.y < 0.11 && rd.y < 0.0) {
+    col = roadReflection(v, rd, col, wet * (1.0 - smoothstep(24.0, 38.0, t)));
+  }
+  col *= 1.0 - max(contact(wp - hero), contact(wp - companion));
   if (sky) t = 900.0;
   float lit = useVol > 0.5 ? clamp(upsample(tVol, vUv, sky ? 1e4 : zFull), 0.0, 1.0) : 1.0;
   float tt = max(t - fogStart, 0.0);
@@ -179,7 +220,7 @@ uniform highp sampler2D tDepth;
 uniform vec2 res;
 uniform sampler2D tNoise;
 uniform float kStep;
-uniform float cNear, cFar, radius, inkStrength, paperStrength, wobble, vignette, bloomStrength, contrast, sat, splitAmt;
+uniform float cNear, cFar, radius, inkStrength, paperStrength, wobble, vignette, bloomStrength, bloomLevels, contrast, sat, splitAmt;
 uniform vec3 wb, inkColor, paperColor, shadowTone, highTone;
 varying vec2 vUv;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -200,21 +241,36 @@ vec3 kuwahara(vec2 uv) {
   }
   return expand(o);
 }
+// Local, range-limited detail recovery before grading. Keep thin branches
+// and the edges of high-contrast signs free of bright sharpening halos.
+vec3 detail(vec2 uv, vec2 px) {
+  vec3 c = texture2D(tLit, uv).rgb;
+  vec3 a = texture2D(tLit, uv + vec2(px.x, 0.)).rgb;
+  vec3 b = texture2D(tLit, uv - vec2(px.x, 0.)).rgb;
+  vec3 d = texture2D(tLit, uv + vec2(0., px.y)).rgb;
+  vec3 e = texture2D(tLit, uv - vec2(0., px.y)).rgb;
+  vec3 lo = min(min(a, b), min(d, e)), hi = max(max(a, b), max(d, e));
+  vec3 gain = 0.44 * (1.0 - smoothstep(vec3(0.08), vec3(0.45), hi - lo));
+  return expand(clamp(c + gain * (c - (a+b+d+e) * 0.25), min(c,lo), max(c,hi)));
+}
 vec3 softLight(vec3 b, vec3 s){ vec3 r1 = 2.0*b*s + b*b*(1.0 - 2.0*s), r2 = sqrt(max(b, 0.0))*(2.0*s - 1.0) + 2.0*b*(1.0 - s); return mix(r1, r2, step(0.5, s)); }
 void main() {
   vec2 px = 1.0 / res;
-  vec4 nz = texture2D(tNoise, vUv);   // baked once per resize: wobble xy, grain, blotch
+  vec4 nz = radius > 0.5 ? texture2D(tNoise, vUv) : vec4(0.5);   // baked once per resize: wobble xy, grain, blotch
   vec2 w = (nz.xy - 0.5) * wobble * px * 2.0;
   vec2 uv = vUv + w;
-  vec3 col = radius > 0.5 ? kuwahara(uv) : expand(texture2D(tLit, uv).rgb);
+  vec3 col = radius > 0.5 ? kuwahara(uv) : detail(uv, px);
   // ink: depth discontinuities, thin and broken, fading with distance
+  float edge = 0.0;
+  if (inkStrength > 0.0) {
   float d0 = linDepth(uv);
   vec2 o = px * mix(1.4, 0.8, smoothstep(4.0, 40.0, d0));
   float dl = linDepth(uv - vec2(o.x, 0.0)), dr = linDepth(uv + vec2(o.x, 0.0)), du = linDepth(uv + vec2(0.0, o.y)), dd = linDepth(uv - vec2(0.0, o.y));
   float lap = abs(dl + dr + du + dd - 4.0 * d0) / max(d0, 0.5);
-  float edge = smoothstep(0.04, 0.14, lap) * mix(0.55, 1.0, vnoise(gl_FragCoord.xy * 0.35)) * (1.0 - smoothstep(40.0, 160.0, d0));
-  // bloom (energy-conserving mix)
-  col = mix(col, texture2D(tBloom, vUv).rgb, bloomStrength);
+  edge = smoothstep(0.04, 0.14, lap) * mix(0.55, 1.0, vnoise(gl_FragCoord.xy * 0.35)) * (1.0 - smoothstep(40.0, 160.0, d0));
+  }
+  // The additive mip pyramid contributes one copy of the image energy per level.
+  col = mix(col, texture2D(tBloom, vUv).rgb / bloomLevels, bloomStrength);
   // grade in linear: white balance, log contrast around mid grey, saturation
   col *= wb;
   vec3 lg = log2(max(col, vec3(1e-6)));
@@ -263,7 +319,7 @@ function rt(w, h, o = {}) {
 }
 
 export class Post {
-  constructor(renderer, look = 'subtle', q = {}) {
+  constructor(renderer, look = 'real', q = {}) {
     this.r = renderer; this.q = q;
     this.useAO = q.ao !== false; this.useVol = q.shafts !== false && renderer.shadowMap.enabled;
     const size = renderer.getDrawingBufferSize(new THREE.Vector2());
@@ -273,7 +329,7 @@ export class Post {
     this.ao = rt(1, 1, near); this.ao2 = rt(1, 1, near); this.vol = rt(1, 1, near); this.vol2 = rt(1, 1, near);
     this.lit = rt(1, 1);
     this.noise = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
-    this.mips = []; for (let i = 0; i < 6; i++) this.mips.push(rt(1, 1, { wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping }));
+    this.mips = []; for (let i = 0; i < (this.useAO ? 6 : 4); i++) this.mips.push(rt(1, 1, { wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping }));
 
     const cam = { proj: { value: new THREE.Matrix4() }, projInv: { value: new THREE.Matrix4() }, camWorld: { value: new THREE.Matrix4() },
       fullRes: { value: size.clone() }, cNear: { value: 0.1 }, cFar: { value: 1000 }, tDepth: { value: this.scene.depthTexture } };
@@ -284,6 +340,7 @@ export class Post {
     this.mBlur = M(BLUR_FRAG, { tSrc: { value: null }, dir: { value: new THREE.Vector2(1, 0) }, sharp: { value: 18 } });
     if (this.useVol) this.mVol = M(VOL_FRAG, { ...cam, tShadow: { value: null }, shadowMatrix: { value: new THREE.Matrix4() }, camPos: { value: new THREE.Vector3() }, steps: { value: q.shaftSteps ?? 24 }, maxDist: { value: 110 } });
     this.mLit = M(LIT_FRAG, { ...cam, tColor: { value: this.scene.texture }, tAO: { value: this.ao.texture }, tVol: { value: this.vol.texture },
+      hero: { value: new THREE.Vector3() }, companion: { value: new THREE.Vector3() }, wetRoads: { value: 0 },
       camPos: { value: new THREE.Vector3() }, sunDir: { value: new THREE.Vector3(0, 1, 0) },
       sunCol: { value: new THREE.Vector3(1.0, 0.64, 0.34) }, hazeCol: { value: new THREE.Vector3(0.66, 0.63, 0.6) }, extRGB: { value: new THREE.Vector3(0.85, 0.95, 1.1) },
       aoTint: { value: new THREE.Vector3(0.42, 0.40, 0.48) },
@@ -291,12 +348,12 @@ export class Post {
       aoIntensity: { value: 1.6 }, useAO: { value: this.useAO ? 1 : 0 }, useVol: { value: this.useVol ? 1 : 0 }, skyHaze: { value: 0.35 } });
     this.mDown = M(DOWN_FRAG, { src: { value: null }, texel: { value: new THREE.Vector2() }, karis: { value: 0 } });
     this.mUp = M(UP_FRAG, { src: { value: null }, r: { value: new THREE.Vector2() } }, { blending: THREE.AdditiveBlending, transparent: true });
-    const L = LOOKS[look] || LOOKS.subtle;
+    const L = LOOKS[look] || LOOKS.real;
     this.mNoise = M(NOISE_FRAG, { res: { value: size.clone() } });
     this.mFinal = M(FINAL_FRAG, { tLit: { value: this.lit.texture }, tNoise: { value: this.noise.texture }, kStep: { value: Math.max(1, L.radius - 1) }, tBloom: { value: this.mips[0].texture }, tDepth: { value: this.scene.depthTexture },
       res: { value: size.clone() }, cNear: cam.cNear, cFar: cam.cFar,
       radius: { value: L.radius }, inkStrength: { value: L.inkStrength }, paperStrength: { value: L.paperStrength }, wobble: { value: L.wobble }, vignette: { value: L.vignette },
-      bloomStrength: { value: 0.03 }, contrast: { value: 0.94 }, sat: { value: 1.05 }, splitAmt: { value: 0.25 },
+      bloomLevels: { value: this.mips.length }, bloomStrength: { value: 0.03 }, contrast: { value: 1.045 }, sat: { value: 1.07 }, splitAmt: { value: 0.36 },
       wb: { value: new THREE.Vector3(1.05, 1.0, 0.92) }, inkColor: { value: new THREE.Color('#2a2630') }, paperColor: { value: new THREE.Color('#fbf3e4') },
       shadowTone: { value: new THREE.Vector3(0.42, 0.5, 0.62) }, highTone: { value: new THREE.Vector3(0.68, 0.56, 0.42) } }, { toneMapped: true });
 
@@ -308,12 +365,22 @@ export class Post {
 
   setSun(light, dir) { this.sun = light; this.sunDir = dir; }
 
-  setNight(on) {
+  setLook(name) {
+    const look = LOOKS[name] || LOOKS.real;
+    const uniforms = this.mFinal.uniforms;
+    for (const [key, value] of Object.entries(look)) uniforms[key].value = value;
+    uniforms.kStep.value = Math.max(1, look.radius - 1);
+    this.noiseDirty = look.radius > 0;
+    if (this.noiseDirty) this.noise.setSize(this.scene.width, this.scene.height);
+  }
+
+  setNight(on, sunset = false) {
     const u = this.mLit.uniforms;
-    u.hazeCol.value.set(...(on ? [0.03, 0.04, 0.07] : [0.66, 0.63, 0.6]));
-    u.sunScatter.value = on ? 0.0 : 0.24;
-    this.mFinal.uniforms.wb.value.set(...(on ? [0.92, 0.97, 1.08] : [1.05, 1.0, 0.92]));
-    this.mFinal.uniforms.bloomStrength.value = on ? 0.09 : 0.03;   // lamps and lit windows glow at night
+    u.hazeCol.value.set(...(on ? [0.037, 0.065, 0.13] : sunset ? [0.72, 0.49, 0.36] : [0.56, 0.69, 0.82]));
+    u.fogA.value = on ? 0.004 : sunset ? 0.0045 : 0.0025;
+    u.sunScatter.value = on ? 0.0 : sunset ? 0.35 : 0.18;
+    this.mFinal.uniforms.wb.value.set(...(on ? [0.96, 1, 1.08] : [1.02, 1, 0.98]));
+    this.mFinal.uniforms.bloomStrength.value = on ? 0.17 : sunset ? 0.125 : 0.075;   // lamps and lit windows glow at night
   }
 
   // indoors: no sun, no sky haze or shafts, a little warm air in the room; restored on the way out
@@ -333,11 +400,13 @@ export class Post {
     const s = this.r.getDrawingBufferSize(new THREE.Vector2());
     const hw = Math.ceil(s.x / 2), hh = Math.ceil(s.y / 2);
     this.scene.setSize(s.x, s.y);
-    for (const t of [this.ao, this.ao2, this.vol, this.vol2]) t.setSize(hw, hh);
+    if (this.useAO) { this.ao.setSize(hw, hh); this.ao2.setSize(hw, hh); }
+    if (this.useVol) { this.vol.setSize(hw, hh); this.vol2.setSize(hw, hh); }
     this.lit.setSize(s.x, s.y);
     let w = s.x, h = s.y; for (const m of this.mips) { w = Math.max(1, w >> 1); h = Math.max(1, h >> 1); m.setSize(w, h); }
     this.cam.fullRes.value.copy(s); this.mFinal.uniforms.res.value.copy(s);
-    this.noise.setSize(s.x, s.y); this.mNoise.uniforms.res.value.copy(s); this.noiseDirty = true;
+    this.mNoise.uniforms.res.value.copy(s); this.noiseDirty = this.mFinal.uniforms.radius.value > 0;
+    if (this.noiseDirty) this.noise.setSize(s.x, s.y);
   }
 
   pass(mat, target) { this.quad.material = mat; this.r.setRenderTarget(target); this.r.render(this.qScene, this.qCam); }
@@ -348,7 +417,14 @@ export class Post {
     u.tSrc.value = tmp.texture; u.dir.value.set(0, 1); this.pass(this.mBlur, src);
   }
 
-  render(scene, camera) {
+  render(scene, camera, player, side) {
+    // Reconstruct from the very same camera transform as the beauty pass.
+    camera.updateMatrixWorld();
+    const uLit = this.mLit.uniforms;
+    uLit.hero.value.copy(player.root.position);
+    const other = side?.c?.root;
+    if (other?.visible && other.parent === scene) uLit.companion.value.copy(other.position);
+    else uLit.companion.value.set(0, -100, 0);
     const r = this.r, c = this.cam;
     c.proj.value.copy(camera.projectionMatrix); c.projInv.value.copy(camera.projectionMatrixInverse); c.camWorld.value.copy(camera.matrixWorld);
     c.cNear.value = camera.near; c.cFar.value = camera.far;

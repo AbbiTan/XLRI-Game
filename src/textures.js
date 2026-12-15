@@ -19,6 +19,7 @@ export function photo(name, { srgb = true } = {}) {
   const key = 'p:' + name;
   if (cache.has(key)) return cache.get(key);
   const t = texLoader.load(`assets/textures/${name}.jpg`);
+  t.name = name;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = maxAniso;
@@ -40,6 +41,52 @@ function speckle(g, w, h, amount, alpha) {
     d[i] += n; d[i + 1] += n; d[i + 2] += n; if (alpha) d[i + 3] = 255;
   }
   g.putImageData(img, 0, 0);
+}
+
+// A single lit back wall behind all the serving hatches. Keep the small
+// props in the texture so they still read across the lawn at mobile LOD.
+export function counterTexture() {
+  const c = canvas(1024, 384), g = c.getContext('2d');
+  function rect(x, y, w, h, color) { g.fillStyle = color; g.fillRect(x, y, w, h); }
+  rect(0, 0, 1024, 384, '#2a1d19');
+  for (let y = 30; y < 384; y += 32) {
+    for (let x = -(y % 64); x < 1024; x += 64) rect(x, y, 62, 30, '#654534');
+  }
+  const colors = ['#af3730', '#258d85', '#d99039', '#908038', '#f2e0ad'];
+  for (const x0 of [24, 684]) {
+    for (let row = 0; row < 3; row++) {
+      const base = 134 + row * 94;
+      rect(x0 - 4, base - 70, 328, 82, '#281e1d');
+      rect(x0 - 12, base, 344, 10, '#b87e4d');
+      for (let i = 0; i < 12; i++) {
+        const x = x0 + 8 + 26 * i, h = 31 + ((i * 3 + row * 2) % 5) * 6;
+        rect(x + 6, base - h - 7, 9, 8, '#c6a078');
+        rect(x, base - h, 20, h, colors[(Math.floor(i / 3) + row + x0) % 5]);
+        rect(x, base - h * 0.68, 20, 13, '#ffe4b6');
+        rect(x + 3, base - h + 3, 4, h - 7, '#ffffff4a');
+        rect(x + 15, base - h, 5, h, '#00000044');
+      }
+    }
+  }
+  rect(363, 48, 298, 237, '#ce945d');
+  rect(369, 54, 286, 225, '#162929');
+  g.textAlign = 'center'; g.fillStyle = '#f6cc8e'; g.font = 'bold 30px Georgia,serif';
+  g.fillText('FRESH BREWS', 512, 101);
+  rect(406, 119, 212, 2, '#d7ba82');
+  g.fillStyle = '#faf4d7'; g.font = 'bold 25px Arial,sans-serif';
+  ['CHAI   /   COFFEE', 'MAGGI', 'SAMOSA'].forEach((item, i) => g.fillText(item, 512, 158 + i * 44));
+  for (const x of [178, 846]) {
+    const glow = g.createRadialGradient(x, 49, 0, x, 49, 218);
+    glow.addColorStop(0, '#fff5c9e0'); glow.addColorStop(0.24, '#ffb04b66'); glow.addColorStop(1, '#ff910000');
+    rect(x - 220, 0, 440, 280, glow);
+    rect(x - 3, 0, 6, 29, '#151312');
+    rect(x - 39, 38, 78, 12, '#ffefb8');
+    rect(x - 48, 26, 96, 15, '#29231f');
+  }
+  const shadow = g.createLinearGradient(0, 0, 0, 384);
+  shadow.addColorStop(0, '#00000099'); shadow.addColorStop(0.25, '#00000000');
+  shadow.addColorStop(1, '#130e1188'); rect(0, 0, 1024, 384, shadow);
+  return toTex(c, { repeat: false });
 }
 
 // One bay x one floor of a facade. Styles echo the real buildings (see reference notes).

@@ -21,7 +21,7 @@ export class Player {
     this.root = this.char.root; scene.add(this.root);
     this.pos = new THREE.Vector3(); this.vy = 0; this.y = 0; this.onGround = true;
     this.heading = 0; this.speed = 0; this.runMode = false; this.locked = false; // walking is the default; Shift runs, C makes running the default
-    this.landTimer = 0; this.distance = 0; this.jumps = 0;
+    this.jumpBuffer = 0; this.distance = 0; this.jumps = 0;
     this.stepPhase = 0; this.onStep = null;
     // (old code-made shoulder bag, only for the placeholder character)
     this.hasBag = !this.char.clips;
@@ -49,7 +49,7 @@ export class Player {
   // get off: leave the cycle standing where it is and step off to its left
   dismount(scene) {
     const b = this.bike; if (!b) return null;
-    this.bike = null; this.lean = 0; this.root.rotation.z = 0; b.steer.rotation.y = 0; b.steerA = 0;
+    this.bike = null; this.skid = null; this.turn = 0; this.lean = 0; this.root.rotation.z = 0; b.steer.rotation.y = 0; b.steerA = 0;
     b.root.removeFromParent(); b.root.position.copy(this.pos); b.root.rotation.set(0, this.heading, 0); scene.add(b.root);
     const lx = Math.cos(this.heading), lz = -Math.sin(this.heading);
     const [nx, nz] = this.col.resolve(this.pos.x + lx * 0.55, this.pos.z + lz * 0.55, RADIUS);
@@ -60,6 +60,7 @@ export class Player {
 
   place(x, z, headingDeg = 0) { // headingDeg: compass bearing, 0 = north
     this.floor = this.groundAt ? this.groundAt(x, z) : 0;
+    this.jumpBuffer = 0; this.speed = 0; this.skid = null; this.turn = 0; this.lean = 0;
     this.pos.set(x, 0, z); this.y = this.floor; this.vy = 0; this.onGround = true;
     this.heading = Math.PI - THREE.MathUtils.degToRad(headingDeg); // compass bearing -> heading
     this.root.position.set(x, this.y, z); this.root.rotation.y = this.heading;
@@ -84,15 +85,21 @@ export class Player {
       else { target = SPEED.walk; mode = 'walk'; }
       const want = Math.atan2(input.mx, input.mz);
       let d = want - this.heading; d = Math.atan2(Math.sin(d), Math.cos(d));
-      const rate = this.onGround ? 11 : 4;
-      this.heading += d * Math.min(1, rate * dt);
+      const rate = this.onGround ? 16 : 5;
+      this.heading += d * (1 - Math.exp(-rate * dt));
+      // Plant a foot on a sharp reversal instead of running a semicircle.
+      if (this.onGround && Math.abs(d) > 1.65) {
+        this.speed *= Math.exp(-22 * dt);
+        target *= 0.2;
+      }
     }
-    const acc = target > this.speed ? 9 : 12;
-    this.speed += (target - this.speed) * Math.min(1, acc * dt);
+    const acc = target > this.speed ? 11 : 15;
+    this.speed = THREE.MathUtils.damp(this.speed, target, acc, dt);
     if (this.speed < 0.05 && target === 0) this.speed = 0;
 
     // jump: a small natural hop
-    if (input.jump && this.onGround && !this.locked) { this.vy = JUMP_V; this.onGround = false; this.jumps++; this.airMode = mode; }
+    this.jumpBuffer = input.jump && !this.locked ? 0.13 : Math.max(0, this.jumpBuffer - dt);
+    if (this.jumpBuffer > 0 && this.onGround && !this.locked) { this.jumpBuffer = 0; this.vy = JUMP_V; this.onGround = false; this.jumps++; this.airMode = mode; }
     if (!this.onGround) {
       this.vy -= GRAVITY * dt; this.y += this.vy * dt;
       if (this.y <= this.floor) { this.y = this.floor; this.vy = 0; this.onGround = true; this.landTimer = 0; this.landed = 0.18; }
@@ -151,6 +158,13 @@ export class Player {
       if (this.speed < 0.35 || (s.t > 0.25 && !input.jump && this.speed < 1.2)) {  // done: she faces where the bike ended up
         this.heading += s.yaw; this.skid = null; this.speed = Math.min(this.speed, 0.3); this.onSkid?.('end');
       }
+    } else if (!this.locked && len > 0.08 && input.throttle != null) {
+      // Steer relative to the front wheel, independent of where the camera looks.
+      if (input.throttle < -0.08) target = this.speed > 0.55 ? 0 : -1.4;
+      else if (input.throttle > 0.08) target = (input.sprint || this.runMode ? SPEED.rideFast : SPEED.ride) * input.throttle;
+      else target = this.speed * 0.5;
+      const rate = THREE.MathUtils.lerp(2.55, 1.32, THREE.MathUtils.smoothstep(Math.abs(this.speed), 1, 9));
+      steer = -input.steer * rate;
     } else if (!this.locked && len > 0.08) {
       const want = Math.atan2(input.mx, input.mz);
       let d = want - this.heading; d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -161,12 +175,21 @@ export class Player {
       } else if (Math.abs(d) > 2.0) target = 0;                       // back while rolling forward: brake first
       else {
         target = input.sprint || this.runMode ? SPEED.rideFast : SPEED.ride;
-        const rate = Math.min(2.4, 0.9 + 2.2 / Math.max(1, this.speed)); // tighter turns when slow
-        turn = THREE.MathUtils.clamp(d * 4, -rate, rate) * Math.min(1, Math.max(0.15, this.speed / 1.2)); steer = turn;
+        const rate = Math.min(3, 1.15 + 2.6 / Math.max(1, this.speed)); // tighter turns when slow
+        turn = THREE.MathUtils.clamp(d * 5, -rate, rate) * Math.min(1, Math.max(0.3, this.speed / 1.2));
+        target *= 1 - 0.32 * THREE.MathUtils.smoothstep(Math.abs(d), 0.5, 1.7);
+        steer = turn;
       }
     }
-    this.heading += turn * dt; this.turn += (steer - this.turn) * Math.min(1, dt * 5);
-    if (!this.skid) this.speed += (target - this.speed) * Math.min(1, (Math.abs(target) > Math.abs(this.speed) && target * this.speed >= 0 ? 1.6 : 2.8) * dt);
+    this.turn = THREE.MathUtils.damp(this.turn, steer, 12, dt);
+    const steering = input.throttle != null && !this.skid && !this.locked;
+    this.heading += dt * (steering ? this.turn * THREE.MathUtils.clamp(this.speed / 1.4, -1, 1) : turn);
+    if (!this.skid) {
+      // Releasing the pedals coasts. Opposite input actively brakes.
+      const coasting = len <= 0.08 && !this.locked;
+      const response = coasting ? 1.55 : target === 0 || target * this.speed < 0 ? 5 : 1.95;
+      this.speed = THREE.MathUtils.damp(this.speed, target, response, dt);
+    }
     if (Math.abs(this.speed) < 0.05 && target === 0) this.speed = 0;
     const mv = this.skid ? this.skid.travel : this.heading;
     const sx = Math.sin(mv) * this.speed * dt, sz = Math.cos(mv) * this.speed * dt;

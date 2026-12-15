@@ -25,6 +25,10 @@ function buildMask(world) {
   for (const r of world.roadLines) line(r.xz, r.w + (r.kind === 'road' ? 0.9 : 0.4));
   for (const b of world.buildings) { poly(b.xz); g.fill(); g.lineWidth = 0.6 / RES; g.stroke(); }
   if (world.boundary) { line([...world.boundary, world.boundary[0]], 0.9); }
+  if (world.canteenPad) {
+    const [x, z, width, length] = world.canteenPad;
+    g.fillRect(...P(x, z), width / RES, length / RES);
+  }
   for (const b of world.flora?.beds || []) {
     const ca = Math.cos(b.rot), sa = Math.sin(b.rot), hx = b.len / 2 + 0.15, hz = b.wid / 2 + 0.15;
     poly([[-hx, -hz], [hx, -hz], [hx, hz], [-hx, hz]].map(([u, v]) => [b.x + u * ca + v * sa, b.z - u * sa + v * ca]));

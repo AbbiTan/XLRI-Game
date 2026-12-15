@@ -26,10 +26,21 @@ export async function loadCharacters(onProgress = () => {}) {
       const hero = HEROES.includes(name); if (hero) holdTracks(g.animations);
       g.scene.traverse((o) => {
         if (!o.isMesh) return;
-        o.castShadow = true; o.frustumCulled = false;
-        if (hero) { // AI PBR maps come out glossy; keep the cloth matte for the painted look
-          const m = o.material; m.metalness = 0; m.metalnessMap = null; m.roughnessMap = null; m.roughness = 0.92;
-          m.envMapIntensity = 0.55; m.needsUpdate = true;
+        o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
+        if (hero) {
+          // Keep the authored variation on hair, cloth and skin, but constrain
+          // the glossy values in the packed map to a matte dielectric range.
+          const m = o.material;
+          m.metalness = 0; m.metalnessMap = null;
+          m.envMapIntensity = 0.55;
+          m.roughness = m.roughnessMap ? 1 : 0.73;
+          if (m.roughnessMap) m.onBeforeCompile = shader => {
+            shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>', `
+              #include <roughnessmap_fragment>
+              roughnessFactor = mix(0.51, 0.94, roughnessFactor);
+            `);
+          };
+          m.needsUpdate = true;
         }
       });
       const box = new THREE.Box3().setFromObject(g.scene);

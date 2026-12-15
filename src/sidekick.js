@@ -44,7 +44,7 @@ export class Sidekick {
   snap(player) {
     if (!this.c || this.mode === 'off') return;
     this.leaveBike(); this.leaveSeat();
-    this.wait = false; const h = player.heading, [ox, oz] = rot(h, 0.7, -GAP);
+    this.wait = false; const h = player.heading, [ox, oz] = rot(h, 1.08, -0.85);
     this.pos.set(player.pos.x + ox, 0, player.pos.z + oz); this.heading = h; this.trail = []; this.speed = 0;
     this.c.root.visible = true; this.place(); this.play('Idle');
   }

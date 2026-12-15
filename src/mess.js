@@ -9,6 +9,7 @@ import { Collision } from './collision.js';
 import { Character, MODELS } from './chars.js';
 import { worldUV, boxAt } from './hall.js';
 import * as TX from './textures.js';
+import { windowMaterial } from './interiors.js';
 
 const HW = 7.5, FRONT = -8, BACK = 8, CEIL = 3.8;
 const TX_ = [-4.6, 0, 4.6], TZ = [-2.2, 3.4], TL = 3.8, TWD = 0.9, BENCH = 0.72;   // table centres, length (z), width (x), bench offset
@@ -56,7 +57,7 @@ export class Mess {
       counter: new THREE.MeshStandardMaterial({ color: 0x8a8f94, roughness: 0.3, metalness: 0.7 }),
       tile: new THREE.MeshStandardMaterial({ color: 0xe9eef0, roughness: 0.2 }),
       lamp: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff8ee, emissiveIntensity: 1.8 }),
-      sky: new THREE.MeshStandardMaterial({ color: 0xbfd6ea, emissive: 0xd6e8f5, emissiveIntensity: 1.0 }),
+      view: windowMaterial('10_scholar_and_east_road', 0.02, 0.54, 0.45, 0.43, -1),
       white: new THREE.MeshStandardMaterial({ color: 0xf4f2ee, roughness: 0.6 }),
       blue: new THREE.MeshStandardMaterial({ color: 0x2a5d9f, roughness: 0.4 }),
     };
@@ -72,7 +73,11 @@ export class Mess {
     add(mergeGeometries([boxAt(0.03, 1.1, BACK - FRONT, -HW + 0.015, 0.55, 0), boxAt(0.03, 1.1, BACK - FRONT, HW - 0.015, 0.55, 0), boxAt(2 * HW, 1.1, 0.03, 0, 0.55, BACK - 0.015)]), M.dado, false);
     const wins = [], frames = [];
     for (let z = -5; z <= 6; z += 2.8) { wins.push(boxAt(0.02, 1.4, 1.8, -HW + 0.02, 2.0, z)); frames.push(boxAt(0.06, 1.5, 0.06, -HW + 0.05, 2.0, z), boxAt(0.06, 0.06, 1.9, -HW + 0.05, 1.3, z), boxAt(0.06, 0.06, 1.9, -HW + 0.05, 2.7, z)); }
-    add(mergeGeometries(wins), M.sky, false); add(mergeGeometries(frames), M.leg, false);
+    add(mergeGeometries(wins), M.view, false); add(mergeGeometries(frames), M.leg);
+    const reveals = [boxAt(0.14, 1.3, BACK - FRONT, -HW - 0.09, 0.65, 0),
+      boxAt(0.14, CEIL - 2.7, BACK - FRONT, -HW - 0.09, (CEIL + 2.7) / 2, 0)];
+    for (let z = -3.6; z < 6; z += 2.8) reveals.push(boxAt(0.14, 1.4, 1, -HW - 0.09, 2, z));
+    add(mergeGeometries(reveals), M.wall);
     const tubes = []; for (let x = -5; x <= 5; x += 5) for (let z = -6; z <= 6; z += 3) tubes.push(boxAt(1.2, 0.05, 0.08, x, CEIL - 0.04, z));
     add(mergeGeometries(tubes), M.lamp, false);
     // ceiling fans
@@ -130,10 +135,11 @@ export class Mess {
     };
 
     // light: bright tube lights, daylight through the windows
-    S.add(new THREE.HemisphereLight(0xfff8ec, 0x5a5044, 1.3));
+    this.hemi = new THREE.HemisphereLight(0xfff8ec, 0x5a5044, 1.3);
+    S.add(this.hemi);
     const sun = new THREE.DirectionalLight(0xfff0d8, 1.5); sun.position.set(-14, 9, 2); sun.target.position.set(0, 0, 0);
     if (this.q.shadows) { sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, near: 1, far: 40 }); sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.03; }
-    S.add(sun, sun.target);
+    S.add(sun, sun.target); this.sun = sun;
     for (const [x, z] of [[-4, -3], [4, -3], [-4, 4], [4, 4]]) { const p = new THREE.PointLight(0xfff4e6, 7, 11, 1.4); p.position.set(x, CEIL - 0.4, z); S.add(p); }
 
     // collision: walls; tables, benches and the counter block her

@@ -5,9 +5,17 @@ import * as THREE from 'three';
 export class ChaseCam {
   constructor(camera, world) {
     this.cam = camera; this.world = world; this.col = world.col; this.groundAt = null; // both swapped indoors
-    this.yaw = Math.PI; this.pitch = 0.16; this.dist = 4.2; this.curDist = 4.2;
+    this.yaw = Math.PI; this.pitch = 0.115; this.dist = 4.2; this.curDist = 4.2;
     this.idle = 10; this.sens = 0.0024; this.invertY = false;
     this.target = new THREE.Vector3(); this.pos = new THREE.Vector3();
+    this.offset = 0.48;
+    this.right = new THREE.Vector3();
+    this.pivot = new THREE.Vector3();
+    this.direction = new THREE.Vector3();
+    this.endpoint = new THREE.Vector3();
+    this.roll = 0;
+    this.motion = 1;
+    this.framing = 'follow';
     this.shake = 0; this.cine = null;
   }
 
@@ -20,7 +28,7 @@ export class ChaseCam {
     this.idle = 0;
   }
 
-  snapBehind(player) { this.yaw = player.heading + Math.PI; this.pitch = 0.16; this.target.set(player.pos.x, player.y + 1.45, player.pos.z); this.curDist = this.dist; this.idle = 10; }
+  snapBehind(player) { this.yaw = player.heading + Math.PI; this.pitch = 0.115; this.roll = 0; this.target.set(player.pos.x, player.y + 1.45, player.pos.z); this.curDist = this.dist; this.idle = 10; }
 
   // the camera's forward direction on the ground, for movement input
   forward() { return [-Math.sin(this.yaw), -Math.cos(this.yaw)]; }
@@ -41,37 +49,71 @@ export class ChaseCam {
       this.pos.copy(this.cam.position);
       return;
     }
-    if (this.cam.near !== 0.25) { this.cam.near = 0.25; this.cam.updateProjectionMatrix(); }
+    const riding = !!player.bike;
+    const speed = Math.abs(player.speed);
+    const pace = THREE.MathUtils.smoothstep(speed, 1.8, riding ? 9.2 : 6);
+    const damp = THREE.MathUtils.damp;
     this.idle += dt;
-    // after a moment without mouse input, swing behind the player while moving
-    if (this.idle > 1.6 && player.speed > 0.6) {
-      const want = player.heading + Math.PI;
-      let d = want - this.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
-      this.yaw += d * Math.min(1, dt * 1.6 * Math.min(1, player.speed / 3));
-      this.pitch += (0.16 - this.pitch) * Math.min(1, dt * 1.2);
-    }
-    const sprint = player.speed > 4.8;
-    const wantDist = this.dist + (sprint ? 0.7 : 0);
-    const fov = 58 + (sprint ? 8 : 0) + (player.speed > 2 ? 2 : 0);
-    this.cam.fov += (fov - this.cam.fov) * Math.min(1, dt * 3); this.cam.updateProjectionMatrix();
 
-    const fl = player.floor || 0, tgt = new THREE.Vector3(player.pos.x, fl + (player.y - fl) * 0.6 + (player.seat ? 1.05 : 1.45), player.pos.z);
-    this.target.lerp(tgt, Math.min(1, dt * 12));
-    // shoulder offset to the right
-    const right = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
-    const pivot = this.target.clone().addScaledVector(right, 0.42);
+    // Leave the stick and mouse in charge while looking around. On foot,
+    // strafing or backing up should never pull the camera into a spiral.
+    if (this.idle > (riding ? 0.65 : 1.7) && player.speed > 0.6) {
+      const delta = player.heading + Math.PI - this.yaw;
+      const turn = Math.atan2(Math.sin(delta), Math.cos(delta));
+      if (riding || Math.abs(turn) < 1.15) {
+        const follow = riding ? 3.7 : 1.65;
+        this.yaw += turn * (1 - Math.exp(-follow * Math.min(1, speed / 3) * dt));
+      }
+      this.pitch = damp(this.pitch, riding ? 0.195 : 0.115, 1.7, dt);
+    }
+
+    const close = this.framing === 'close';
+    const wide = this.framing === 'wide';
+    const indoors = this.col !== this.world.col;
+    const base = indoors ? this.dist : this.dist * (close ? 0.62 : wide ? 1.18 : 0.84);
+    const wantDist = base + pace * (riding ? 0.8 : 0.45) * this.motion;
+    const desiredFov = (indoors ? 62 : wide ? 62 : 54) + pace * (riding ? 13 : 7) * this.motion;
+    this.cam.fov = damp(this.cam.fov, desiredFov, 4.2, dt);
+    this.cam.near = 0.12;
+    this.cam.updateProjectionMatrix();
+
+    const floor = player.floor || 0;
+    const height = player.seat ? 1.05 : riding ? 1.3 : close && !indoors ? 1.47 : 1.32;
+    const y = floor + (player.y - floor) * 0.52 + height;
+    this.target.x = damp(this.target.x, player.pos.x, 16, dt);
+    this.target.z = damp(this.target.z, player.pos.z, 16, dt);
+    this.target.y = damp(this.target.y, y, 9, dt);
+
+    // Move the shoulder clear of the wall before sweeping both edges of the lens.
+    const right = this.right.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    const shoulder = riding ? 0.72 : indoors ? 0.29 : wide ? 0.34 : 0.53;
+    const end = this.endpoint.copy(this.target).addScaledVector(right, shoulder + 0.16);
+    const space = this.col.firstHit(this.target.x, this.target.z, end.x, end.z);
+    const limit = Math.max(0, space * (shoulder + 0.16) - 0.16);
+    this.offset = Math.min(limit, damp(this.offset, shoulder, 6, dt));
+    const pivot = this.pivot.copy(this.target).addScaledVector(right, this.offset);
     const cp = Math.cos(this.pitch);
-    const dir = new THREE.Vector3(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp);
-    // collision: pull in when a wall is between player and camera
-    const far = pivot.clone().addScaledVector(dir, wantDist + 0.4);
-    const t = this.col.firstHit(pivot.x, pivot.z, far.x, far.z);
-    const allowed = Math.max(0.9, t * (wantDist + 0.4) - 0.4);
-    this.curDist += (allowed - this.curDist) * Math.min(1, dt * (allowed < this.curDist ? 18 : 3));
+    const dir = this.direction.set(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp);
+    const far = this.endpoint.copy(pivot).addScaledVector(dir, wantDist + 0.22);
+    const width = Math.min(0.28, this.cam.aspect * 0.085);
+    let hit = 1;
+    for (const edge of [-width, 0, width]) {
+      const dx = right.x * edge, dz = right.z * edge;
+      hit = Math.min(hit, this.col.firstHit(pivot.x + dx, pivot.z + dz, far.x + dx, far.z + dz));
+    }
+    const allowed = Math.max(0.35, hit * (wantDist + 0.22) - 0.22);
+    this.curDist = Math.min(allowed, damp(this.curDist, allowed, 5, dt));
     this.pos.copy(pivot).addScaledVector(dir, this.curDist);
-    const gy = this.groundAt ? this.groundAt(this.pos.x, this.pos.z) : 0; if (this.pos.y < gy + 0.35) this.pos.y = gy + 0.35;
-    const cy = this.ceilAt ? this.ceilAt(this.pos.x, this.pos.z) : Infinity; if (this.pos.y > cy) this.pos.y = cy;
+    const ground = this.groundAt?.(this.pos.x, this.pos.z) ?? 0;
+    const ceiling = this.ceilAt?.(this.pos.x, this.pos.z) ?? Infinity;
+    this.pos.y = THREE.MathUtils.clamp(this.pos.y, ground + 0.28, ceiling);
     this.cam.position.copy(this.pos);
-    if (this.shake > 0) { this.shake -= dt; this.cam.position.y += Math.sin(performance.now() * 0.05) * 0.01; }
-    this.cam.lookAt(pivot.x, pivot.y + 0.05, pivot.z);
+    if (this.shake > 0) {
+      this.shake -= dt;
+      this.cam.position.y += Math.sin(performance.now() * 0.05) * 0.01 * this.motion;
+    }
+    this.cam.lookAt(pivot.x, pivot.y + 0.045, pivot.z);
+    this.roll = damp(this.roll, riding ? -player.lean * 0.19 * this.motion : 0, 5, dt);
+    this.cam.rotateZ(this.roll);
   }
 }

@@ -11,3 +11,6 @@
 - three.quarks (particle effects): MIT — https://github.com/Alchemist0823/three.quarks
 - **Generated motions** (cycling, seated clapping, tea, writing, reading in bed): made with Tencent HY-Motion 1.0 text-to-motion and retargeted with `tools/retarget_mocap.py`. See `assets/NOTICE-HY-Motion.txt`.
 - **Props** (`assets/props`: water cooler, chai kettle on stove, notice board): reference images and 3D models generated with Tripo (`tools/tripo_image.py`, `tools/tripo_model.py`) on the project owner's account, cleaned in Blender (`tools/prop_clean.py`) and packed with gltfpack.
+
+- [Barlow Condensed](https://github.com/jpt/barlow) by the Barlow Project Authors, [SIL Open Font License 1.1](fonts/Barlow-Condensed-LICENSE.txt). The interface uses the Latin 600 and 800 weights from Fontsource.
+- The window views in `assets/views/` use the project's XLRI photo sheets 10, 12 and 18 from `reference/photos/`.

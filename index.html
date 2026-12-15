@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="icon" href="data:,">
 <title>XLRI: Campus Days</title>
 <link rel="stylesheet" href="src/style.css">
 </head>
@@ -23,12 +24,13 @@
   <video id="titlevideo" muted loop playsinline preload="auto"></video>
   <div class="title-shade"></div>
   <div class="title-box">
-    <div class="brand big">XLRI <span>Campus Days</span></div>
-    <div class="tag">A walk through XLRI Jamshedpur</div>
+    <div class="tag">XLRI &nbsp; / &nbsp; Jamshedpur</div>
+    <h1 class="brand big">Campus<br><span>Days</span></h1>
     <div class="menu" id="titlemenu">
       <button data-act="play" class="primary">Start story</button>
       <button data-act="chapters">Chapters</button>
       <button data-act="free">Free roam</button>
+      <button data-act="trials">Time trials</button>
       <button data-act="controls">Controls</button>
       <button data-act="settings">Settings</button>
     </div>
@@ -45,6 +47,9 @@
     <div class="menu" id="pausemenu">
       <button data-act="resume" class="primary">Resume</button>
       <button data-act="map">Map</button>
+      <button data-act="trials">Time trials</button>
+      <button data-act="retry" hidden>Restart trial</button>
+      <button data-act="endtrial" hidden>End trial</button>
       <button data-act="chapters">Chapters</button>
       <button data-act="controls">Controls</button>
       <button data-act="settings">Settings</button>
@@ -63,6 +68,9 @@
     <div id="objective-count"></div>
   </div>
   <div id="objective"></div>
+  <div id="waypoint" hidden><i></i><span></span></div>
+  <div id="ride" hidden><strong></strong> km/h<div></div></div>
+  <div id="trial-time" hidden></div>
   <div id="area"><div class="area-name"></div><div class="area-sub">XLRI JAMSHEDPUR</div></div>
   <div id="subtitle"></div>
   <div id="prompt"></div>

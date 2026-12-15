@@ -10,32 +10,16 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Collision } from './collision.js';
 import { worldUV, boxAt } from './hall.js';
 import * as TX from './textures.js';
+import { windowMaterial } from './interiors.js';
 
 const HX = 1.9, ZW = -2.6, ZD = 2.6, CEIL = 3.1;
 
-function nightView() {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 256; const g = c.getContext('2d');
-  const sky = g.createLinearGradient(0, 0, 0, 160); sky.addColorStop(0, '#0b1426'); sky.addColorStop(1, '#1b2740'); g.fillStyle = sky; g.fillRect(0, 0, 256, 256);
-  g.fillStyle = '#141a22'; g.fillRect(20, 105, 100, 75); g.fillStyle = '#f2c97a'; for (const [i, j] of [[0, 0], [2, 1], [1, 2], [3, 0], [0, 2]]) g.fillRect(28 + i * 23, 113 + j * 22, 14, 13);   // the next block, a few rooms still up
-  g.fillStyle = '#0c120e'; for (let i = 0; i < 14; i++) { g.beginPath(); g.arc((i * 37) % 256, 140 + (i * 23) % 50, 22 + (i % 3) * 10, 0, 7); g.fill(); }
-  g.fillStyle = '#0a0d0a'; g.fillRect(0, 200, 256, 56);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-}
 const BASE_SEATS = () => [
   { x: -1.33, y: 0, z: -1.25, heading: 0, hip: 0.6, clip: 'LieRead', direct: true, label: 'lie down and read', prop: 'book', taken: false },
   { x: 0.95, y: 0, z: -1.75, heading: Math.PI / 2, hip: 0.53, clip: 'SitWrite', label: 'sit at the study table', taken: false },
 ];
 const FRIENDS = MODELS.filter((m) => /Casual/.test(m));
 const NAMES = ['Kabir', 'Ishita', 'Rohan', 'Meera', 'Tanvi', 'Sid'];
-
-function windowView() {
-  const c = document.createElement('canvas'); c.width = 512; c.height = 512; const g = c.getContext('2d');
-  const sky = g.createLinearGradient(0, 0, 0, 300); sky.addColorStop(0, '#9cc4e6'); sky.addColorStop(1, '#e8eef0'); g.fillStyle = sky; g.fillRect(0, 0, 512, 512);
-  g.fillStyle = '#c9b89a'; g.fillRect(40, 210, 200, 150); g.fillStyle = '#9fb3c2'; for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) g.fillRect(55 + i * 46, 225 + j * 44, 28, 26);   // the next block
-  for (let i = 0; i < 26; i++) { const x = Math.random() * 512, y = 250 + Math.random() * 120, r = 40 + Math.random() * 60; g.fillStyle = ['#3f6b35', '#4f7d3b', '#355a2c', '#5d8a45'][i % 4]; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
-  g.fillStyle = '#6f8f4a'; g.fillRect(0, 400, 512, 112);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-}
 
 export class HostelRoom {
   constructor(quality) {
@@ -66,29 +50,43 @@ export class HostelRoom {
       pillow: new THREE.MeshStandardMaterial({ color: 0xf2efe6, roughness: 0.95 }),
       metal: new THREE.MeshStandardMaterial({ color: 0x9a9da2, roughness: 0.35, metalness: 0.8 }),
       lamp: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff6e8, emissiveIntensity: 2.0 }),
-      view: new THREE.MeshStandardMaterial({ map: windowView(), emissiveMap: windowView(), emissive: 0xffffff, emissiveIntensity: 0.9 }),
+      view: windowMaterial('18_views_from_ic', 0.63, 0.025, 0.265, 0.45),
       black: new THREE.MeshStandardMaterial({ color: 0x1c1c20, roughness: 0.4 }),
     };
     const add = (geo, mat, shadow = true) => { const m = new THREE.Mesh(geo, mat); m.castShadow = shadow; m.receiveShadow = true; S.add(m); return m; };
-    this.M = M; this.add = add; M.dayView = M.view.map; M.nightView = nightView();
+    this.M = M; this.add = add;
 
     const fl = add(worldUV(boxAt(2 * HX, 0.02, ZD - ZW, 0, -0.01, 0), 0.8), M.floor, false); void fl;
     for (const s of [-1, 1]) { const w = add(new THREE.PlaneGeometry(ZD - ZW, CEIL), M.wall, false); w.position.set(s * HX, CEIL / 2, 0); w.rotation.y = -s * Math.PI / 2; }
     const back = add(new THREE.PlaneGeometry(2 * HX, CEIL), M.wall, false); back.position.set(0, CEIL / 2, ZD); back.rotation.y = Math.PI;
     // window wall: wall around a 1.6 x 1.4 opening, the view beyond, a frame and bars
     const ww = [boxAt(2 * HX, 0.9, 0.1, 0, 0.45, ZW - 0.05), boxAt(2 * HX, CEIL - 2.3, 0.1, 0, (CEIL + 2.3) / 2, ZW - 0.05), boxAt(HX - 0.8, 1.4, 0.1, -(HX + 0.8) / 2, 1.6, ZW - 0.05), boxAt(HX - 0.8, 1.4, 0.1, (HX + 0.8) / 2, 1.6, ZW - 0.05)];
-    add(worldUV(mergeGeometries(ww), 0.6), M.wall, false);
+    add(worldUV(mergeGeometries(ww), 0.6), M.wall);
     const view = add(new THREE.PlaneGeometry(1.6, 1.4), M.view, false); view.position.set(0, 1.6, ZW - 0.3);
     const bars = []; for (let x = -0.6; x <= 0.6; x += 0.3) bars.push(boxAt(0.02, 1.4, 0.02, x, 1.6, ZW - 0.06));
     bars.push(boxAt(1.7, 0.06, 0.08, 0, 0.9, ZW - 0.02), boxAt(1.7, 0.06, 0.08, 0, 2.3, ZW - 0.02), boxAt(0.06, 1.46, 0.08, -0.82, 1.6, ZW - 0.02), boxAt(0.06, 1.46, 0.08, 0.82, 1.6, ZW - 0.02));
-    add(mergeGeometries(bars), M.metal, false);
+    add(mergeGeometries(bars), M.metal);
     const ce = add(new THREE.PlaneGeometry(2 * HX, ZD - ZW), M.ceil, false); ce.rotation.x = Math.PI / 2; ce.position.y = CEIL;
 
     // bed: wooden frame, mattress, sheet, pillow by the window
     add(mergeGeometries([boxAt(0.95, 0.32, 2.05, -1.38, 0.16, -1.4), boxAt(0.95, 0.5, 0.06, -1.38, 0.55, -2.44)]), M.dark);
     add(boxAt(0.9, 0.16, 1.95, -1.38, 0.4, -1.4), M.pillow);
     add(boxAt(0.92, 0.03, 1.3, -1.38, 0.49, -1.0), M.sheet);
-    add(boxAt(0.6, 0.1, 0.35, -1.38, 0.53, -2.15), M.pillow);
+    const cushion = new THREE.SphereGeometry(1, 24, 12);
+    cushion.scale(0.36, 0.085, 0.21);
+    cushion.translate(-1.38, 0.53, -2.15);
+    add(cushion, M.pillow);
+    // A pinboard and a pair of prints above the study counter.
+    add(boxAt(0.045, 0.7, 1.45, HX - 0.035, 2.06, -1.32), M.dark);
+    for (const [i, name] of ['c1_07_jlt_lawn', 'c1_03_xlri_sign_plaza'].entries()) {
+      const z = -1.66 + i * 0.68;
+      const t = TX.texLoader.load(`assets/clips/${name}.jpg`);
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.offset.set(0.19, 0.15); t.repeat.set(0.64, 0.72);
+      const print = add(new THREE.PlaneGeometry(0.59, 0.39), new THREE.MeshStandardMaterial({ map: t }), false);
+      print.position.set(HX - 0.071, 2.06, z); print.rotation.y = -Math.PI / 2;
+      print.rotateZ(i ? -0.04 : 0.06);
+    }
     // study table, chair, laptop, books, a lamp; wardrobe; a shelf of books; posters
     // the desk is a counter built into the right-hand wall: a thick slab on a closed plinth, an open shelf above
     add(mergeGeometries([boxAt(0.58, 0.05, 2.25, HX - 0.29, 0.76, -1.33), boxAt(0.04, 0.12, 2.25, HX - 0.56, 0.69, -1.33), boxAt(0.58, 0.03, 2.25, HX - 0.29, 1.62, -1.33), boxAt(0.04, 0.3, 2.25, HX - 0.02, 1.47, -1.33)]), M.wood);
@@ -215,7 +213,6 @@ export class HostelRoom {
     this.chill.visible = m === 'chill'; this.party.visible = m === 'party'; this.deskLap.visible = m !== 'chill';
     this.col = this.cols[m] || this.cols.solo;
     // lights: day with the tube light, or night (the laptop / party lights)
-    this.M.view.map = this.M.view.emissiveMap = night ? this.M.nightView : this.M.dayView; this.M.view.emissiveIntensity = night ? 0.5 : 0.9; this.M.view.needsUpdate = true;
     this.sun.intensity = night ? 0.12 : 2.2; this.sun.color.set(night ? 0x8fa6d8 : 0xffd9a8);
     this.hemi.intensity = m === 'chill' ? 0.22 : m === 'party' ? 0.3 : 1.1;
     this.tube.intensity = night ? 0 : 6; this.M.lamp.emissiveIntensity = night ? 0 : 2.0;

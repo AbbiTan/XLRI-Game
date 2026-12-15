@@ -18,6 +18,11 @@ export class Audio {
     const lfo = this.ctx.createOscillator(), lg = this.ctx.createGain(); lfo.frequency.value = 0.07; lg.gain.value = 0.02; lfo.connect(lg); lg.connect(g.gain); lfo.start();
     src.connect(f); f.connect(g); g.connect(this.master); src.start();
     this.amb = g;
+    const air = this.ctx.createBiquadFilter();
+    air.type = 'bandpass'; air.frequency.value = 780; air.Q.value = 0.55;
+    this.slipstream = this.ctx.createGain();
+    this.slipstream.gain.value = 0;
+    src.connect(air); air.connect(this.slipstream); this.slipstream.connect(this.master);
     this.nextBird = 1;
   }
 
@@ -125,8 +130,10 @@ export class Audio {
     }, 25);
   }
 
-  update(dt, night) {
+  update(dt, night, speed) {
     if (!this.ctx) return;
+    if (speed || this.riding) this.slipstream.gain.setTargetAtTime(0.0011 * speed * speed, this.ctx.currentTime, 0.18);
+    this.riding = speed > 0;
     this.nextBird -= dt;
     if (this.nextBird <= 0) { if (!night && !this.inside) this.bird(); this.nextBird = 1.5 + Math.random() * 5; }
   }

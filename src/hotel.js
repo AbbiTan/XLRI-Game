@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HostelRoom } from './hostel.js';
 import { worldUV, boxAt } from './hall.js';
 import * as TX from './textures.js';
+import { windowMaterial } from './interiors.js';
 
 const HX = 1.9, ZW = -2.6, ZD = 2.6, CEIL = 3.0;
 
@@ -32,12 +33,6 @@ const wallpaper = () => canvasTex(256, 256, (g, w, h) => {
   g.fillStyle = '#e9dfcc'; g.fillRect(0, 0, w, h);
   for (let x = 0; x < w; x += 16) { g.fillStyle = x % 32 ? 'rgba(180,160,120,0.10)' : 'rgba(255,255,255,0.18)'; g.fillRect(x, 0, 8, h); }
 }, [3, 2]);
-const view = () => canvasTex(512, 512, (g) => {
-  const sky = g.createLinearGradient(0, 0, 0, 300); sky.addColorStop(0, '#8fbbe0'); sky.addColorStop(1, '#eef1ee'); g.fillStyle = sky; g.fillRect(0, 0, 512, 512);
-  g.fillStyle = '#d8cbb0'; g.fillRect(260, 180, 220, 170); g.fillStyle = '#93a9b8'; for (let i = 0; i < 5; i++) for (let j = 0; j < 4; j++) g.fillRect(272 + i * 42, 192 + j * 38, 26, 24);
-  for (let i = 0; i < 30; i++) { const x = Math.random() * 512, y = 270 + Math.random() * 110, r = 36 + Math.random() * 60; g.fillStyle = ['#3f6b35', '#4f7d3b', '#355a2c', '#5d8a45'][i % 4]; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
-  g.fillStyle = '#7a9a52'; g.fillRect(0, 410, 512, 102);
-});
 const tvScreen = () => canvasTex(512, 288, (g, w, h) => {
   const bg = g.createLinearGradient(0, 0, w, h); bg.addColorStop(0, '#102a43'); bg.addColorStop(1, '#3a1f4d'); g.fillStyle = bg; g.fillRect(0, 0, w, h);
   g.fillStyle = '#ffffff'; g.textAlign = 'center'; g.font = '600 26px "Segoe UI",Arial'; g.fillText('Welcome to', w / 2, 100);
@@ -75,22 +70,22 @@ export class HotelRoom extends HostelRoom {
       sheer: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false }),
       shade: new THREE.MeshStandardMaterial({ color: 0xfff1d6, emissive: 0xffd9a0, emissiveIntensity: 1.2, roughness: 0.9, side: THREE.DoubleSide }),
       lamp: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff1dc, emissiveIntensity: 2.0 }),
-      view: new THREE.MeshStandardMaterial({ map: view(), emissiveMap: view(), emissive: 0xffffff, emissiveIntensity: 0.95 }),
+      view: windowMaterial('12_mdp', 0.52, 0.04, 0.46, 0.44),
       black: new THREE.MeshStandardMaterial({ color: 0x141418, roughness: 0.3 }),
       metal: new THREE.MeshStandardMaterial({ color: 0x9a9da2, roughness: 0.35, metalness: 0.8 }),
       tv: new THREE.MeshBasicMaterial({ map: tvScreen(), toneMapped: false }),
     };
     const add = (geo, mat, shadow = true) => { const m = new THREE.Mesh(geo, mat); m.castShadow = shadow; m.receiveShadow = true; S.add(m); return m; };
-    this.M = M; this.add = add; M.dayView = M.nightView = M.view.map;
+    this.M = M; this.add = add;
 
     // shell
     const fl = add(new THREE.PlaneGeometry(2 * HX, ZD - ZW), M.floor, false); fl.rotation.x = -Math.PI / 2;
     for (const s of [-1, 1]) { const w = add(new THREE.PlaneGeometry(ZD - ZW, CEIL), M.wall, false); w.position.set(s * HX, CEIL / 2, 0); w.rotation.y = -s * Math.PI / 2; }
     const back = add(new THREE.PlaneGeometry(2 * HX, CEIL), M.wall, false); back.position.set(0, CEIL / 2, ZD); back.rotation.y = Math.PI;
     // window wall: a wide glass opening, sheers and drapes
-    add(mergeGeometries([boxAt(2 * HX, 0.5, 0.1, 0, 0.25, ZW - 0.05), boxAt(2 * HX, CEIL - 2.6, 0.1, 0, (CEIL + 2.6) / 2, ZW - 0.05), boxAt(0.35, 2.1, 0.1, -HX + 0.175, 1.55, ZW - 0.05), boxAt(0.35, 2.1, 0.1, HX - 0.175, 1.55, ZW - 0.05)]), M.wall, false);
+    add(mergeGeometries([boxAt(2 * HX, 0.5, 0.1, 0, 0.25, ZW - 0.05), boxAt(2 * HX, CEIL - 2.6, 0.1, 0, (CEIL + 2.6) / 2, ZW - 0.05), boxAt(0.35, 2.1, 0.1, -HX + 0.175, 1.55, ZW - 0.05), boxAt(0.35, 2.1, 0.1, HX - 0.175, 1.55, ZW - 0.05)]), M.wall);
     const v = add(new THREE.PlaneGeometry(3.2, 2.1), M.view, false); v.position.set(0, 1.55, ZW - 0.3);
-    add(mergeGeometries([boxAt(3.24, 0.05, 0.08, 0, 0.5, ZW - 0.02), boxAt(3.24, 0.05, 0.08, 0, 2.6, ZW - 0.02), boxAt(0.05, 2.1, 0.08, 0, 1.55, ZW - 0.02)]), M.black, false);
+    add(mergeGeometries([boxAt(3.24, 0.05, 0.08, 0, 0.5, ZW - 0.02), boxAt(3.24, 0.05, 0.08, 0, 2.6, ZW - 0.02), boxAt(0.05, 2.1, 0.08, 0, 1.55, ZW - 0.02)]), M.black);
     add(boxAt(3.7, 0.04, 0.04, 0, 2.75, ZW + 0.18), M.gold, false);   // curtain rod
     const pleat = (w, h) => { const g = new THREE.PlaneGeometry(w, h, 16, 1); const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) / w * 16 * Math.PI) * 0.035); g.computeVertexNormals(); return g; };
     for (const s of [-1, 1]) { const d = add(pleat(0.62, 2.6), M.drape); d.position.set(s * 1.55, 1.42, ZW + 0.16); const sh = add(pleat(0.9, 2.5), M.sheer, false); sh.position.set(s * 0.95, 1.42, ZW + 0.1); }
@@ -168,7 +163,6 @@ export class HotelRoom extends HostelRoom {
     return c;
   }
   actionAt() { return null; }
-  lines() { return null; }
   seatView(seat) {
     if (seat.clip === 'LieRead') return { pos: new THREE.Vector3(0.9, 1.7, 0.9), at: new THREE.Vector3(-1.2, 0.6, -0.6), k: 2.2 };
     if (seat.clip === 'SitTea') return { pos: new THREE.Vector3(0.3, 1.5, -0.2), at: new THREE.Vector3(-0.3, 0.8, -2.2), k: 2.2 };
