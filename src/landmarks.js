@@ -5,7 +5,6 @@ import * as THREE from 'three';
 import { FontLoader } from 'three/addons/loaders/FontLoader.js';
 import { TextGeometry } from 'three/addons/geometries/TextGeometry.js';
 import fontData from '../assets/fonts/xl_font.json';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as TX from './textures.js';
 import { W } from './world.js';
 
@@ -51,15 +50,30 @@ function signPlane(w, h, lines, opts, x, y, z, parent, ry = 0, far = false) {
 const SIGN_MAT = new THREE.MeshStandardMaterial({ roughness: 0.6 });
 function packSigns() {
   if (!SIGNS.length) return;
-  const W0 = 1024, rows = SIGNS.map((s) => Math.max(8, Math.round((s.canvas.height / s.canvas.width) * W0)));
-  const H = rows.reduce((a, b) => a + b + 4, 0), c = document.createElement('canvas'); c.width = W0; c.height = Math.min(8192, H);
-  const g = c.getContext('2d'); let y = 0;
-  SIGNS.forEach((s, i) => {
-    const h = rows[i]; g.drawImage(s.canvas, 0, y, W0, h);
-    const uv = s.mesh.geometry.attributes.uv, v0 = 1 - (y + h) / c.height, v1 = 1 - y / c.height;
-    for (let k = 0; k < uv.count; k++) uv.setY(k, uv.getY(k) > 0.5 ? v1 : v0);
-    uv.needsUpdate = true; y += h + 4;
-  });
+  // Keep tall signs and small door plates in the atlas, including on phones
+  // with a 4096px texture limit. Place new columns before exceeding the limit.
+  let width = 1024, cols, height;
+  do {
+    cols = 1; height = 0;
+    let y = 0;
+    for (const s of SIGNS) {
+      s.h = Math.max(8, Math.round(width*s.canvas.height/s.canvas.width));
+      if (y + s.h + 4 > 4096) { cols++; y = 0; }
+      s.x = (cols-1)*width; s.y = y; y += s.h+4;
+      height = Math.max(height, y);
+    }
+    if (cols*width <= 4096) break;
+    width = Math.floor(width*0.8);
+  } while (width > 0);
+  const [c, g] = cnv(cols*width, height);
+  for (const { mesh, canvas, x, y, h } of SIGNS) {
+    g.drawImage(canvas, x+2, y+2, width-4, h);
+    const uv = mesh.geometry.attributes.uv;
+    for (let k = 0; k < uv.count; k++) {
+      uv.setXY(k, (x+3+uv.getX(k)*(width-6))/c.width, 1-(y+3+(1-uv.getY(k))*(h-2))/c.height);
+    }
+    uv.needsUpdate = true;
+  }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; SIGN_MAT.map = t; SIGN_MAT.needsUpdate = true;
   SIGNS.length = 0;
 }
@@ -71,7 +85,7 @@ function flatten(objs) {
   cached.clear(); for (const m of matCache.values()) cached.add(m);
   for (const root of objs) root.traverse((o) => {
     const m = o.material;
-    if (!o.isMesh || !cached.has(m) || m.transparent || m.emissive?.getHex() || m.side !== THREE.FrontSide) return;
+    if (!o.isMesh || !cached.has(m) || m === GRANITE || m.transparent || m.emissive?.getHex() || m.side !== THREE.FrontSide) return;
     const c = m.color.clone().multiplyScalar(m.map ? 0.82 : 1), g = o.geometry, n = g.attributes.position.count, a = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
     g.setAttribute('color', new THREE.BufferAttribute(a, 3)); o.material = VC.matte; o.castShadow = o.receiveShadow = true;
@@ -93,9 +107,51 @@ function solid(world, g, cx, cz, w, d) {
   world.col.addPolygon(pts);
 }
 
+const PAVERS = new THREE.MeshStandardMaterial({ color: 0xcac1ab, map: TX.photo('PavingStones131_Color'), normalMap: TX.photo('PavingStones131_NormalGL', { srgb: false }), roughness: 0.93 });
+const STONE = new THREE.MeshStandardMaterial({ color: 0xc9b49a, map: TX.photo('Concrete034_Color'), roughness: 0.92 });
+const BRONZE = mat(0x655446), SAND = mat(0xb19a7e), LIME = mat(0xf3ead4);
+const WINDOWS = new THREE.MeshStandardMaterial({ color: 0x426168, roughness: 0.19, metalness: 0.45, envMapIntensity: 0.72 });
+
+function paving(world, g, w, d, x, z, h = 0.085) {
+  const b = box(w, h, d, PAVERS, x, h / 2, z, g);
+  scaleUV(b.geometry, 3.6);
+  b.castShadow = false;
+  g.updateMatrixWorld(true);
+  world.addStep(g.matrixWorld, x, z, w, d, h);
+  (world.paved ||= []).push([[-1,-1], [1,-1], [1,1], [-1,1]].map(([u,v]) => {
+    const p = g.localToWorld(new THREE.Vector3(x + u*w/2, 0, z + v*d/2));
+    return [p.x, p.z];
+  }));
+}
+
+function label(g, text, width, height, x, y, z, bg = '#766551', fg = '#fff9e3') {
+  signPlane(width, height, text, { bg, fg, font: '700 '+Math.round(1010*height/width)+'px Arial', w: 1536, h: Math.round(1536*height/width) }, x, y, z, g);
+}
+
+function solar(g, x, y, z) {
+  const panel = new THREE.Group(); g.add(panel);
+  panel.position.set(x, y, z); panel.rotation.x = 0.28;
+  box(3.65, 0.1, 1.7, WHITE, 0, 0, 0, panel);
+  for (let i = -2; i <= 2; i++) box(0.69, 0.05, 1.64, mat(0x233449), i*0.72, 0.065, 0, panel);
+  for (const side of [-1,1]) box(0.08, 0.65, 0.08, BRONZE, x + side*1.3, y-0.32, z, g);
+}
+
+function jali() {
+  const [c, ctx] = cnv(128, 128);
+  ctx.fillStyle = '#c4a685'; ctx.fillRect(0, 0, 128, 128);
+  ctx.strokeStyle = '#96765c'; ctx.lineWidth = 6; ctx.strokeRect(0, 0, 128, 128);
+  ctx.translate(64,64); ctx.globalCompositeOperation = 'destination-out';
+  for (let i=0; i<4; i++) {
+    ctx.beginPath(); ctx.ellipse(0, 32, 12, 20, 0, 0, 2*Math.PI); ctx.fill();
+    ctx.rotate(Math.PI/2);
+  }
+  const t = tex(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(9, 7);
+  return new THREE.MeshStandardMaterial({ map: t, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 1 });
+}
+
 export class Landmarks {
   // small entrance details and signs: batched campus-wide, one draw call per material
-  static detailMats = new Set([VC.matte, SIGN_MAT]);
+  static detailMats = new Set([VC.matte, SIGN_MAT, GRANITE, WINDOWS, STONE, PAVERS]);
   constructor(scene, world) {
     this.scene = scene; this.world = world; this.data = world.data;
     this.group = new THREE.Group(); scene.add(this.group);
@@ -104,10 +160,10 @@ export class Landmarks {
   }
 
   build() {
-    this.mainGate(); this.marineGate(); this.plaza(); this.clockTower(); this.tataFront(); this.lc2Front();
-    this.bishu(); this.lc1Crest(); this.pools(); this.utilities(); this.pond(); this.tataPots();
+    this.mainGate(); this.marineGate(); this.clockTower(); this.tataFront();
+    this.bishu(); this.pools(); this.utilities(); this.pond(); this.tataPots();
     const n0 = this.group.children.length;
-    this.entrances(); this.gateDesk(); this.libraryCorridor(); this.anniversaryWall(); this.gymStair();
+    this.plaza(); this.lc2Front(); this.entrances(); this.gateDesk(); this.libraryCorridor(); this.anniversaryWall(); this.gymStair(); this.jltLawn();
     flatten(this.group.children.slice(n0));
     this.placeProps();
     this.bodhiPlatform();
@@ -154,13 +210,16 @@ export class Landmarks {
       box(pw, nSteps * rise, land, stepM, 0, (nSteps * rise) / 2, land / 2, g); g.updateMatrixWorld(true);
       this.world.addStep(g.matrixWorld, 0, land / 2, pw, land, nSteps * rise);
       for (let i = 0; i < nSteps; i++) { box(pw + 0.6, (i + 1) * rise, 0.35, stepM, 0, ((i + 1) * rise) / 2, land + 0.35 * (nSteps - i) - 0.17, g); this.world.addStep(g.matrixWorld, 0, land + 0.35 * (nSteps - i) - 0.17, pw + 0.6, 0.35, (i + 1) * rise); }
-      // canopy and columns
-      box(pw + 0.4, 0.4, depth + 0.3, o.roofMat ? mat(o.roofMat) : WHITE, 0, h, (depth + 0.3) / 2, g);
-      if (arch) { const ar = new THREE.Mesh(new THREE.CylinderGeometry(pw / 2, pw / 2, depth + 0.3, 24, 1, true, -Math.PI / 2, Math.PI), mat(0x8d8f91, { side: THREE.DoubleSide })); ar.rotation.x = Math.PI / 2; ar.position.set(0, h + 0.2, (depth + 0.3) / 2); ar.castShadow = true; g.add(ar); }
-      const cx = (pw / 2) - 0.35, colR = kind === 'grand' ? 0.3 : 0.18;
-      const xs = cols >= 4 ? [-cx, -cx / 3, cx / 3, cx] : [-cx, cx];
-      for (const x of xs) { cyl(colR, h - nSteps * rise, WHITE, x, nSteps * rise + (h - nSteps * rise) / 2, depth - 0.25, g, 14); g.updateMatrixWorld(true); const v = new THREE.Vector3(x, 0, depth - 0.25).applyMatrix4(g.matrixWorld); this.world.col.addCircle(v.x, v.z, colR + 0.05); }
-      if (sign) signPlane(Math.min(pw - 0.4, sign.length * 0.42 + 1), 0.36, [{ text: sign, font: '800 84px "Segoe UI",Arial', color: signFg }], { bg: signBg, w: 2048, h: 180 }, 0, h, depth + 0.31, g);
+      if (o.portal) this.lc1Portal(g);
+      else {
+        // canopy and columns
+        box(pw + 0.4, 0.4, depth + 0.3, o.roofMat ? mat(o.roofMat) : WHITE, 0, h, (depth + 0.3) / 2, g);
+        if (arch) { const ar = new THREE.Mesh(new THREE.CylinderGeometry(pw / 2, pw / 2, depth + 0.3, 24, 1, true, -Math.PI / 2, Math.PI), mat(0x8d8f91, { side: THREE.DoubleSide })); ar.rotation.x = Math.PI / 2; ar.position.set(0, h + 0.2, (depth + 0.3) / 2); ar.castShadow = true; g.add(ar); }
+        const cx = (pw / 2) - 0.35, colR = kind === 'grand' ? 0.3 : 0.18;
+        const xs = cols >= 4 ? [-cx, -cx / 3, cx / 3, cx] : [-cx, cx];
+        for (const x of xs) { cyl(colR, h - nSteps * rise, WHITE, x, nSteps * rise + (h - nSteps * rise) / 2, depth - 0.25, g, 14); g.updateMatrixWorld(true); const v = new THREE.Vector3(x, 0, depth - 0.25).applyMatrix4(g.matrixWorld); this.world.col.addCircle(v.x, v.z, colR + 0.05); }
+        if (sign) signPlane(Math.min(pw - 0.4, sign.length * 0.42 + 1), 0.36, [{ text: sign, font: '800 84px "Segoe UI",Arial', color: signFg }], { bg: signBg, w: 2048, h: 180 }, 0, h, depth + 0.31, g);
+      }
     }
     g.updateMatrixWorld(true);
     const dd = new THREE.Vector3(0, 0, 1.4).applyMatrix4(g.matrixWorld), out = new THREE.Vector3(0, 0, (o.landing ?? depth) + 2.4).applyMatrix4(g.matrixWorld);
@@ -192,7 +251,7 @@ export class Landmarks {
     A.thomas = this.entrance([-129.7, -313.0], [-131.4, -297.2], 0.47, { kind: 'grand', w: 3.0, pw: 8, depth: 5, h: 6.4, sign: 'ST. THOMAS RESIDENCE', signFg: '#1d3f8c' });
     this.entrance(...face('gymnasium', 4, 5), 0.38, { kind: 'porch', w: 2.8, pw: 5.6, depth: 3, h: 3.6, sign: 'BADMINTON COURTS', signFg: '#1d3f8c', signBg: '#ffffff' });
     // LC1: the grand front between the two statues, and the covered back path from the hostel road
-    A.lc1 = this.entrance([-80.6, -244.6], [-83.1, -227.1], 0.14, { kind: 'grand', w: 3.2, pw: 6.6, depth: 4.6, h: 6.0, cols: 4, sign: 'LEARNING CENTRE 1', signFg: '#2f3a4d', signBg: '#ecebe6' });
+    A.lc1 = this.entrance([-80.6, -244.6], [-83.1, -227.1], 0.14, { kind: 'grand', w: 3.2, pw: 9, depth: 4.6, h: 6, portal: true });
     this.lc1Door = A.lc1.userData.door; this.hostelDoor = A.teresa.userData.door; this.messDoor = A.enright.userData.door;
     this.coveredWalk([-95, -289.0], [-95, -271.6], 3.0);
     this.entrance([-105.0, -273.4], [-83.7, -268.8], 0.47, { kind: 'door', w: 2.4 });
@@ -239,40 +298,198 @@ export class Landmarks {
     solid(this.world, f, 1.75, 0.6, 0.3, 0.3);
   }
 
-  // open corridor between the library (left) and the Prof Mukherjee building (right), with the mural of two children studying
+  // Looking east across the palms, local -X is the library and +X is Mukherjee.
+  // The endpoints follow the two surveyed walls. The drive stays west of the columns.
   libraryCorridor() {
-    const g = anchor(this.group, 55.2, -180.5, -1, 0.15);   // facing the lawn (west)
-    box(5.4, 0.3, 23, mat(0xf2efe8), 0, 4.3, 0, g);
-    for (let z = -10.5; z <= 10.5; z += 3.5) for (const s of [-1, 1]) { cyl(0.16, 4.2, WHITE, s * 2.4, 2.1, z, g, 12); g.updateMatrixWorld(true); const v = new THREE.Vector3(s * 2.4, 0, z).applyMatrix4(g.matrixWorld); this.world.col.addCircle(v.x, v.z, 0.2); }
-    const floor = box(5.2, 0.06, 23, mat(0xbfb6a8, { map: TX.photo('Concrete034_Color') }), 0, 0.03, 0, g); floor.castShadow = false;
-    // the mural: a back wall in the middle of the corridor
-    box(0.3, 3.6, 6.2, WHITE, -2.75, 1.8, 0, g);
-    const mural = plane(5.8, 3.2, new THREE.MeshStandardMaterial({ map: muralTexture(), roughness: 0.8 }), -2.58, 1.85, 0, g, Math.PI / 2);
-    void mural; solid(this.world, g, -2.75, 0, 0.3, 6.2);
-    // door signs at either end
-    signPlane(2.4, 0.34, [{ text: 'LIBRARY →', font: '800 86px "Segoe UI",Arial', color: '#1d3f8c' }], { bg: '#ffffff', w: 1024, h: 150 }, 0, 3.85, -11.4, g);
-    signPlane(3.2, 0.34, [{ text: '← PROF. MUKHERJEE BUILDING', font: '800 80px "Segoe UI",Arial', color: '#1d3f8c' }], { bg: '#ffffff', w: 1536, h: 150 }, 0, 3.85, 11.4, g, Math.PI);
+    const g = anchor(this.group, 55.15, -181.9, -1, 0.118);
+    paving(this.world, g, 27.2, 4.3, 0, 0, 0.11);
+    box(27.4, 0.46, 4.85, STONE, 0, 3.62, 0, g);
+    box(27.4, 0.09, 4.96, LIME, 0, 3.89, 0, g);
+    box(27.3, 0.08, 0.14, BRONZE, 0, 3.41, 2.39, g);
+    const screen = jali();
+    for (let i = -3; i <= 3; ++i) {
+      const x = i*3.8;
+      box(0.23, 0.18, 4.25, LIME, x, 3.32, -0.02, g);
+      if (i) {
+        const lattice = plane(3.65, 2.89, screen, x, 1.85, -1.98, g);
+        lattice.castShadow = lattice.receiveShadow = true;
+        box(3.8, 0.4, 0.26, SAND, x, 0.22, -2, g);
+      } else {
+        box(3.84, 3.4, 0.2, LIME, 0, 1.7, -2, g);
+        plane(3.8, 2.1, new THREE.MeshStandardMaterial({ map: muralTexture() }), 0, 1.82, -1.89, g);
+      }
+      box(1.35, 0.055, 0.14, WHITE, x, 3.2, 0, g);
+    }
+    solid(this.world, g, 0, -2, 26.8, 0.2);
+    for (let i = -3.5; i <= 3.5; i++) {
+      const x = i*3.8;
+      for (const z of [-2, 1.92]) {
+        box(0.26, 3.45, 0.32, LIME, x, 1.73, z, g);
+        box(0.33, 0.44, 0.39, BRONZE, x, 0.25, z, g);
+        if (z > 0) solid(this.world, g, x, z, 0.31, 0.38);
+      }
+    }
+    for (const side of [-1, 1]) {
+      const name = side < 0 ? 'SIR JEHANGIR GHANDY LIBRARY' : 'PROF. MUKHERJEE BUILDING';
+      label(g, name, 6.85, 0.43, side*9.65, 3.64, 2.434);
+      const end = new THREE.Group(); g.add(end);
+      end.position.x = side*13.28; end.rotation.y = -side*Math.PI/2;
+      box(4.2, 3.4, 0.3, STONE, 0, 1.7, 0, end);
+      box(2.7, 2.86, 0.14, BRONZE, 0, 1.49, 0.19, end);
+      for (const s of [-1,1]) {
+        box(1.24, 2.54, 0.04, WINDOWS, s*0.65, 1.45, 0.28, end);
+        box(1.23, 0.12, 0.04, SAND, s*0.65, 1.26, 0.32, end);
+        box(0.035, 0.56, 0.08, BRASS, s*0.13, 1.29, 0.37, end);
+      }
+      label(end, name, 3.8, 0.34, 0, 3.13, 0.16, '#ede4d3', '#403c37');
+      solid(this.world, g, side*13.15, 0, 0.38, 4.1);
+    }
   }
 
-  // across the avenue from the sign plaza: "XLRI Celebrating 75 Years of Excellence" over the ESTD-1949 wall
   anniversaryWall() {
-    const g = anchor(this.group, 0.6, -181, 1, 0.08);   // faces the avenue (east)
-    box(7, 1.5, 0.45, WHITE, 0, 0.75, 0, g);
-    signPlane(2.6, 0.5, [{ text: 'XLRI  ESTD-1949', font: '800 90px "Segoe UI",Arial', color: '#ffffff' }], { bg: '#111111', w: 1024, h: 180 }, 0, 0.8, 0.24, g);
-    for (const x of [-3, 3]) box(0.14, 3.8, 0.14, mat(0x222222), x, 1.9, -0.05, g);
-    box(6.4, 1.6, 0.12, mat(0x0c0c0d), 0, 3.0, -0.05, g);
-    signPlane(6.2, 1.45, [{ text: 'XLRI', font: '900 120px Georgia,serif', color: '#f5c400' }, { text: 'Celebrating 75 Years of Excellence', font: '600 62px Georgia,serif', color: '#ffffff' }], { bg: '#0c0c0d', w: 2048, h: 480 }, 0, 3.0, 0.02, g);
-    solid(this.world, g, 0, 0, 7, 0.5);
+    const g = anchor(this.group, 0.9, -183.1, 0.77, 0.64);
+    const slate = mat(0x303438);
+    box(2.68, 1.92, 0.72, WHITE, 0, 0.96, 0, g);
+    box(2.24, 1.05, 0.1, GRANITE, 0, 1.18, 0.35, g);
+    signPlane(2.15, 0.94, [{ text: 'X L R I', font: 'bold 196px Georgia,serif' }, { text: 'ESTD-1949', font: 'bold 91px Georgia,serif' }],
+      { w: 1024, h: 440, bg: '#202022', fg: '#ede4d5' }, 0, 1.16, 0.409, g);
+    box(4.24, 1.58, 0.22, slate, 0, 2.64, 0.23, g);
+    box(4.38, 0.11, 0.36, SAND, 0, 3.48, 0.23, g);
+    signPlane(4.18, 1.55, [{ text: 'XLRI Celebrating', font: 'italic bold 168px Georgia,serif' }, { text: '75 Years of Excellence', font: 'italic 158px Georgia,serif' }],
+      { w: 1536, h: 450, bg: '#31363d', fg: '#fffdf1' }, 0, 2.64, 0.347, g);
+    solid(this.world, g, 0, 0, 2.72, 0.74);
+    // Low curved white kerb with individual sandstone caps and clipped hedge.
+    for (let i = -10; i <= 10; i++) {
+      const a = i*0.117, x = 3.04*Math.sin(a), z = 3.04*Math.cos(a)-1.04;
+      box(0.38, 0.29, 0.2, WHITE, x, 0.15, z, g).rotation.y = a;
+      box(0.23, 0.19, 0.24, SAND, x, 0.36, z, g).rotation.y = a;
+      if (i % 4 === 0) {
+        const v = g.localToWorld(new THREE.Vector3(x*0.82, 0, (z+1.04)*0.82-1.04));
+        (this.world.signHedge ||= []).push([v.x, v.z, a+g.rotation.y]);
+      }
+    }
+    const banner = anchor(this.group, 2.4, -180.8, 1, 0.45);
+    cyl(0.04, 5.9, WHITE, 0, 2.95, 0, banner, 8);
+    box(0.8, 2.22, 0.06, WHITE, -0.4, 4.76, 0, banner);
+    signPlane(0.76, 0.72, '75', { w: 512, h: 480, font:'bold 380px Georgia', fg:'#1a879b' }, -0.4, 5.46, 0.04, banner);
+    signPlane(1.44, 0.61, ['Progress', 'for People'], { w: 768, h: 320, font:'bold 136px Arial', fg:'#354359' }, -0.4, 4.39, 0.04, banner).rotation.z = Math.PI/2;
   }
 
-  // S.C. Sarkar Gymnasium: a spiral stair outside its north-east corner, up to the roof
+  // Repeated slim fins on Enright and the deeper, shaded colonnade on the mess.
+  jltLawn() {
+    const residence = anchor(this.group, -10.48, -272.87, -1, 0.126);
+    const mess = anchor(this.group, -26.72, -286.42, -0.139, -1);
+    for (const [g, span, count, deep] of [[residence,17.8,13,false], [mess,23.5,9,true]]) {
+      const bay = span/count;
+      box(span, 16.4, 0.38, LIME, 0, 8.2, 0.36, g);
+      for (let i = 0; i <= count; i++) {
+        const x = -span/2 + i*bay;
+        box(deep ? 0.38 : 0.115, 16.4, deep ? 1.13 : 0.43, deep ? SAND : LIME, x, 8.2, deep ? 1.07 : 0.7, g);
+        if (deep) solid(this.world, g, x, 1.06, 0.4, 1.14);
+        if (i < count) box(0.05, 16, 0.08, SAND, x+bay/2, 8, 0.6, g);
+      }
+      for (let f = 0; f < 5; f++) {
+        const y = f*3.2+1.65;
+        box(span, deep ? 2.56 : 1.3, 0.05, WINDOWS, 0, y, 0.586, g);
+        box(span, 0.09, 0.23, WHITE, 0, y-(deep ? 1.28 : 0.65), 0.65, g);
+        box(span, deep ? 0.34 : 0.08, deep ? 1.42 : 0.3, WHITE, 0, y+1.36, deep ? 1.06 : 0.61, g);
+      }
+      solid(this.world, g, 0, 0.36, span, 0.43);
+    }
+    const lawn = anchor(this.group, -31, -272, 0, 1);
+    const brick = mat(0xa05437);
+    for (const s of [-1,1]) {
+      box(25.2, 0.11, 0.14, brick, 0, 0.06, s*7.8, lawn);
+      box(0.14, 0.11, 15.6, brick, s*12.6, 0.06, 0, lawn);
+    }
+    // Chain fence at the hostel side, with an opening by the mess entrance.
+    for (let i = 0; i <= 10; i++) {
+      const x = -12.5+i*2.3;
+      cyl(0.031, 0.69, GREEN_STEEL, x, 0.36, 8.38, lawn, 7);
+      if (i === 10) break;
+      for (let k=0; k<6; k++) {
+        const sag = t => 0.63 - 0.22*Math.sin(t*Math.PI/6);
+        const dy = sag(k+1)-sag(k), dx = 2.3/6;
+        box(Math.hypot(dx,dy), 0.018, 0.018, BRONZE, x+(k+0.5)*dx, sag(k)+dy/2, 8.38, lawn).rotation.z = Math.atan2(dy,dx);
+      }
+    }
+    for (const side of [-1,1]) {
+      const g = anchor(this.group, -45.75, -272-side*8.4, 1, -side*0.34);
+      paving(this.world, g, 4.5, 3.52, 0, 0);
+      for (const x of [-2,2]) {
+        for (const z of [-1.46,1.46]) {
+          box(0.12, 2.66, 0.12, GREEN_STEEL, x, 1.34, z, g);
+          box(0.1, 0.89, 0.1, GREEN_STEEL, x-Math.sign(x)*0.31, 2.23, z, g).rotation.z = -Math.sign(x)*0.79;
+          solid(this.world, g, x, z, 0.15, 0.15);
+        }
+        box(0.15, 0.2, 3.52, GREEN_STEEL, x, 2.62, 0, g);
+      }
+      for (let i=-6; i<=6; i++) box(4.58, 0.12, 0.19, GREEN_STEEL, 0, 2.78, i*0.29, g);
+      for (const h of [2.55,2.94]) for (const z of [-1.69,1.69]) box(4.6, 0.12, 0.08, GREEN_STEEL, 0, h, z, g);
+      this.bench(g, -0.55, 0.085);
+    }
+    for (const x of [-36,-27,-20]) this.bench(anchor(this.group, x, -262.47, 0, 1), 0, 0);
+    for (const z of [269,275]) this.bench(anchor(this.group, -46, -z, 1, 0), 0, 0);
+    for (let i = 0; i < 11; i++) this.pot(lawn, -10.8+i*0.6, -8.35);
+  }
+
+  pot(g, x, z) {
+    const clay = mat(0xa4553b);
+    cyl(0.18, 0.27, clay, x, 0.14, z, g, 9);
+    cyl(0.207, 0.062, clay, x, 0.27, z, g, 9);
+    const v = g.localToWorld(new THREE.Vector3(x, 0.22, z));
+    (this.world.potSpots ||= []).push([v.x, v.z, v.y]);
+  }
+
+  bench(g, z, y) {
+    for (const x of [-0.86,0.86]) {
+      box(0.07, 0.48, 0.42, GREEN_STEEL, x, y+0.24, z, g);
+      box(0.07, 0.58, 0.07, GREEN_STEEL, x, y+0.67, z-0.23, g).rotation.x = -0.12;
+      box(0.07, 0.07, 0.54, GREEN_STEEL, x, y+0.69, z, g);
+    }
+    for (let i = 0; i < 5; i++) box(1.94, 0.055, 0.084, GREEN_STEEL, 0, y+0.45, z+0.1*i-0.19, g);
+    for (let i = 0; i < 3; i++) box(1.94, 0.095, 0.046, GREEN_STEEL, 0, y+0.63+0.125*i, z-0.22-0.015*i, g);
+    solid(this.world, g, 0, z, 1.91, 0.53);
+  }
+
+  // Outdoor return stair above the gym entrance. Alternating flights meet
+  // on rounded landings, with a finned canopy and railings around the tower.
   gymStair() {
-    const [x, z] = W(-96.3, -306.6), H = 10.6, n = 44, R = 1.45;
-    const stepM = mat(0x8e9296, { metalness: 0.5, roughness: 0.5 }), geos = [];
-    for (let i = 0; i < n; i++) { const a = i * 0.42, b = new THREE.BoxGeometry(R, 0.06, 0.42); b.translate(R / 2 + 0.12, 0, 0); b.rotateY(a); b.translate(0, (i + 1) * (H / n), 0); geos.push(b); }
-    const rail = []; for (let i = 0; i < n * 2; i++) { const a = i * 0.21, y = (i / 2 + 1) * (H / n) + 0.9; const p = new THREE.CylinderGeometry(0.02, 0.02, 0.4, 4); p.rotateZ(Math.PI / 2); p.rotateY(a + Math.PI / 2); p.translate(Math.cos(a) * (R + 0.1), y, -Math.sin(a) * (R + 0.1)); rail.push(p); }
-    const m = new THREE.Mesh(mergeGeometries([...geos, ...rail]), stepM); m.position.set(x, 0, z); m.castShadow = true; this.group.add(m);
-    cyl(0.12, H + 1, stepM, x, (H + 1) / 2, z, this.group, 10); this.world.col.addCircle(x, z, R + 0.15);
+    const g = anchor(this.group, -104.03, -307.72, -0.147, -1);
+    const rail = mat(0xaaa9a0);
+    for (const x of [-2.14, 2.14]) box(0.42, 13.4, 0.6, SAND, x, 6.7, 1.61, g);
+    const rise = 10.6/6;
+    for (let i=0; i<6; i++) {
+      const dir = i%2 ? 1 : -1, top = rise*(i+1), z = 1.6-dir*0.69;
+      cyl(1.41, 0.2, SAND, 2.14*dir, top-0.1, 1.6, g, 20);
+      for (let j=0; j<12; j++) {
+        const y = i*rise+(j+1)*rise/12, x = dir*((j+0.5)*0.345-2.07);
+        box(0.36, 0.215, 1.36, LIME, x, y-0.11, z, g);
+        if (j%3===0) box(0.04, 0.89, 0.04, rail, x, y+0.43, z+0.65, g);
+      }
+      for (const h of [0.4,0.64,0.89]) {
+        box(4.52, 0.034, 0.036, rail, 0, top-rise/2+h, z+0.65, g).rotation.z = dir*Math.atan2(rise,4.14);
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(1.35, 0.018, 4, 14, Math.PI), rail);
+        ring.position.set(2.14*dir, top+h, 1.6); ring.rotation.set(Math.PI/2, 0, -dir*Math.PI/2); g.add(ring);
+      }
+      for (let j=-2; j<=2; j++) box(0.036, 0.9, 0.036, rail, dir*(2.14+1.35*Math.cos(j*0.74)), top+0.45, 1.6+1.35*Math.sin(j*0.74), g);
+    }
+    solid(this.world, g, 0, 1.6, 6.95, 2.85);
+    cyl(1, 0.27, SAND, 0, 13.32, 1.6, g, 36).scale.set(3.96, 1, 1.62);
+    for (let k=0; k<78; k++) {
+      const a = 2*Math.PI*k/78;
+      box(0.034, 1.7, 0.034, BRONZE, 3.99*Math.cos(a), 13.23, 1.6+1.64*Math.sin(a), g);
+    }
+    for (let i=0; i<4; i++) solar(g, 5.8+i*4.6, 11.31, -1);
+    box(17.6, 2.02, 0.32, WINDOWS, 13.1, 8.69, 0.39, g);
+    for (let i=0; i<=16; i++) box(0.068, 2.11, 0.1, SAND, 4.3+1.1*i, 8.69, 0.59, g);
+    const garden = anchor(this.group, -105, -301.8, 1, 0);
+    cyl(2.12, 0.28, LIME, 0, 0.14, 0, garden, 40);
+    cyl(1.96, 0.29, mat(0x74664c), 0, 0.155, 0, garden, 40);
+    cyl(0.32, 0.83, GREEN_STEEL, -1.2, 0.43, 2, garden);
+    cyl(0.35, 0.13, GREEN_STEEL, -1.2, 0.88, 2, garden);
+    box(0.37, 0.12, 0.05, GRANITE, -1.2, 0.76, 2.29, garden);
+    this.world.col.addCircle(-105, 301.8, 2.08);
   }
 
   // the Bodhi tree's round brick platform
@@ -344,35 +561,47 @@ export class Landmarks {
 
   // ---------------- XLRI sign plaza ----------------
   plaza() {
-    const [e0, n0] = this.data.landm.xl; const e = e0 + 4, n = n0 + 1; // nudged off the avenue's kerb
-    // letters face the visitor coming up the avenue (towards the plaza stop)
-    const g = anchor(this.group, e, n, -5.5, 6); // facing south-west in world (x-, z+)
-    // paving disc
-    const pav = new THREE.Mesh(new THREE.CircleGeometry(8.5, 48), new THREE.MeshStandardMaterial({ color: 0xd9cbb8, map: TX.photo('PavingStones131_Color'), normalMap: TX.photo('PavingStones131_NormalGL', { srgb: false }), roughness: 0.9 }));
-    pav.geometry.rotateX(-Math.PI / 2); scaleUV(pav.geometry, 6); pav.position.set(0, 0.075, 2.5); pav.receiveShadow = true; g.add(pav);
-    // base and 3D letters
-    box(13, 0.55, 2.4, GRANITE, 0, 0.275, 0, g);
-    const tg = new TextGeometry('XLRI', { font: this.font, size: 2.3, depth: 0.75, curveSegments: 6, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 1 });
+    const g = anchor(this.group, 16.6, -182.9, -1, 0.09);
+    paving(this.world, g, 13.8, 7.9, 0, 1.8);
+    // Dark granite XL monogram with the foot of the L continuing under the board.
+    box(8.32, 0.3, 1.46, GRANITE, -0.42, 0.23, 0, g);
+    const tg = new TextGeometry('XL', { font: this.font, size: 1.78, depth: 0.49, curveSegments: 6, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.025, bevelSegments: 2 });
     tg.computeBoundingBox(); const bb = tg.boundingBox;
-    tg.translate(-(bb.max.x + bb.min.x) / 2, 0, -0.375);
-    const letters = new THREE.Mesh(tg, GRANITE); letters.scale.set(1.3, 1, 1); letters.position.set(0, 0.55, 0); letters.castShadow = true; letters.receiveShadow = true; g.add(letters);
-    solid(this.world, g, 0, 0, 13, 2.4);
-    // bust on a black plinth (left of the letters as you face them)
-    box(1.3, 2.3, 1.3, GRANITE, -6.6, 1.15, 0.6, g);
-    const plaque = plane(0.7, 0.9, mat(0x8a7a52, { metalness: 0.6, roughness: 0.4 }), -6.6, 1.3, 1.26, g);
-    void plaque;
-    const bust = makeBust(); bust.position.set(-6.6, 2.3, 0.6); g.add(bust);
-    solid(this.world, g, -6.6, 0.6, 1.3, 1.3);
-
-    // boards behind
-    const b1 = signMat([{ text: 'XLRI', font: '900 150px Georgia,serif', color: '#1d3f8c' }, { text: 'Xavier School of Management', font: '600 56px Georgia,serif', color: '#1d3f8c' }, { text: 'For the greater good', font: 'italic 500 46px Georgia,serif', color: '#ffffff' }], { bg: '#ffffff', w: 1024, h: 460 });
-    const brd = (x, w, h, m) => { box(0.1, 4.2, 0.1, mat(0x777777, { metalness: 0.6 }), x - w / 2 + 0.2, 2.1, -5, g); box(0.1, 4.2, 0.1, mat(0x777777, { metalness: 0.6 }), x + w / 2 - 0.2, 2.1, -5, g); box(w, h, 0.08, m, x, 4.2 - h / 2 - 0.05, -5, g); };
-    brd(3.2, 4.6, 2.0, b1);
-    const b2 = signMat([{ text: '75', font: '900 200px Georgia,serif', color: '#1d3f8c' }, { text: 'ASPIRE BEYOND', font: '700 60px "Segoe UI",Arial', color: '#1d3f8c' }], { bg: '#ffffff', w: 512, h: 512 });
-    brd(-4.4, 1.8, 1.8, b2);
-    // flags
-    const cols = ['#f5c400', '#d62828', '#9be22d', '#ff8c1a', '#d6248f', '#ffffff', '#f5c400'];
-    this.data.landm.flags.forEach(([fe, fn], i) => { const [x, z] = this.world.offRoad(...W(fe, fn), 0.9); this.flag(x, -z, cols[i % cols.length]); });
+    tg.translate(-bb.max.x, 0, -0.245);
+    const letters = new THREE.Mesh(tg, GRANITE); letters.position.set(0.53, 0.39, 0); letters.castShadow = letters.receiveShadow = true; g.add(letters);
+    box(3.22, 0.36, 0.54, GRANITE, 2.09, 0.56, 0, g);
+    solid(this.world, g, -0.42, 0, 8.32, 1.46);
+    box(1.12, 1.62, 1.09, GRANITE, -3.83, 1.18, 0, g);
+    for (const y of [0.56, 2]) box(1.24, 0.09, 1.2, GRANITE, -3.83, y, 0, g);
+    plane(0.69, 1.04, BRASS, -3.83, 1.25, 0.551, g);
+    const bust = makeBust(); bust.position.set(-3.83, 2.04, 0); g.add(bust);
+    for (const x of [-2.16, 0.83, 3.54]) cyl(0.032, 3.27, BRONZE, x, 1.7, -0.52, g, 8);
+    box(2.86, 1.36, 0.12, BRONZE, 2.18, 2.72, -0.5, g);
+    signPlane(2.76, 1.26, [{ text: 'XLRI', font: '900 214px Arial' }, { text: 'Xavier School of Management', font: '700 63px Arial' }, { text: 'For the greater good', font: 'italic 58px Georgia' }],
+      { bg:'#f3f5ed', fg:'#112f48', w: 1160, h: 524 }, 2.18, 2.72, -0.433, g);
+    box(1.05, 1.32, 0.1, BRONZE, -2.16, 2.73, -0.5, g);
+    signPlane(0.98, 1.25, [{ text: '75', font:'bold 394px Georgia' }, { text:'ASPIRE BEYOND', font:'bold 64px Arial' }],
+      { w:512, h:652, fg:'#254777' }, -2.16, 2.73, -0.44, g);
+    const teal = mat(0x208079);
+    for (const x of [4.67,5.52,6.37]) box(0.16, 0.45, 0.48, teal, x, 0.31, 0, g);
+    box(1.92, 0.1, 0.51, teal, 5.52, 0.55, 0, g);
+    solid(this.world, g, 5.52, 0, 1.92, 0.51);
+    ['#ff8022','#e5bb13','india','#b3288a'].forEach((color, i) => {
+      const v = g.localToWorld(new THREE.Vector3([-5.12, 0.04, 4.57, 5.21][i], 0, -1.5));
+      this.flag(v.x, -v.z, color);
+    });
+    // The rack sits on the Admin verge, aligned with the north road. Both
+    // rows point outwards so a newly mounted rider can immediately pedal away.
+    const rack = anchor(this.group, 1.6, -196.15, 0.112, 1);
+    paving(this.world, rack, 7.3, 4.94, 0, 0, 0.055);
+    const steel = mat(0x636d6f);
+    for (const side of [-1,1]) {
+      box(6.72, 0.055, 0.055, steel, 0, 0.53, side*0.45, rack);
+      for (let j = -4; j <= 4; j++) {
+        box(0.052, 0.5, 0.055, steel, 0.8*j, 0.3, side*0.45, rack);
+        box(0.064, 0.055, 0.52, steel, 0.8*j, 0.52, side*0.68, rack);
+      }
+    }
   }
 
   flag(e, n, color) {
@@ -451,36 +680,97 @@ export class Landmarks {
     this.hostelDoor = { x: d.x, z: d.z, out: [o.x, o.z, ((Math.PI - Math.atan2(o.x - d.x, o.z - d.z)) * 180 / Math.PI + 360) % 360] };
   }
 
-  // ---------------- LC2 north front: columns, glass atrium ----------------
-  lc2Front() {
-    const a = [42, 277], b = [-22, 291];
-    const mx = (a[0] + b[0]) / 2, mn = (a[1] + b[1]) / 2, dx = b[0] - a[0], dn = b[1] - a[1], L = Math.hypot(dx, dn);
-    const g = anchor(this.group, mx, mn, dn / L, dx / L);
-    // check the outward side: it must point away from the LC2 centre (5, 249)
-    const cen = W(5, 249); g.updateMatrixWorld(true);
-    const f = new THREE.Vector3(0, 0, 5).applyMatrix4(g.matrixWorld);
-    if (Math.hypot(f.x - cen[0], f.z - cen[1]) < Math.hypot(g.position.x - cen[0], g.position.z - cen[1])) g.rotation.y += Math.PI;
-    const glassM = new THREE.MeshStandardMaterial({ color: 0x9cc3d6, roughness: 0.05, metalness: 0.75 });
-    const atrium = plane(18, 11, glassM, 0, 5.5, 0.2, g); atrium.receiveShadow = true;
-    // mullions
-    for (let x = -9; x <= 9; x += 2.25) box(0.08, 11, 0.12, mat(0xdedede, { metalness: 0.5 }), x, 5.5, 0.25, g);
-    for (let y = 2.75; y < 11; y += 2.75) box(18, 0.08, 0.12, mat(0xdedede, { metalness: 0.5 }), 0, y, 0.25, g);
-    for (const s of [-9, -3, 3, 9]) cyl(0.45, 11.6, WHITE, s, 5.8, 4.2, g, 20);
-    box(22, 1.4, 5.4, WHITE, 0, 12.3, 2.6, g);
-    signPlane(4.2, 1.25, [{ text: 'XLRI', font: '900 110px Georgia,serif', color: '#1d3f8c' }, { text: 'LEARNING CENTRE', font: '700 64px "Segoe UI",Arial', color: '#1d3f8c' }], { bg: '#f6f4ee', w: 1024, h: 300 }, 0, 12.3, 5.31, g, 0, true);
-    box(18, 0.5, 2.6, mat(0xd9d2c6, { map: TX.photo('Concrete034_Color') }), 0, 0.25, 1.6, g);
-    g.updateMatrixWorld(true); this.world.addStep(g.matrixWorld, 0, 1.6, 18, 2.6, 0.5);
-    // glass entrance doors in the middle of the atrium (they lead to a classroom: classroom.js)
-    box(3.6, 3.0, 0.12, GRANITE, 0, 0.5 + 1.5, 0.3, g);
-    for (const s of [-1, 1]) { box(1.6, 2.8, 0.05, GLASS, s * 0.85, 0.5 + 1.42, 0.38, g); box(0.04, 0.9, 0.06, BRASS, s * 0.15, 0.5 + 1.1, 0.44, g); }
-    g.updateMatrixWorld(true);
-    for (const s of [-9, -3, 3, 9]) { const v = new THREE.Vector3(s, 0, 4.2).applyMatrix4(g.matrixWorld); this.world.col.addCircle(v.x, v.z, 0.5); }
-    // where to stand to go in, and where she comes back out (world x, z, and the compass bearing facing away)
-    const d = new THREE.Vector3(0, 0, 1.6).applyMatrix4(g.matrixWorld), o = new THREE.Vector3(0, 0, 5.6).applyMatrix4(g.matrixWorld);
-    this.lc2Door = { x: d.x, z: d.z, out: [o.x, o.z, ((Math.PI - Math.atan2(o.x - d.x, o.z - d.z)) * 180 / Math.PI + 360) % 360] };
+  // ---------------- Learning Centre entrances ----------------
+  lc1Portal(g) {
+    // Aggregate concrete frame, inset transom and blue crest over the porch.
+    for (const side of [-1,1]) {
+      box(0.82, 8.94, 4.35, STONE, side*4.12, 4.91, 2.18, g);
+      solid(this.world, g, side*4.12, 2.18, 0.82, 4.35);
+      cyl(0.17, 4.05, STONE, side*1.61, 2.47, 3.56, g);
+      solid(this.world, g, side*1.61, 3.56, 0.34, 0.34);
+      solar(g, side*2.5, 10.27, 3.47);
+    }
+    box(9.43, 0.64, 4.76, STONE, 0, 4.71, 2.38, g);
+    box(9.43, 1.54, 4.76, STONE, 0, 8.86, 2.38, g);
+    box(7.62, 3.18, 0.21, WINDOWS, 0, 6.53, 3.7, g);
+    for (let x=-3; x<=3; x++) box(0.065, 3.14, 0.11, SAND, x, 6.54, 3.84, g);
+    for (let y=5.4; y<8; y+=1.13) box(7.6, 0.06, 0.11, SAND, 0, y, 3.84, g);
+    box(1.88, 1.88, 0.11, BRASS, 0, 6.43, 3.95, g);
+    plane(1.78, 1.78, new THREE.MeshStandardMaterial({ map: emblemTexture() }), 0, 6.43, 4.02, g);
+    label(g, 'Learning Center', 4.6, 0.54, 0, 4.72, 4.77, '#b6a48c', '#433d37');
+    label(g, 'X L R I', 2.24, 0.77, 0, 8.89, 4.77, '#b6a48c');
+    paving(this.world, g, 3.65, 9.1, 0, 10.24);
+    for (const side of [-1,1]) {
+      box(0.092, 0.012, 9.07, LIME, side*0.83, 0.09, 10.24, g);
+      for (let i=0; i<14; i++) this.pot(g, side*2.12, 6.21+i*0.61);
+      const p = g.localToWorld(new THREE.Vector3(side*3.25, 0, 10.4));
+      (this.world.flowerBeds ||= []).push([p.x, p.z, g.rotation.y - Math.PI/2, 8.1, 1.25]);
+    }
   }
 
-  // ---------------- image-to-3D props (src/props.js) on entrance frames: x along the face, z out, y up ----------------
+  lc2Front() {
+    const g = anchor(this.group, 10, 284, 14, -64);
+    const floor = 1.56;
+    // Full-width upper gallery and the four tall glazed bays below.
+    box(22.6, 13.9, 1.12, LIME, 0, 6.95, 0.51, g);
+    box(15.2, 7.63, 0.13, WINDOWS, 0, 5.34, 1.13, g);
+    for (let i=-8; i<=8; ++i) box(0.036, 7.54, 0.065, BRONZE, i*0.94, 5.34, 1.23, g);
+    for (const h of [3.36, 5.27, 7.18]) box(15.2, 0.057, 0.08, BRONZE, 0, h, 1.24, g);
+    box(15.3, 0.4, 0.12, mat(0x95b7ae), 0, 5.15, 1.29, g);
+    for (let i=-2; i<=2; ++i) {
+      const x = i*3.72;
+      // Keep the middle door and its interaction zone clear.
+      if (i !== 0) {
+        box(0.44, 7.6, 0.84, LIME, x, 5.33, 1.69, g);
+        solid(this.world, g, x, 1.69, 0.44, 0.84);
+      }
+      box(0.4, 0.33, 2.2, LIME, x, 8.85, 2.12, g);
+    }
+    for (const side of [-1,1]) {
+      for (const h of [3.44,7.12]) for (const x of [8.93,9.95]) {
+        box(0.49, 2.95, 0.11, WINDOWS, side*x, h, 1.12, g);
+        for (let k=-1; k<=1; k++) box(0.5, 0.048, 0.06, BRONZE, side*x, h+k*0.68, 1.2, g);
+      }
+      for (let i=0; i<24; ++i) box(0.176, 0.085, 1.45, i%2 ? BRONZE : LIME, side*(8.38+0.174*i), 1.57, 2, g).rotation.x = 0.28;
+    }
+    box(22.42, 0.86, 3.2, STONE, 0, 9.44, 1.62, g);
+    box(22.45, 0.29, 3.31, LIME, 0, 9.91, 1.65, g);
+    label(g, 'L E A R N I N G    C E N T R E', 6.84, 0.59, 0, 9.41, 3.23);
+    box(22.15, 2.74, 1.96, new THREE.MeshStandardMaterial({ color: 0x477f87, metalness: 0.32, roughness: 0.17 }), 0, 11.34, 1.99, g);
+    for (let i=-13; i<=13; i++) box(0.045, 2.74, 0.06, BRONZE, 0.843*i, 11.34, 3, g);
+    box(22.44, 0.48, 3.31, STONE, 0, 12.94, 1.65, g);
+    label(g, 'XLRI', 3.96, 1.43, 0, 11.38, 3.06, '#397579', '#b1e5e0');
+    box(22.84, 0.16, 1.44, SAND, 0, 13.98, 0.63, g);
+
+    // Each tread has its own ground height, including the return from class.
+    const step = (w, h, z, d) => {
+      box(w, h, d, mat(0x9b958c), 0, h/2, z, g);
+      this.world.addStep(g.matrixWorld, 0, z, w, d+0.002, h);
+    };
+    step(16.5, floor, 1.58, 3.16);
+    for (let i=0; i<12; ++i) {
+      const z = 3.31+i*0.3, y = floor-(i+1)*0.13;
+      step(13.2, y+0.08, z, 0.3);
+      box(13.2, 0.025, 0.05, BRONZE, 0, y+0.048, z+0.145, g);
+    }
+    for (const side of [-1,1]) {
+      const x = 6.55*side;
+      for (let k=0; k<=4; ++k) box(0.052, 1, 0.052, WHITE, x, 2.04-k*0.39, 3.16+k*0.9, g);
+      for (const y of [1.22,1.5,1.78]) box(0.045, 0.048, 3.93, WHITE, x, y, 4.96, g).rotation.x = 0.409;
+      for (const z of [1.58,3.14]) box(0.13, 0.94, 0.13, WHITE, side*8.02, 2.03, z, g);
+      box(1.54, 0.6, 0.14, LIME, 7.32*side, 1.85, 3.1, g);
+      box(1.54, 0.05, 0.08, WHITE, 7.32*side, 2.49, 3.1, g);
+    }
+    box(3.5, 3.08, 0.16, GRANITE, 0, 3.08, 1.37, g);
+    for (const s of [-1,1]) {
+      box(1.61, 2.89, 0.08, GLASS, s*0.834, 3.03, 1.48, g);
+      box(0.04, 0.92, 0.09, BRASS, s*0.14, 2.74, 1.56, g);
+    }
+    solid(this.world, g, 0, 0.67, 22.58, 1.34);
+    const d = g.localToWorld(new THREE.Vector3(0, 0, 1.8)), o = g.localToWorld(new THREE.Vector3(0, 0, 5.6));
+    this.lc2Door = { x: d.x, z: d.z, out: [o.x, o.z, ((Math.PI - g.rotation.y)*180/Math.PI+360)%360] };
+  }
+
   prop(kind, g, x, y, z, ry = 0, solidToo = true) {
     const P = Landmarks.props?.[kind]; if (!P || !g) return null;
     const m = new THREE.Mesh(P.geo, P.mat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; g.add(m);
@@ -607,12 +897,6 @@ export class Landmarks {
       const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.02, 0.3, 5), patch); tail.rotation.x = 1.3; tail.position.set(0, 0.06, -0.25); cat.add(tail);
       cat.position.set(x, 0.51, z); cat.rotation.y = 0.3; this.group.add(cat);
     }
-  }
-
-  lc1Crest() {
-    const [e, n] = this.data.landm.lc1crest;
-    const g = anchor(this.group, e + 0.3, n, 1, 0);
-    const p = plane(2.4, 2.4, new THREE.MeshStandardMaterial({ map: emblemTexture(), roughness: 0.5 }), 0, 6.5, 0.05, g); void p;
   }
 
   pools() {

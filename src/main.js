@@ -656,7 +656,7 @@ function settingsPanel() {
     <div class="row"><b>After rain</b><input type="checkbox" ${settings.wet ? 'checked' : ''} data-set="wet"></div>
     <div class="row"><b>Visual style</b><select data-set="look">${opt('real', 'Cinematic', settings.look)}${opt('subtle', 'Painted', settings.look)}${opt('ink', 'Ink', settings.look)}</select></div>
     <div class="row"><b>Outdoor camera</b><select data-set="framing">${opt('close', 'Close', settings.framing)}${opt('follow', 'Follow', settings.framing)}${opt('wide', 'Wide', settings.framing)}</select></div>
-    <div class="row"><b>Speed zoom and lean</b><input type="checkbox" ${settings.motion ? 'checked' : ''} data-set="motion"></div>
+    <div class="row"><b>Cinematic speed camera</b><input type="checkbox" ${settings.motion ? 'checked' : ''} data-set="motion"></div>
     <div class="row"><b>Dialogue voices · device English voices only</b><input type="checkbox" ${settings.voices ? 'checked' : ''} data-set="voices"></div>
     <div class="row"><b>Volume</b><input type="range" min="0" max="1" step="0.05" value="${settings.volume}" data-set="volume"></div>
     <div class="row"><b>Mouse sensitivity</b><input type="range" min="0.3" max="2.5" step="0.1" value="${settings.sens}" data-set="sens"></div>
@@ -1000,7 +1000,7 @@ function toggleBike() {
     const v = world.vehicles.takeCycle(nearBike[0], nearBike[1], 0.01); if (!v) return;
     const k = new Bike(new THREE.Color(v[3]).getHex()); k.root.position.set(v[0], 0, v[1]); k.root.rotation.y = v[2] + Math.PI / 2; scene.add(k.root); bikes.push(k); nearBike = k;
   }
-  if (nearBike) { player.mount(nearBike); nearBike = null; cam.dist = 5.2; hud.prompt(`<kbd>${IS_TOUCH ? 'OFF' : 'F'}</kbd> get off`); setTimeout(() => { if (player.bike) hud.prompt(null); }, 2500); }
+  if (nearBike) { player.mount(nearBike); nearBike = null; cam.dist = 5.2; cam.idle = 1; hud.prompt(`<kbd>${IS_TOUCH ? 'OFF' : 'F'}</kbd> get off`); setTimeout(() => { if (player.bike) hud.prompt(null); }, 2500); }
 }
 
 // ---------------- input ----------------
@@ -1147,7 +1147,7 @@ function step(dt) {
     if (IS_TOUCH && (touch.mx || touch.my)) { fx = -touch.my; sx = touch.mx; }
     if (botInput.fx || botInput.sx) { fx = botInput.fx; sx = botInput.sx; }
   }
-  const [cfx, cfz] = cam.forward(); const rx = -cfz, rz = cfx;
+  const [cfx, cfz] = cam.movement(fx, sx, player.bike); const rx = -cfz, rz = cfx;
   const input = {
     mx: cfx * fx + rx * sx, mz: cfz * fx + rz * sx,
     throttle: fx, steer: sx,

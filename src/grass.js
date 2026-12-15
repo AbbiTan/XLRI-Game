@@ -7,6 +7,7 @@
 //  - travelling gusts bend the field; two rings: dense near blades, sparse wide clumps further out
 import * as THREE from 'three';
 import * as TX from './textures.js';
+import paving from './data/paving.json';
 import { treeUniforms } from './trees.js';
 
 const X0 = -460, Z0 = -680, MW = 920, MH = 1360, RES = 0.5; // mask covers the whole map at 0.5 m
@@ -20,8 +21,19 @@ function buildMask(world) {
   g.fillStyle = 'rgb(255,0,0)'; g.fillRect(0, 0, c.width, c.height);            // R: grass may grow; G=0: rough ground
   g.fillStyle = 'rgb(255,255,0)';                                                // maintained lawns
   for (const a of world.areaPolys) if (!a.court) { poly(a.xz); g.fill(); }
+  g.fillRect(...P(18.5, 176), 28 / RES, 14 / RES); // library lawn
   g.fillStyle = g.strokeStyle = 'rgb(0,0,0)';                                    // no grass here
   for (const a of world.areaPolys) if (a.court) { poly(a.xz); g.fill(); }
+  // Clear even the flared corners outside the centreline stroke.
+  for (const rings of paving.roads) {
+    g.beginPath();
+    for (const ring of rings) {
+      ring.forEach(([x, z], i) => i ? g.lineTo(...P(x,z)) : g.moveTo(...P(x,z)));
+      g.closePath();
+    }
+    g.fill('evenodd');
+  }
+  for (const footprint of world.paved || []) { poly(footprint); g.fill(); }
   for (const r of world.roadLines) line(r.xz, r.w + (r.kind === 'road' ? 0.9 : 0.4));
   for (const b of world.buildings) { poly(b.xz); g.fill(); g.lineWidth = 0.6 / RES; g.stroke(); }
   if (world.boundary) { line([...world.boundary, world.boundary[0]], 0.9); }

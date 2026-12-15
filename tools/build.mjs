@@ -1,3 +1,4 @@
+import './paving.mjs';
 // Bundles src/main.js into dist/game.js (a single classic script, so the game
 // runs from any static host, or from a local web server, with no install).
 import * as esbuild from 'esbuild';

@@ -1,6 +1,7 @@
 // Builds the campus from the user's campus model data (src/data/campus.json).
 // Campus coordinates are [E, N] metres; world is x = E, z = -N, y up.
 import * as THREE from 'three';
+import paving from './data/paving.json';
 import { Forest, treeUniforms } from './trees.js';
 import { Flora } from './flora.js';
 import { Vehicles } from './vehicles.js';
@@ -29,8 +30,8 @@ const STYLE = {
 // Buildings that get a name plate on the side facing the nearest road.
 const SIGNS = {
   enright: 'FR. ENRIGHT RESIDENCE', mother_teresa: 'MOTHER TERESA RESIDENCE', st_thomas: 'ST. THOMAS RESIDENCE',
-  lc1: 'LEARNING CENTER', admin: 'XLRI ADMINISTRATIVE BLOCK',
-  library_east_traced: 'SIR JEHANGIR GHANDY LIBRARY', ic: 'INTERNATIONAL CENTRE',
+  admin: 'XLRI ADMINISTRATIVE BLOCK',
+  ic: 'INTERNATIONAL CENTRE',
   new_hostel: 'FR. ABRAHAM RESIDENCE', fr_tome: 'FR. TOME JESUIT RESIDENCE', mdp_road_wing: 'M D P  RECEPTION',
   xceed: 'CENTRE FOR SMALL ENTERPRISES', gymnasium: 'S.C. SARKAR GYMNASIUM', infirmary: 'INFIRMARY',
   nilima: 'NILIMA ACHARJEE RESIDENCE', guidera: 'FR. GUIDERA RESIDENCE', bishu: 'BISHU CANTEEN', jampot: 'CAFE JAMPOT',
@@ -277,12 +278,13 @@ export class World {
 
   // ---------- roads, paths, kerbs ----------
   buildRoads() {
-    const roads = this.data.roads.map((r) => ({ ...r, xz: r.pts.map(([e, n]) => W(e, n)), kind: 'road' }));
+    const roads = this.data.roads.map((r, i) => ({ ...r, xz: paving.lines[i], kind: 'road' }));
     const paths = this.data.paths.map((r) => ({ ...r, xz: r.pts.map(([e, n]) => W(e, n)), kind: 'path' }));
     this.roadLines = [...roads, ...paths];
-    const rg = [], pg = [];
-    roads.forEach((r, i) => rg.push(ribbon(r.xz, r.w, 0.04 + i * 0.0012, 4)));
-    paths.forEach((r, i) => pg.push(ribbon(r.xz, r.w, 0.07 + i * 0.001, 2.2)));
+    // The two surfaces share a boundary. Paths are cut out at the asphalt
+    // perimeter rather than stacked on top at slightly different heights.
+    const rg = paving.roads.map(([outer, ...holes]) => flatPoly(outer, 0.06, holes));
+    const pg = paving.paths.map(([outer, ...holes]) => flatPoly(outer, 0.06, holes, 2.2));
     const asphalt = new THREE.MeshStandardMaterial({ color: 0xffffff, map: TX.photo('Asphalt012_Color'), normalMap: TX.photo('Asphalt012_NormalGL', { srgb: false }), roughnessMap: TX.photo('Asphalt012_Roughness', { srgb: false }), roughness: 1 });
     asphalt.color.setRGB(2.1, 2.18, 2.28);
     this.wetness = { value: 0 };
@@ -293,21 +295,28 @@ export class World {
 
     // kerbs (black/white stones) along road edges, removed where another road crosses
     const kerbGeo = [];
-    roads.forEach((r, ri) => {
-      for (const side of [-1, 1]) {
-        let run = [];
-        const flush = () => { if (run.length > 1) kerbGeo.push(kerbStrip(run)); run = []; };
-        for (let s = 0; s < r.xz.length - 1; s++) {
-          const [ax, az] = r.xz[s], [bx, bz] = r.xz[s + 1];
-          const L = Math.hypot(bx - ax, bz - az), nx = -(bz - az) / L, nz = (bx - ax) / L;
-          for (let d = 0; d <= L; d += 1) {
-            const x = ax + ((bx - ax) * d) / L + nx * side * (r.w / 2 + 0.12), z = az + ((bz - az) * d) / L + nz * side * (r.w / 2 + 0.12);
-            if (this.onRoad(x, z, ri, 0.4) || KERB_GAPS.some(([ge, gn, gr]) => Math.hypot(x - ge, z + gn) < gr)) flush(); else run.push([x, z]);
-          }
+    // Follow the same curved outlines through intersections. Leave open ends
+    // at driveways and footpaths. Clipper orients holes in reverse.
+    for (const ring of paving.roads.flat()) {
+      let run = [];
+      const flush = () => { if (run.length > 1) kerbGeo.push(kerbStrip(run)); run = []; };
+      ring.forEach(([ax, az], i) => {
+        const [bx, bz] = ring[(i + 1) % ring.length];
+        const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz);
+        const n = Math.ceil(len);
+        for (let k = 0; k < n; k++) {
+          const x = ax + dx * k / n + dz * 0.1 / len, z = az + dz * k / n - dx * 0.1 / len;
+          const crossing = paths.some(r => r.xz.some((b, j) => j && distSeg(x, z, r.xz[j-1], b) < r.w / 2 + 0.2));
+          if (crossing || KERB_GAPS.some(([e, north, radius]) => Math.hypot(x-e, z+north) < radius)) flush();
+          else run.push([x, z]);
         }
-        flush();
+      });
+      if (run.length) {
+        const [x, z] = ring[0];
+        if (Math.hypot(run.at(-1)[0]-x, run.at(-1)[1]-z) < 1.1) run.push([x,z]);
       }
-    });
+      flush();
+    }
     const km = new THREE.MeshStandardMaterial({ map: TX.kerbTexture(), roughness: 0.8 });
     if (kerbGeo.length) { const k = new THREE.Mesh(mergeGeometries(kerbGeo), km); k.castShadow = false; k.receiveShadow = true; this.group.add(k); }
 
@@ -615,6 +624,13 @@ export class World {
     }
     this.treeCount = shade.length + palm.length + narrow.length;
     // real trees (src/trees.js): neem-like, mango-like and eucalyptus-like, with LOD + impostors
+    // Parallel avenues frame the open sightline from XL to the jali arcade.
+    for (let i = 0; i < 6; i++) {
+      const x = 21+i*5;
+      palm.push([x, 177.1-i*0.1, 12.5+Math.sin(i), 3], [x, 189.1-i*0.5, 13+Math.cos(i), 3]);
+    }
+    for (let i = 0; i < 6; i++) palm.push([-35+i*3.7, 283.5-i*0.5, 3.9+0.4*Math.sin(i), 1.6]);
+    shade.push([-105, 301.8, 7.2, 3.25], [-49, 262.5, 15, 7], [-50, 280, 17, 8]);
     this.treeSpots = [...shade, ...palm, ...narrow];   // for the leaf litter in the ground blend map
     this.forest = new Forest(this.scene, this.q); this.forest.prepare();
     this.sun.shadow.camera.layers.enable(1); // shadow-only proxies (near trees) live on layer 1
@@ -636,7 +652,7 @@ export class World {
     // things a hedge or bush must not grow through: parked vehicles, lamp posts, people standing about
     const taken = [...this.data.cars.map(([e, n]) => [e, n, 3]), ...this.data.twow.map(([e, n]) => [e, n, 1.4]), ...this.data.cyc.map(([e, n]) => [e, n, 1.3]),
       ...this.data.lamps.map(([, e, n]) => [e, n, 0.9]), ...npcSpots.map(([e, n]) => [e, n, 2.5])].map(([e, n, rr]) => [...W(e, n), rr]);
-    const free = (x, z) => !taken.some(([tx, tz, rr]) => Math.abs(tx - x) < rr && Math.abs(tz - z) < rr && Math.hypot(tx - x, tz - z) < rr);
+    const free = (x, z) => !this.inClear(x, z) && !taken.some(([tx, tz, rr]) => Math.abs(tx - x) < rr && Math.abs(tz - z) < rr && Math.hypot(tx - x, tz - z) < rr);
     const gate = W(GATES[0][0], GATES[0][1]);
     const fromGate = (x, z) => Math.hypot(x - gate[0], z - gate[1]);
     const lawnOK = (x, z, road, m = 1.2) => free(x, z) && this.insideCampus(x, z, 1.2) && !this.nearOtherRoad(x, z, m, road) && !this.inBuilding(x, z, 2.2) && !this.inCourt(x, z) && !this.inClear(x, z)
@@ -719,6 +735,13 @@ export class World {
     for (const [x, z, y] of this.potSpots || []) F.place('bush', x, z, { rotY: r() * 6.28, s: 0.62, sy: 0.7, y });
     // Marigolds flanking the approach to the Circuit House Gate.
     for (const x of [17.8, 27.6]) F.bed(x, 318.5, 1.46, 5.2, 1.22);
+    for (const [x, z, rotY] of this.signHedge || []) F.place('hedge', x, z, { rotY, s: 0.64, sy: 0.76 });
+    for (const bed of this.flowerBeds || []) F.bed(...bed);
+    F.bed(-40.25, 272.35, 1.23, 3.85, 1.56);
+    for (let k = 0; k < 9; k++) {
+      const a = k*2*Math.PI/9;
+      F.place(k%3 ? 'bush' : 'bouga', -105+1.45*Math.cos(a), 301.8+1.45*Math.sin(a), { y: 0.28, rotY: a, s: 0.69, sy: 0.82 });
+    }
     F.build();
   }
 
@@ -731,6 +754,10 @@ export class World {
   }
   // open spaces kept free of big trees (landmark fronts)
   inClear(x, z, palm = false) {
+    if (x > 10 && x < 59 && z > 168 && z < 194) return true;
+    if (x > -3 && x < 6 && z > 179 && z < 199) return true;
+    if (x > -51 && x < -13 && z > 260 && z < 284) return true;
+    if (x > -110 && x < -99 && z > 300 && z < 310) return true;
     for (const [e, n, r, all] of CLEAR) if ((!palm || all) && Math.hypot(x - e, z + n) < r) return true;
     return false;
   }
@@ -747,14 +774,15 @@ export class World {
   addPalms(list) {
     if (!list.length) return;
     const fronds = palmCrownGeometry();
-    const trunk = new THREE.CylinderGeometry(0.16, 0.24, 1, 7, 4); trunk.translate(0, 0.5, 0);
+    const trunk = new THREE.CylinderGeometry(0.19, 0.31, 1, 9, 4); trunk.translate(0, 0.5, 0);
     const mF = new THREE.MeshStandardMaterial({ map: TX.frondTexture(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.9 });
     const mT = new THREE.MeshStandardMaterial({ color: 0x9c9183, roughness: 1, map: TX.barkTexture() });
     const iF = new THREE.InstancedMesh(fronds, mF, list.length), iT = new THREE.InstancedMesh(trunk, mT, list.length);
     const o = new THREE.Object3D();
     list.forEach(([x, z, h], i) => {
-      o.position.set(x, 0, z); o.rotation.set(R(-0.04, 0.04), R(0, 6.28), R(-0.04, 0.04)); o.scale.set(1, h, 1); o.updateMatrix(); iT.setMatrixAt(i, o.matrix);
-      o.position.set(x, h, z); o.scale.setScalar(h / 13); o.updateMatrix(); iF.setMatrixAt(i, o.matrix);
+      o.position.set(x, 0, z); o.rotation.set(R(-0.04, 0.04), R(0, 6.28), R(-0.04, 0.04)); const taper = Math.min(1, h / 9);
+      o.scale.set(taper, h, taper); o.updateMatrix(); iT.setMatrixAt(i, o.matrix);
+      o.position.set(0, 1, 0).applyMatrix4(o.matrix); o.scale.setScalar(Math.max(0.49, h / 13)); o.updateMatrix(); iF.setMatrixAt(i, o.matrix);
     });
     iF.castShadow = iT.castShadow = true; this.group.add(iF, iT);
   }
@@ -805,13 +833,14 @@ export class World {
     // benches
     const bench = mergeGeometries([boxAt(1.8, 0.08, 0.45, 0, 0.45, 0), boxAt(1.8, 0.4, 0.06, 0, 0.75, -0.2), boxAt(0.08, 0.45, 0.4, -0.8, 0.22, 0), boxAt(0.08, 0.45, 0.4, 0.8, 0.22, 0)]);
     const mB = new THREE.MeshStandardMaterial({ color: 0x2f6a45, roughness: 0.7 });
-    const B = this.data.landm.benches || [];
+    // JLT has its own slatted benches and covered seating in Landmarks.
+    const B = (this.data.landm.benches || []).filter(([e, n]) => !(e < 0 && n < -260 && n >= -290));
     const ib = new THREE.InstancedMesh(bench, mB, B.length);
     B.forEach(([e, n], i) => { o.position.set(...[e, 0, -n]); o.rotation.set(0, Math.PI / 2, 0); o.updateMatrix(); ib.setMatrixAt(i, o.matrix); });
     ib.castShadow = true; this.group.add(ib);
 
     // green steel gazebos / pergolas
-    for (const [e, n] of this.data.landm.gazebos || []) this.group.add(gazebo(e, n));
+    for (const [e, n] of this.data.landm.gazebos || []) if (e !== -38 || n !== -262) this.group.add(gazebo(e, n));
   }
 
   // ---------- parked vehicles ----------
@@ -980,9 +1009,10 @@ function kerbStrip(pts) {
   return mergeGeometries(geos);
 }
 
-function flatPoly(xz, y) {
-  const contour = xz.map(([x, z]) => new THREE.Vector2(x, z));
-  const faces = THREE.ShapeUtils.triangulateShape(contour, []);
+function flatPoly(outer, y, holes = [], tile = 4) {
+  const vectors = ring => ring.map(([x, z]) => new THREE.Vector2(x, z));
+  const faces = THREE.ShapeUtils.triangulateShape(vectors(outer), holes.map(vectors));
+  const xz = outer.concat(...holes);
   const pos = [], idx = [];
   xz.forEach(([x, z]) => pos.push(x, y, z));
   for (const [a, b, c] of faces) {
@@ -990,7 +1020,7 @@ function flatPoly(xz, y) {
     if (uz * vx - ux * vz < 0) idx.push(a, c, b); else idx.push(a, b, c);
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
-  g.computeVertexNormals(); worldUV(g, 4);
+  g.computeVertexNormals(); worldUV(g, tile);
   return g.toNonIndexed();
 }
 
@@ -1029,7 +1059,7 @@ function palmCrownGeometry() {
     const g = new THREE.PlaneGeometry(1.1, 4.2, 1, 6); g.translate(0, 2.1, 0);
     const p = g.attributes.position;
     for (let k = 0; k < p.count; k++) { const y = p.getY(k); p.setZ(k, -0.09 * y * y); }
-    g.rotateX(-R(0.2, 0.9)); g.rotateY((i / 13) * Math.PI * 2 + R(-0.2, 0.2));
+    g.rotateX(-R(0.4, 1.1) - (i % 3) * 0.29); g.rotateY((i / 13) * Math.PI * 2 + R(-0.2, 0.2));
     g.computeVertexNormals(); geos.push(g);
   }
   return mergeGeometries(geos);

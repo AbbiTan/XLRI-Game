@@ -13,7 +13,8 @@ export class ChaseCam {
     this.pivot = new THREE.Vector3();
     this.direction = new THREE.Vector3();
     this.endpoint = new THREE.Vector3();
-    this.roll = 0;
+    this.runBlend = 0;
+    this.steerYaw = null;
     this.motion = 1;
     this.framing = 'follow';
     this.shake = 0; this.cine = null;
@@ -23,15 +24,28 @@ export class ChaseCam {
     if (this.cine?.free) { // seated: turn the view from where the camera sits
       const c = this.cine; c.dyaw = (c.dyaw || 0) - dx * this.sens; c.dpitch = THREE.MathUtils.clamp((c.dpitch || 0) - (this.invertY ? -dy : dy) * this.sens, -1.1, 1.2); return;
     }
+    if (!dx && !dy) return;
+    this.steerYaw = null;
     this.yaw -= dx * this.sens; this.pitch += (this.invertY ? -dy : dy) * this.sens;
     this.pitch = THREE.MathUtils.clamp(this.pitch, -0.55, 1.15);
     this.idle = 0;
   }
 
-  snapBehind(player) { this.yaw = player.heading + Math.PI; this.pitch = 0.115; this.roll = 0; this.target.set(player.pos.x, player.y + 1.45, player.pos.z); this.curDist = this.dist; this.idle = 10; }
+  snapBehind(player) { this.yaw = player.heading + Math.PI; this.pitch = 0.115; this.steerYaw = null; this.runBlend = 0; this.target.set(player.pos.x, player.y + 1.45, player.pos.z); this.curDist = this.dist; this.idle = 10; }
 
   // the camera's forward direction on the ground, for movement input
   forward() { return [-Math.sin(this.yaw), -Math.cos(this.yaw)]; }
+
+  // A held direction stays on its original compass bearing while the view
+  // catches up. Feeding the camera's own rotation back into A/D causes orbits.
+  movement(fx, sx, riding) {
+    if (riding || this.cine || Math.hypot(fx, sx) <= 0.08) {
+      this.steerYaw = null;
+      return this.forward();
+    }
+    if (this.steerYaw == null || Math.abs(sx) < 0.06 && fx > 0) this.steerYaw = this.yaw;
+    return [-Math.sin(this.steerYaw), -Math.cos(this.steerYaw)];
+  }
 
   update(dt, player) {
     if (this.cine) { // scripted shot: glide to a fixed position, look at a point
@@ -55,23 +69,23 @@ export class ChaseCam {
     const damp = THREE.MathUtils.damp;
     this.idle += dt;
 
-    // Leave the stick and mouse in charge while looking around. On foot,
-    // strafing or backing up should never pull the camera into a spiral.
-    if (this.idle > (riding ? 0.65 : 1.7) && player.speed > 0.6) {
+    // Mouse and touch get priority. Use shortest-arc yaw even on a U-turn.
+    // Finish settling as the rider coasts to a stop or mounts a parked bike.
+    if (this.idle > 0.38 && !player.seat && !player.locked && (riding || speed > 0.12)) {
       const delta = player.heading + Math.PI - this.yaw;
       const turn = Math.atan2(Math.sin(delta), Math.cos(delta));
-      if (riding || Math.abs(turn) < 1.15) {
-        const follow = riding ? 3.7 : 1.65;
-        this.yaw += turn * (1 - Math.exp(-follow * Math.min(1, speed / 3) * dt));
-      }
-      this.pitch = damp(this.pitch, riding ? 0.195 : 0.115, 1.7, dt);
+      const follow = riding ? 9 : 5.4;
+      this.yaw += turn * (1 - Math.exp(-follow * dt));
+      this.pitch = damp(this.pitch, riding ? 0.195 : 0.115, 2, dt);
     }
 
     const close = this.framing === 'close';
     const wide = this.framing === 'wide';
     const indoors = this.col !== this.world.col;
+    // Gradually move in from the walking shoulder when breaking into a run.
+    this.runBlend = damp(this.runBlend, !riding && !indoors ? pace * this.motion : 0, 4, dt);
     const base = indoors ? this.dist : this.dist * (close ? 0.62 : wide ? 1.18 : 0.84);
-    const wantDist = base + pace * (riding ? 0.8 : 0.45) * this.motion;
+    const wantDist = base + pace * (riding ? 0.8 : 0.48) * this.motion;
     const desiredFov = (indoors ? 62 : wide ? 62 : 54) + pace * (riding ? 13 : 7) * this.motion;
     this.cam.fov = damp(this.cam.fov, desiredFov, 4.2, dt);
     this.cam.near = 0.12;
@@ -86,7 +100,7 @@ export class ChaseCam {
 
     // Move the shoulder clear of the wall before sweeping both edges of the lens.
     const right = this.right.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
-    const shoulder = riding ? 0.72 : indoors ? 0.29 : wide ? 0.34 : 0.53;
+    const shoulder = riding ? 0 : indoors ? 0.29 : (wide ? 0.34 : 0.53) * (1 - 0.8 * this.runBlend);
     const end = this.endpoint.copy(this.target).addScaledVector(right, shoulder + 0.16);
     const space = this.col.firstHit(this.target.x, this.target.z, end.x, end.z);
     const limit = Math.max(0, space * (shoulder + 0.16) - 0.16);
@@ -113,7 +127,5 @@ export class ChaseCam {
       this.cam.position.y += Math.sin(performance.now() * 0.05) * 0.01 * this.motion;
     }
     this.cam.lookAt(pivot.x, pivot.y + 0.045, pivot.z);
-    this.roll = damp(this.roll, riding ? -player.lean * 0.19 * this.motion : 0, 5, dt);
-    this.cam.rotateZ(this.roll);
   }
 }
