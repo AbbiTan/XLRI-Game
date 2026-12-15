@@ -219,8 +219,9 @@ export class HostelRoom {
     this.speakerRing.emissiveIntensity = m === 'party' ? 3 : 0.6;
     // Abhinav: on the bed beside her seat, or dancing in the middle
     const a = this.abhinav; a.root.visible = night;
-    if (m === 'chill') { a.root.position.set(-1.12, 0.08, -1.72); a.root.rotation.y = Math.PI / 2; a.play('SitIdle', { fade: 0 }); }
+    if (m === 'chill') { a.root.position.set(-1.12, 0.08, -1.72); a.seatLift = .08; a.root.rotation.y = Math.PI / 2; a.play('SitIdle', { fade: 0 }); }
     if (m === 'party') { a.root.position.set(0.35, 0, 1.15); a.root.rotation.y = -Math.PI / 2; a.play('Dance', { fade: 0, speed: 1.05 }); }
+    this.smoke.clear(); this.puffN = 0;
     this.abhSmoke.setVisible(m === 'chill');
     // seats: her own room's, the bed beside Abhinav for the night in, none at the party
     this.seats = m === 'solo' ? BASE_SEATS() : m === 'chill' ? [{ x: -1.12, y: 0, z: -0.98, heading: Math.PI / 2, hip: 0.53, clip: 'SitIdle', label: 'sit beside Abhinav and watch', scene: 'chill', aisle: { x: -0.5, z: -0.9 }, taken: false }] : [];
@@ -232,7 +233,7 @@ export class HostelRoom {
   // (both reach to a point between them, it changes hands halfway). With her away or on her phone he keeps it.
   shareSmoke(dt, player, share) {
     const A = this.abhSmoke;
-    if (share && !this.reetSmoke) { this.reetSmoke = new Smoker(player.char, this.scene, this.smoke, { every: 6, side: 'Left', up: 0.06, fwd: 0.14 }); this.reetSmoke.setVisible(false); }
+    if (share && !this.reetSmoke) { this.reetSmoke = new Smoker(player.char, this.scene, this.smoke, { every: 6, side: 'Left' }); this.reetSmoke.setVisible(false); }
     const R = this.reetSmoke, hA = this.abhinav.root.rotation.y, hR = player?.heading ?? 0;
     if (!share) {
       if (this.holder === 'r' || this.pass) { this.pass = null; this.holder = 'a'; A.setVisible(true); A.t = -1; }
@@ -253,7 +254,7 @@ export class HostelRoom {
     const wG = u < 0.65 ? ss(u, 0, 0.35) : 1 - ss(u, 0.65, 0.95), wR = u < 0.7 ? ss(u, 0.15, 0.45) : 1 - ss(u, 0.7, 1);
     const pa = this.abhinav.root.position, pr = player.root.position;
     const mid = this.passMid ||= new THREE.Vector3(); mid.set((pa.x + pr.x) / 2 + Math.sin(hA) * 0.3, 0.82, (pa.z + pr.z) / 2 + Math.cos(hA) * 0.3);
-    if (u >= 0.5 && G.cig.visible) { G.cig.visible = false; Rc.setVisible(true); Rc.t = -1.2; }   // changes hands
+    if (u >= 0.5 && G.cig.visible) { G.setVisible(false); Rc.setVisible(true); Rc.t = -1.2; }   // changes hands
     G.reach(dt, G === A ? hA : hR, mid, wG); Rc.reach(dt, Rc === A ? hA : hR, mid, wR);
     if (u >= 1) { G.setVisible(false); this.holder = p.from === 'a' ? 'r' : 'a'; this.pass = null; this.puffN = 2 + (Math.random() < 0.5 ? 1 : 0); }
   }
@@ -300,14 +301,21 @@ export class HostelRoom {
       const seated = player?.seat?.scene === 'chill';
       // seated, she watches the screen (unless she is on her phone)
       if (seated && !player.phoneOn) { player.lookTarget = this.screenPos; this.looking = true; } else if (this.looking) { if (player.lookTarget === this.screenPos) player.lookTarget = null; this.looking = false; }
-      this.shareSmoke(dt, player, seated && !player.phoneOn);
+
     }
     if (this.mode === 'party') {
       const beat = Math.max(0, Math.cos(this.t * Math.PI * 2 * 2)) ** 8;   // 120 bpm
       this.lights.update(dt, beat); this.speakerRing.emissiveIntensity = 2 + beat * 4;
       for (const f of this.friends) f.update(dt);
     }
-    this.smoke.update(dt, this.t);
     return null;
+  }
+
+  afterPose(dt, player) {
+    if (this.mode !== 'chill') return;
+    const ready = player.seat?.scene === 'chill' && player.char.currentName.startsWith('Sit') &&
+      player.char.currentName !== 'SitDown' && !player.phoneOn && !player.phoneW;
+    this.shareSmoke(dt, player, ready);
+    this.smoke.update(dt);
   }
 }

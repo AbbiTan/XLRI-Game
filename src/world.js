@@ -872,14 +872,16 @@ function roadSurface(mat, wetness) {
       vec3 detail = texture2D(map, mat2(0.39, -0.28, 0.28, 0.39) * p).rgb * diffuse;
       vec3 stone = mix(diffuseColor.rgb, detail, smoothstep(0.40, 0.64, large) * 0.68);
       float lum = dot(stone, vec3(0.3, 0.59, 0.11));
-      float asphalt = 0.67 + 0.45 * large + 0.22 * small;
-      float puddle = uWetness * smoothstep(0.475, 0.575, large * 0.66 + small * 0.34 - lum * 0.1);
-      diffuseColor.rgb = mix(stone, vec3(lum) * vec3(0.94, 0.99, 1.06), 0.86)
-        * asphalt * (1.0 - uWetness * 0.16 - puddle * 0.52);
+      // Preserve fine aggregate under the broad tar variation.
+      float grain = texture2D(uMacro, p * 1.7).r - .5;
+      float asphalt = .71 + .39 * large + .19 * small + grain * .28;
+      float puddle = uWetness * smoothstep(.546, .646, large * .66 + small * .34 - lum * .1 - grain * .08);
+      diffuseColor.rgb = mix(stone, vec3(lum) * vec3(.99, .98, .97), .68)
+        * asphalt * (1.0 - uWetness * .10 - puddle * .29);
     `).replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-      roughnessFactor = mix(clamp(roughnessFactor, 0.62, 0.92), 0.16, puddle);
+      roughnessFactor = mix(clamp(.68 + .26 * roughnessFactor + .11 * grain, .8, .98), .41, puddle);
     `).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-      normal = normalize(mix(normal, nonPerturbedNormal, 0.9 * puddle));
+      normal = normalize(mix(normal, nonPerturbedNormal, .57 * puddle));
     `).replace('#include <opaque_fragment>', `#include <opaque_fragment>
       // The opaque HDR buffer's spare alpha channel marks reflective asphalt.
       gl_FragColor.a = 1.0 - puddle;

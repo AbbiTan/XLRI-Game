@@ -51,7 +51,7 @@ const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem('xlri.' + k)) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem('xlri.' + k, JSON.stringify(v)); } catch { /* private mode */ } },
 };
-const settings = Object.assign({ quality: IS_TOUCH ? 'low' : 'medium', volume: 0.7, sens: 1, invertY: false, night: false, sunset: false, wet: true,
+const settings = Object.assign({ quality: IS_TOUCH ? 'low' : 'medium', volume: 0.7, sens: 1, invertY: false, night: false, sunset: false, wet: false, voices: false,
   look: 'real', framing: 'follow', motion: !matchMedia('(prefers-reduced-motion: reduce)').matches }, store.get('settings', {}));
 if (Q.get('q')) settings.quality = Q.get('q');
 // Save format. v2 adds quest state (flags and counters for objectives) next to chapter progress.
@@ -159,7 +159,7 @@ async function load() {
   world.applyReflections(); // landmarks and vehicles exist now
   player = new Player(scene, world);
   side = new Sidekick(scene, {
-    groundAt: (x, z) => world.stepAt(x, z), sitClipHip: CLIP_HIP.SitIdle,
+    groundAt: (x, z) => world.stepAt(x, z),
     seatNear: campusSeatNear,
   });
   bikes = PARKED.map(([e, n, b], i) => { const k = new Bike([0x1d1f24, 0x7a1f24, 0x1f3a5f, 0x2d4a2b, 0x1d1f24][i % 5]); const [x, z] = W(e, n); k.root.position.set(x, 0, z); k.root.rotation.y = Math.PI - b * Math.PI / 180; scene.add(k.root); return k; });
@@ -201,6 +201,7 @@ function show(id, on) { $(id).classList.toggle('hidden', !on); }
 function fade(on) { $('fade').classList.toggle('on', on); return new Promise((r) => setTimeout(r, 480)); }
 
 function resetOutdoorActivity() {
+  cancelTypedTalk();
   if (trial.course) trial.stop();
   if (player.seat) standUp(true);
   if (player.bike) player.dismount(scene);
@@ -453,9 +454,9 @@ async function proposal(st) {
   cam.cine = { pos: new THREE.Vector3(mx + rx * 2.7, 1.45, mz + rz * 2.7), at: new THREE.Vector3(mx, 1.3, mz), k: 2.2 };
   player.char.play('Idle', { fade: 0.3 });
   if (st.dialogue) await dialogue(st.dialogue, side);
-  hud.subtitle('Abhinav', 'Reet… will you be my girlfriend?'); audio.talk();
+  showLine('Abhinav', 'Reet… will you be my girlfriend?', 3.6, side.c);
   await chooseYes();
-  hud.subtitle(null);
+  showLine(null);
   audio.complete(); effects.celebrate(player.pos); effects.celebrate(side.c.root.position);
   player.lockAnim = true; player.char.play('Jump', { once: true, fade: 0.15 }); side.c.play('Jump', { once: true, fade: 0.15 }); side.anim = '';
   await wait(1100);
@@ -525,14 +526,46 @@ function cutscene(clipName, title, sub) {
   });
 }
 
+// Keep captions, face cues and optional speech on one timeline. The
+// handshake, phone, bicycle and scripted actions own their own gaze.
+let speakerFace = null, partner = null;
+const partnerEye = new THREE.Vector3(), reetEye = new THREE.Vector3();
+function showLine(name, text, duration, actor) {
+  hud.subtitle(name, text);
+  speakerFace?.speak('', 0);
+  audio.stopLine();
+  speakerFace = partner = null;
+  if (!text) return;
+  const reet = name === 'You' || name === 'Reet';
+  if (reet || name === 'Abhinav') {
+    partner = actor || (inside ? hall?.ab || hall?.abhinav || hall?.sideC || hall?.side?.c : side?.active && side.c);
+    if (!partner?.face || !partner.root.visible) partner = null;
+  }
+  speakerFace = (reet ? player.char : partner)?.face;
+  const spoken = text.replace(/^\(whispers\)\s*/i, '');
+  const speechTime = Math.min(duration - .15, .42 + spoken.length * .067);
+  speakerFace?.speak(spoken, speechTime);
+  if (settings.voices) audio.talk(name, spoken, spoken !== text);
+}
+function dialogueGaze(dt) {
+  if (!partner || meeting || player.phoneOn || player.bike || player.dancing || !partner.root.visible) return null;
+  partner.face.head.getWorldPosition(partnerEye);
+  player.char.face.head.getWorldPosition(reetEye);
+  if (reetEye.distanceToSquared(partnerEye) > 20) return null;
+  partnerEye.y += .15;
+  reetEye.y += .12;
+  partner.gaze.update(dt, reetEye, .83);
+  return partnerEye;
+}
+
 function dialogue(lines, sNpc) {
   return new Promise((resolve) => {
     let i = -1, timer = null;
     const next = () => {
       clearTimeout(timer); i++;
-      if (i >= lines.length) { clearTimeout(listen); removeEventListener('keydown', onKey); removeEventListener('pointerdown', onPtr); hud.subtitle(null); hud.prompt(null); resolve(); return; }
+      if (i >= lines.length) { clearTimeout(listen); removeEventListener('keydown', onKey); removeEventListener('pointerdown', onPtr); showLine(null); hud.prompt(null); resolve(); return; }
       const [sp, text] = lines[i];
-      hud.subtitle(sp, text); audio.talk();
+      showLine(sp, text, 2.5 + text.length * .045, sNpc?.c);
       if (sNpc) sNpc.c.play(sp === 'You' ? 'Idle' : 'Talk', { fade: 0.3 });
       if (!player.seat) { player.char.play(sp === 'You' ? 'Talk' : 'Idle', { fade: 0.3 }); player.lockAnim = true; }   // seated: keep her pose
       hud.prompt(`<kbd>${IS_TOUCH ? 'TAP' : 'E'}</kbd> continue`);
@@ -570,6 +603,7 @@ function panel(html, ctx = {}) {
       settings.sunset = el.value === 'sunset';
       setNight(el.value === 'night');
     }
+    if (k === 'voices') { settings.voices = el.checked; if (!settings.voices) audio.stopLine(); }
     if (k === 'wet') { settings.wet = el.checked; updateRoads(); }
     if (k === 'look') { settings.look = el.value; post?.setLook(el.value); }
     if (k === 'framing') { settings.framing = cam.framing = el.value; }
@@ -623,6 +657,7 @@ function settingsPanel() {
     <div class="row"><b>Visual style</b><select data-set="look">${opt('real', 'Cinematic', settings.look)}${opt('subtle', 'Painted', settings.look)}${opt('ink', 'Ink', settings.look)}</select></div>
     <div class="row"><b>Outdoor camera</b><select data-set="framing">${opt('close', 'Close', settings.framing)}${opt('follow', 'Follow', settings.framing)}${opt('wide', 'Wide', settings.framing)}</select></div>
     <div class="row"><b>Speed zoom and lean</b><input type="checkbox" ${settings.motion ? 'checked' : ''} data-set="motion"></div>
+    <div class="row"><b>Dialogue voices · device English voices only</b><input type="checkbox" ${settings.voices ? 'checked' : ''} data-set="voices"></div>
     <div class="row"><b>Volume</b><input type="range" min="0" max="1" step="0.05" value="${settings.volume}" data-set="volume"></div>
     <div class="row"><b>Mouse sensitivity</b><input type="range" min="0.3" max="2.5" step="0.1" value="${settings.sens}" data-set="sens"></div>
     <div class="row"><b>Invert look up/down</b><input type="checkbox" ${settings.invertY ? 'checked' : ''} data-set="invertY"></div>
@@ -668,6 +703,7 @@ setInterval(() => { if (coop.connected) coop.onChange(); }, 3000);   // friends'
 
 function pause(on) {
   if (on && game.state === 'play') {
+    audio.stopLine();
     const menu = $('pausemenu');
     menu.querySelector('[data-act=trials]').hidden = !game.free || inside || game.busy || !!trial.course;
     menu.querySelector('[data-act=quit]').hidden = game.busy;
@@ -688,6 +724,7 @@ function openMap(on) {
 // ---------------- Tata Auditorium, inside ----------------
 async function enterHall(door = doors[0]) {
   if (inside || game.busy) return;
+  cancelTypedTalk();
   game.busy = true; player.locked = true; hud.prompt(null); hud.areaTimer = 0; document.getElementById("area")?.classList.remove("show");   // the campus area name does not follow her indoors
   await fade(true);
   if (player.bike) player.dismount(scene);
@@ -721,7 +758,7 @@ async function leaveHall() {
   await fade(true);
   if (player.seat) standUp(true);
   if (player.dancing) stopDance();
-  stopChat(); if (hall.mode && hall.mode !== 'solo') { hall.setMode('solo', player); audio.party?.(false); }
+  cancelTypedTalk(); stopChat(); if (hall.mode && hall.mode !== 'solo') { hall.setMode('solo', player); audio.party?.(false); }
   scene.add(player.root);
   if (side?.indoors) { side.setWorld(scene, { groundAt: (x, z) => world.stepAt(x, z), seatNear: campusSeatNear }); side.aisle = null; side.indoors = false; hall.sidekickIn?.(false); }
   player.col = world.col; player.groundAt = world.stepAt; player.floor = 0; cam.col = world.col; cam.groundAt = world.stepAt; cam.ceilAt = null;
@@ -734,23 +771,20 @@ async function leaveHall() {
   await fade(false);
 }
 // ---------------- sitting (auditorium seats, Bishu benches) ----------------
-// A seat: {x, y, z, heading, hip, clip}. hip is where her hip bone should rest above the seat's floor; each
-// clip has its own hip height, so the root is lifted (or lowered) by the difference.
-// SitDown ends with her hips 0.54 m behind and 0.21 m to the right of where it starts: start there, so she lands on the seat.
-const CLIP_HIP = { SitDown: 0.42, SitIdle: 0.42, SitClap: 0.55, SitTea: 0.57, SitWrite: 0.56, LieRead: 0.04 };
-const lift = (seat, clip) => seat.hip - CLIP_HIP[clip];
-const rot = (h, lx, lz) => [lx * Math.cos(h) + lz * Math.sin(h), -lx * Math.sin(h) + lz * Math.cos(h)]; // her local (x left, z forward) -> world
+// Seat hip heights are measured from each room's local floor.
+const seatProps = { SitTea: 'chai', SitWrite: 'notes' };
+const lift = seat => seat.hip - (seat.clip === 'LieRead' ? .04 : player.char.seatHeight);
 let seatAnim = null; // the sit-down / stand-up sequence, advanced by step() on simulation time
 async function sitDown(seat) {
   game.busy = true; player.locked = true; player.lockAnim = true; hud.prompt(null);
   await fade(true);
   seat.taken = true; player.seat = seat; player.heading = seat.heading; player.seatLift = 0;
   if (seat.direct) { // lying down: cut straight to the pose behind the fade
-    player.pos.set(seat.x, 0, seat.z); player.char.play(seat.clip, { fade: 0 }); player.seatLift = lift(seat, seat.clip); player.holdProp(seat.prop);
+    player.pos.set(seat.x, 0, seat.z); player.char.play(seat.clip, { fade: 0 }); player.seatLift = lift(seat); player.holdProp(seat.prop);
     seatAnim = null; game.busy = false;
     setTimeout(() => { if (player.seat) { hud.prompt(`<kbd>E</kbd> get up`); setTimeout(() => { if (player.seat && !game.busy) hud.prompt(null); }, 3000); } }, 500);
   } else {
-    const [ox, oz] = rot(seat.heading, -0.21, -0.54); player.pos.set(seat.x - ox, 0, seat.z - oz);
+    player.pos.set(seat.x, 0, seat.z);
     const a = player.char.play('SitDown', { once: true, fade: 0.05 });
     seatAnim = { mode: 'down', t: 0, dur: a ? a.getClip().duration : 2, seat };
   }
@@ -763,11 +797,14 @@ function benchView(seat) { // over her right shoulder, across the table
 }
 function standUp(instant = false) {
   const seat = player.seat; if (!seat) return;
+  cancelTypedTalk();
+  if (chat?.seat === seat) stopChat();
+  player.setPhone(false); player.phoneW = 0; player.phoneLook = false; cam.prePhone = null; player.lookTarget = null;
   if (instant) { seatAnim = null; return seatDone(seat); }
   game.busy = true; hud.prompt(null);
-  if (!seat.direct) player.char.play('StandUp', { once: true, fade: 0.2 });
-  player.phoneOn = false; player.phoneW = 0; cam.prePhone = null; player.holdProp(null); if (player.phoneLook) { player.lookTarget = null; player.phoneLook = false; }
-  seatAnim = { mode: 'up', t: seat.direct ? 0.6 : 0, seat, from: seat.direct ? 0 : player.seatLift };
+  if (!seat.direct) player.char.play('StandUp', { once: true, fade: 0.2, speed: 1.55 });
+  player.holdProp(null);
+  seatAnim = { mode: 'up', t: seat.direct ? 0.78 : 0, seat, from: seat.direct ? 0 : player.seatLift };
 }
 function seatDone(seat) {
   seat.taken = false; player.seat = null; player.seatLift = 0; player.holdProp(null); player.lockAnim = false; player.locked = false;
@@ -778,23 +815,22 @@ function seatDone(seat) {
 function updateSeat(dt) {
   const s = seatAnim; if (!s) return; s.t += dt;
   if (s.mode === 'down') {
-    player.seatLift = lift(s.seat, 'SitDown') * THREE.MathUtils.smoothstep(s.t / s.dur, 0.4, 1);
+    player.seatLift = lift(s.seat) * THREE.MathUtils.smoothstep(s.t / s.dur, 0.4, 1);
     if (s.t >= s.dur) {
-      seatAnim = { mode: 'settle', t: 0, seat: s.seat, from: player.seatLift };
-      const [ox, oz] = rot(s.seat.heading, 0, -0.01); player.pos.set(s.seat.x - ox, 0, s.seat.z - oz);
-      player.char.play(s.seat.clip, { fade: 0.3 }); player.holdProp(s.seat.prop !== undefined ? s.seat.prop : s.seat.clip === 'SitTea' ? 'chai' : null); game.busy = false;
+      seatAnim = { mode: 'settle', t: 0, seat: s.seat };
+      player.char.play(s.seat.clip, { fade: 0.3 });
+      player.holdProp(s.seat.prop === undefined ? seatProps[s.seat.clip] || null : s.seat.prop);
+      game.busy = false;
       if (inside && s.seat.scene && !s.seat.introDone) { const L = hall.lines?.('intro', s.seat); if (L) { s.seat.introDone = true; startChat(L, { view: hall.introView?.(s.seat), seat: s.seat }); } }
       hud.prompt(`<kbd>E</kbd> stand up &nbsp; <kbd>${IS_TOUCH ? 'PHONE' : 'Q'}</kbd> phone &nbsp; mouse to look around`); setTimeout(() => { if (player.seat && !game.busy) hud.prompt(null); }, 4500);
     }
-  } else if (s.mode === 'settle' || s.mode === 'unclap') { // ease the lift across the cross-fade into the seated clip
-    const to = lift(s.seat, s.seat.clip); player.seatLift = s.from + (to - s.from) * Math.min(1, s.t / 0.35);
+  } else if (s.mode === 'settle' || s.mode === 'unclap') {
     if (s.t >= 0.35) seatAnim = null;
   } else if (s.mode === 'up') {
     if (!s.seat.direct) player.seatLift = s.from * Math.max(0, 1 - s.t / 0.6);
-    if (s.t >= 0.6 && !s.fading) { s.fading = true; fade(true).then(() => { seatAnim = null; seatDone(s.seat); return fade(false); }).then(() => { game.busy = false; }); }
+    if (s.t >= 0.78 && !s.fading) { s.fading = true; fade(true).then(() => { seatAnim = null; seatDone(s.seat); return fade(false); }).then(() => { game.busy = false; }); }
   } else if (s.mode === 'clap') {
-    const to = lift(s.seat, 'SitClap'); player.seatLift = s.from + (to - s.from) * Math.min(1, s.t / 0.35);
-    if (s.t >= 4.2) { player.char.play(s.seat.clip, { fade: 0.4 }); seatAnim = { mode: 'unclap', t: 0, seat: s.seat, from: player.seatLift }; }
+    if (s.t >= 4.2) { player.char.play(s.seat.clip, { fade: 0.4 }); seatAnim = { mode: 'unclap', t: 0, seat: s.seat }; }
   }
 }
 // ---------------- indoor scenes: lines that play out while she carries on, dancing, switching a room's scene ----------------
@@ -809,10 +845,11 @@ function stopChat() {
   if (!chat) return;
   if (chat.cur) hall?.speak?.(chat.cur, false);
   if (chat.back && player.seat === chat.seat && !player.phoneOn) { cam.cine = chat.back; cam.cine.started = false; }
-  chat = null; hud.subtitle(null); chatWait = 7 + Math.random() * 5;
+  chat = null; showLine(null); chatWait = 7 + Math.random() * 5;
 }
 function updateChat(dt) {
   if (!inside || !hall?.lines) { if (chat) stopChat(); return; }
+  if (talkQ.length || game.busy) return;
   if (!chat) {
     const amb = hall.lines('ambient'); if (!amb?.length) return;
     chatWait -= dt; if (chatWait > 0) return;
@@ -825,7 +862,7 @@ function updateChat(dt) {
   chat.i++;
   if (chat.i >= chat.lines.length) return stopChat();
   const [sp, text] = chat.lines[chat.i]; chat.cur = sp; chat.t = 2.4 + text.length * 0.05;
-  hud.subtitle(sp, text); audio.talk(); hall.speak?.(sp, true);
+  showLine(sp, text, chat.t); hall.speak?.(sp, true);
 }
 function startDance() {
   player.dancing = true; player.locked = true; player.lockAnim = true; player.char.play('Dance', { fade: 0.3 }); hallNear = null;
@@ -839,7 +876,7 @@ async function switchMode(m) {
   if (!hall.setMode || game.busy) return;
   game.busy = true; player.locked = true; hud.prompt(null); hallNear = null;
   await fade(true);
-  stopChat(); if (player.dancing) stopDance(); if (player.seat) standUp(true);
+  cancelTypedTalk(); stopChat(); if (player.dancing) stopDance(); if (player.seat) standUp(true);
   const e = hall.setMode(m, player); player.col = hall.col;
   lightInterior(hall, world.period);
   player.place(e.x, e.z, e.bearing); cam.snapBehind(player); cam.update(0.016, player);
@@ -876,15 +913,23 @@ function openTalk() {
 function closeTalk() { const box = $('talkbox'); if (box) { box.classList.remove('show'); box.querySelector('input').blur(); } }
 function sayToAbhinav(text) {
   const who = abhinavHere(); if (!who) return closeTalk();
-  stopChat(); chatWait = 25;   // the scene's own lines hold off while they talk
-  hud.subtitle('You', text); audio.talk();
+  cancelTypedTalk(); stopChat(); chatWait = 25;   // the scene's own lines hold off while they talk
+  const replyDelay = Math.min(6, 1.05 + text.length * .046);
+  showLine('You', text, replyDelay);
   const ctx = { place: inside ? (hall.title || '') : (hud.areaName || ''), night: !!settings.night, part: settings.night ? 'night' : ['morning', 'afternoon', 'evening'][Math.floor(Math.random() * 3)], riding: !!player.bike, seated: !!player.seat, stop: (!game.free && currentStop()?.name) || '' };
   const r = talk.reply(text, ctx);
-  talkQ = [{ t: 0.9 + Math.min(1.2, text.length * 0.02), fn: () => {
-    hud.subtitle('Abhinav', r.text); audio.talk();
+  talkQ = [{ t: replyDelay, fn: () => {
+    showLine('Abhinav', r.text, 2.6 + r.text.length * .05);
     if (who.kind === 'side') { side.talkT = 2.2 + r.text.length * 0.045; if (r.act === 'wait') side.wait = true; if (r.act === 'follow') side.wait = false; }
     else hall.speak?.('Abhinav', true);
-  } }, { t: 2.6 + r.text.length * 0.05, fn: () => { hud.subtitle(null); if (who.kind === 'scene') hall.speak?.('Abhinav', false); } }];
+  } }, { t: 2.6 + r.text.length * 0.05, fn: () => { showLine(null); if (who.kind === 'scene') hall.speak?.('Abhinav', false); } }];
+}
+function cancelTypedTalk() {
+  closeTalk();
+  if (!talkQ.length) return;
+  talkQ.length = 0;
+  if (inside) hall.speak?.('Abhinav', false);
+  showLine(null);
 }
 function updateTalk(dt) { if (!talkQ.length) return; talkQ[0].t -= dt; if (talkQ[0].t <= 0) talkQ.shift().fn(); }
 
@@ -996,7 +1041,7 @@ canvas.addEventListener('click', () => { if (game.state === 'play' && !IS_TOUCH)
 document.addEventListener('pointerlockchange', () => {
   const was = mouseLocked; mouseLocked = document.pointerLockElement === canvas;
   show('clickhint', !mouseLocked && !IS_TOUCH);
-  if (was && !mouseLocked && game.state === 'play' && !game.choosing) pause(true);
+  if (was && !mouseLocked && game.state === 'play' && !game.choosing && !$('talkbox')?.classList.contains('show')) pause(true);
 });
 addEventListener('mousemove', (e) => { if (mouseLocked && game.state === 'play') cam.look(e.movementX, e.movementY); });
 // mouse drag look without pointer lock as a fallback
@@ -1125,19 +1170,24 @@ function step(dt) {
     if (!inside) { npcs.update(dt, player, camera); meeting?.update(dt); }
     else if (hall.update(dt, player.pos, player) === 'applause') {
       audio.applause(4);
-      if (player.seat && !game.busy && !seatAnim) { player.char.play('SitClap', { fade: 0.35 }); seatAnim = { mode: 'clap', t: 0, seat: player.seat, from: player.seatLift }; }
-      if (side?.indoors && side.mode === 'seat' && !sideClap) { side.play('SitClap'); side.c.root.position.y -= CLIP_HIP.SitClap - CLIP_HIP.SitIdle; sideClap = 4.2; }
+      if (player.seat && !game.busy && !seatAnim) { player.char.play('SitClap', { fade: 0.35 }); seatAnim = { mode: 'clap', t: 0, seat: player.seat }; }
+      if (side?.indoors && side.mode === 'seat' && !sideClap) { side.play('SitClap'); sideClap = 4.2; }
     }
     updateSeat(dt); updateChat(dt); updateTalk(dt);
-    if (sideClap > 0 && (sideClap -= dt) <= 0) { sideClap = 0; if (side?.mode === 'seat') { side.play('SitIdle'); side.c.root.position.y += CLIP_HIP.SitClap - CLIP_HIP.SitIdle; } }
+    if (sideClap > 0 && (sideClap -= dt) <= 0) { sideClap = 0; if (side?.mode === 'seat') { side.play('SitIdle'); } }
     if (player.dancing && Math.hypot(input.mx, input.mz) > 0.1) stopDance();
   }
   // she glances where the camera looks (or at whatever a scene points her to), less so when running
   {
     const [lfx, lfz] = cam.forward(); const hp = player.pos;
     const eye = (player.seat ? player.seat.y + 1.15 : player.floor + 1.5);   // her eye level: indoors the floor can be metres up
-    const tgt = player.lookTarget || _look.set(hp.x + lfx * 12, eye + Math.max(-0.4, Math.min(0.3, -cam.pitch * 0.6)) * 4, hp.z + lfz * 12);
-    player.look.update(dt, game.state === 'play' || player.lookTarget ? tgt : null, player.speed > 2.5 ? 0.25 : player.speed > 0.3 ? 0.6 : 0.9);
+    const attention = dialogueGaze(dt) || player.lookTarget;
+    const tgt = attention || _look.set(hp.x + lfx * 12, eye + Math.max(-0.4, Math.min(0.3, -cam.pitch * 0.6)) * 4, hp.z + lfz * 12);
+    player.look.update(dt, attention || (game.state === 'play' && !player.seat ? tgt : null), player.speed > 2.5 ? 0.25 : player.speed > 0.3 ? 0.6 : 0.9);
+  }
+  if (playing || game.state === 'cutscene') {
+    if (player.seat) player.afterPose(dt);
+    if (inside) hall.afterPose?.(dt, player);
   }
   cam.update(dt, player);
   if (!inside) {
@@ -1241,7 +1291,7 @@ window.__XLRI__ = {
   teleport(e, n, bearing = 0) { const [x, z] = W(e, n); player.place(x, z, bearing); cam.snapBehind(player); cam.update(0.016, player); side?.snap(player); },
   sidekick(on) { if (on === true) { progress.metAbhinav = true; side.spawn(player); } else if (on === false) side.remove(); const r = side?.c?.root; const w = r ? r.getWorldPosition(new THREE.Vector3()) : null; return { mode: side?.mode, anim: side?.anim, at: w ? [+w.x.toFixed(2), +(-w.z).toFixed(2)] : null, y: w ? +w.y.toFixed(2) : null, gap: w ? +Math.hypot(w.x - player.pos.x, w.z - player.pos.z).toFixed(2) : null, visible: !!r?.visible }; },
   celebrate() { effects.celebrate(player.pos); },
-  fxDebug() { const f = effects; return [f.leaves, f.dust, f.confetti, ...f.steam].map((s) => ({ p: s.particles.slice(0, 3).map((q) => [q.position.x, q.position.y, q.position.z, q.size?.x ?? q.size, q.color?.w].map((v) => +(+v).toFixed(2))), n: s.particleNum, rate: s.emissionOverTime?.value, pos: s.emitter.position.toArray().map(Math.round) })); },
+  fxDebug() { const f = effects; return [f.leaves, f.dust, f.confetti].map((s) => ({ p: s.particles.slice(0, 3).map((q) => [q.position.x, q.position.y, q.position.z, q.size?.x ?? q.size, q.color?.w].map((v) => +(+v).toFixed(2))), n: s.particleNum, rate: s.emissionOverTime?.value, pos: s.emitter.position.toArray().map(Math.round) })).concat({ n: f.steam.smoke.n, sources: f.steam.sources.length }); },
   view(name) { const v = VIEWS[name]; if (!v) throw new Error('no view ' + name); this.teleport(...v); return v; },
   camera(o = {}) { if (o.yaw != null) cam.yaw += o.yaw; if (o.pitch != null) cam.pitch = o.pitch; if (o.dist != null) cam.dist = cam.curDist = o.dist; cam.idle = -100; },
   input(o = {}) { Object.assign(botInput, o); },

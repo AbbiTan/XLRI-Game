@@ -3,10 +3,13 @@
 // no errors, she walks when W is held and stops when released, feet stay on the ground, the
 // story starts and its first stop triggers, and the frame stays inside the render budget.
 // Screenshots of named viewpoints go to work/playtest/.  Usage:
-//   node tools/playtest.cjs [baseURL=http://localhost:8765/] [quality=medium]
+//   node tools/playtest.cjs [baseURL=http://localhost:8765/] [quality=medium] [--fast]
 const { chromium } = require('playwright');
 const fs = require('fs');
 const base = process.argv[2] || 'http://localhost:8765/', q = process.argv[3] || 'medium';
+// In fast mode render every budget view, then step unobserved game frames
+// without drawing. Keep all gameplay assertions, input and simulation ticks.
+const fast = process.argv.includes('--fast');
 const OUT = 'work/playtest'; fs.mkdirSync(OUT, { recursive: true });
 // medium was 650 until the entrances for every building landed (+~10 calls at the gate, after merging their materials)
 const BUDGET = { medium: { calls: 680, tris: 2.6e6 }, high: { calls: 800, tris: 3.5e6 }, ultra: { calls: 1000, tris: 5e6 }, low: { calls: 450, tris: 1.5e6 } }[q];
@@ -34,9 +37,14 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); if (!
     await X((v) => { __XLRI__.view(v); __XLRI__.advance(1.2); }, v);
     const st = await X(() => __XLRI__.stats());
     if (st.calls > worst.calls) worst = { ...st, view: v };
-    await p.screenshot({ path: `${OUT}/${v}.png` });
+    if (!fast) await p.screenshot({ path: `${OUT}/${v}.png` });
   }
   check('render budget', worst.calls <= BUDGET.calls && worst.tris <= BUDGET.tris, `worst ${worst.view}: ${worst.calls} calls, ${(worst.tris / 1e6).toFixed(2)}M tris (budget ${BUDGET.calls} / ${BUDGET.tris / 1e6}M)`);
+
+  if (fast) await X(() => {
+    const advance = __XLRI__.advance.bind(__XLRI__);
+    __XLRI__.advance = (seconds, input) => advance(seconds, input, false);
+  });
 
   // 2. locomotion through the bot input
   await X(() => { __XLRI__.view('avenue'); __XLRI__.advance(0.5); });
@@ -47,7 +55,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); if (!
   check('stops and idles when released', st.speed < 0.2 && /Idle/.test(st.anim), `speed ${st.speed}, anim ${st.anim}`);
   const feet = await X(() => __XLRI__.feet());
   check('feet on the ground while standing', feet > 0.005 && feet < 0.08, `ankle ${feet} m`);
-  await p.screenshot({ path: `${OUT}/standing.png` });
+  if (!fast) await p.screenshot({ path: `${OUT}/standing.png` });
 
   // 3. real keyboard path (what a player does): a real key press, game clock stepped while held
   //    (the software GPU here renders ~2 fps, so real time would barely move her)
@@ -73,7 +81,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); if (!
   await p.keyboard.press('KeyE'); await p.waitForTimeout(800);
   for (let i = 0; i < 6; i++) await X(() => __XLRI__.advance(0.5));
   const h1 = await X(() => ({ ...__XLRI__.hallState(), anim: __XLRI__.state().anim }));
-  await p.screenshot({ path: `${OUT}/hall_seated.png` });
+  if (!fast) await p.screenshot({ path: `${OUT}/hall_seated.png` });
   await p.keyboard.press('KeyE'); for (let i = 0; i < 4; i++) { await p.waitForTimeout(400); await X(() => __XLRI__.advance(0.3)); }
   await p.waitForTimeout(1000);
   const h2 = await X(() => __XLRI__.hallState());
@@ -94,6 +102,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); if (!
   await X(() => __XLRI__.hall(true, 'hostel')); await p.waitForFunction(() => __XLRI__.hallState().inside, null, { timeout: 30000 });
   await X(() => __XLRI__.roomMode('chill')); await p.waitForTimeout(300);
   await X(() => { __XLRI__.hallTeleport(-0.6, -0.95, 270); __XLRI__.advance(0.2); __XLRI__.sit(); });
+  await p.waitForFunction(() => __XLRI__.hallState().seated);
   for (let i = 0; i < 16; i++) await X(() => __XLRI__.advance(0.25));
   const hs1 = await X(() => ({ s: __XLRI__.hallState(), chat: __XLRI__.chat(), anim: __XLRI__.state().anim }));
   await X(() => __XLRI__.roomMode('party')); await p.waitForTimeout(300);
@@ -118,6 +127,16 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); if (!
     check('arriving at the first stop triggers it', s2.busy || s2.stop > 0 || s2.state === 'cutscene', `state ${s2.state}, busy ${s2.busy}, stop ${s2.stop}`);
   }
 
+  // Finish the actual clip and both guard lines before switching modes.
+  // Media playback and dialogue timers use wall time even with the game
+  // clock held. Forcing free roam in the middle leaves movement locked.
+  await X(() => __XLRI__.hold(true));
+  for (let i = 0; i < 40 && await X(() => __XLRI__.state().busy); i++) {
+    await p.keyboard.press('Enter');
+    await p.waitForTimeout(250);
+  }
+  check('gate conversation releases controls', await X(() => !__XLRI__.state().busy && !GAME.player.locked));
+
   // 5. walkers: navmesh crowd is live, people actually move, nobody walks into a building
   await X(() => { __XLRI__.hold(true); __XLRI__.free(); __XLRI__.view('avenue'); __XLRI__.advance(1); });
   const w0 = await X(() => __XLRI__.walkers());
@@ -127,8 +146,6 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); if (!
   check('no walker inside a building', w1.inBuilding === 0, `${w1.inBuilding} inside`);
 
   // Abhinav: follows her trail, then rides on her cycle's carrier (in free roam, once the story scene above is over)
-  await X(() => __XLRI__.free());
-  for (let i = 0; i < 40 && (await X(() => __XLRI__.state().busy)); i++) { await p.waitForTimeout(300); await X(() => __XLRI__.advance(0.5)); }
   await X(() => { __XLRI__.bike(false); __XLRI__.teleport(24, -300, 0); __XLRI__.sidekick(true); __XLRI__.input({ fx: 1 }); __XLRI__.advance(3); });
   const ab1 = await X(() => __XLRI__.sidekick());
   await X(() => { __XLRI__.input({ fx: 0 }); __XLRI__.advance(2); __XLRI__.bike(true); __XLRI__.advance(3); });
@@ -160,6 +177,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); if (!
   // the mess: Abhinav's table, sit across from him, the intro lines start; the MDP guest room opens
   await X(() => __XLRI__.hall(true, 'mess')); await p.waitForFunction(() => __XLRI__.hallState().inside, null, { timeout: 30000 });
   await X(() => { __XLRI__.hallTeleport(-5.9, -2.62, 90); __XLRI__.advance(0.2); __XLRI__.sit(); });
+  await p.waitForFunction(() => __XLRI__.hallState().seated);
   for (let i = 0; i < 16; i++) await X(() => __XLRI__.advance(0.25));
   const ms = await X(() => ({ s: __XLRI__.hallState(), chat: __XLRI__.chat(), anim: __XLRI__.state().anim }));
   await X(() => __XLRI__.hall(false)); await p.waitForFunction(() => !__XLRI__.hallState().inside, null, { timeout: 30000 }); await p.waitForTimeout(400);

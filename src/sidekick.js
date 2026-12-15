@@ -10,8 +10,8 @@ const CRUMB = 0.35;       // trail spacing
 const rot = (h, lx, lz) => [lx * Math.cos(h) + lz * Math.sin(h), -lx * Math.sin(h) + lz * Math.cos(h)];
 
 export class Sidekick {
-  constructor(scene, { groundAt = () => 0, seatNear = () => null, sitClipHip = 0.42 } = {}) {
-    this.scene = scene; this.groundAt = groundAt; this.seatNear = seatNear; this.hip = sitClipHip;
+  constructor(scene, { groundAt = () => 0, seatNear = () => null } = {}) {
+    this.scene = scene; this.groundAt = groundAt; this.seatNear = seatNear;
     this.c = null; this.trail = []; this.mode = 'off'; this.speed = 0; this.anim = ''; this.heading = 0;
     this.pos = new THREE.Vector3(); this.seat = null; this.bike = null;
   }
@@ -57,7 +57,7 @@ export class Sidekick {
     this.leaveSeat(); this.bike = bike; this.mode = 'bike';
     const r = this.c.root; r.removeFromParent(); bike.root.add(r);
     // his hips sit over the carrier (0.75 m up, 0.34 behind the saddle post); the clip's hips are `hip` above its root
-    r.position.set(0.06, 0.75 + 0.05 - this.hip, -0.36); r.rotation.set(0, Math.PI / 2, 0); r.visible = true;
+    r.position.set(0.06, 0.75 + 0.05 - this.c.seatHeight, -0.36); r.rotation.set(0, Math.PI / 2, 0); r.visible = true;
     this.play('SitIdle'); this.trail = [];
   }
   leaveBike() {
@@ -75,14 +75,14 @@ export class Sidekick {
     const at = seat.sideAt;   // an interior can say exactly where he sits (as its own seated people are placed)
     if (at) { this.pos.set(at.x, 0, at.z); this.heading = at.h; this.c.root.position.set(at.x, at.y, at.z); this.c.root.rotation.set(0, at.h, 0); }
     else {
-      const [ox, oz] = rot(seat.heading, -0.21, -0.54);
-      this.pos.set(seat.x - ox, 0, seat.z - oz); this.heading = seat.heading;
-      this.c.root.position.set(this.pos.x, (seat.y || 0) + seat.hip - this.hip, this.pos.z); this.c.root.rotation.set(0, seat.heading, 0);
+      this.pos.set(seat.x, 0, seat.z); this.heading = seat.heading;
+      this.c.root.position.set(this.pos.x, (seat.y || 0) + seat.hip - this.c.seatHeight, this.pos.z); this.c.root.rotation.set(0, seat.heading, 0);
     }
-    this.play(seat.sideClip || 'SitTalk');
+    this.c.seatLift = this.c.root.position.y - (seat.y || 0);
+    this.play(seat.sideClip || 'SitIdle');
   }
   leaveSeat() {
-    const s = this.seat; if (!s) return; s.taken = false; this.seat = null; this.mode = 'follow';
+    const s = this.seat; if (!s) return; s.taken = false; this.c.seatLift = null; this.seat = null; this.mode = 'follow';
     const a = this.aisle?.(s); if (a) this.pos.set(a.x, 0, a.z); else this.pos.set(s.x - Math.sin(s.heading) * 0.8, 0, s.z - Math.cos(s.heading) * 0.8);
     this.place(); this.play('Idle');
   }
@@ -94,7 +94,7 @@ export class Sidekick {
     if (this.hidden) { this.hidden = false; this.snap(player); }
     this.c.update(dt); if (this.mode === 'follow') this.c.fixGait();
     if (this.mode === 'bike') { if (player.bike !== this.bike) this.leaveBike(); return; }
-    if (this.mode === 'seat') { if (!player.seat) this.leaveSeat(); else if (this.talkT > 0) { this.talkT -= dt; if (this.anim !== 'SitTalk' && this.anim !== 'SitClap') this.play('SitTalk'); if (this.talkT <= 0) this.play(this.seat?.sideClip || 'SitTalk'); } return; }
+    if (this.mode === 'seat') { if (!player.seat) this.leaveSeat(); else if (this.talkT > 0) { this.talkT -= dt; if (this.anim !== 'SitTalk' && this.anim !== 'SitClap') this.play('SitTalk'); if (this.talkT <= 0) this.play(this.seat?.sideClip || 'SitIdle'); } return; }
 
     const px = player.pos.x, pz = player.pos.z, lag = Math.hypot(px - this.pos.x, pz - this.pos.z);
     // she got on a cycle: he jogs straight over and hops on behind (from far off, he catches up off-screen)

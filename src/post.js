@@ -134,10 +134,10 @@ vec3 roadReflection(vec3 pos, vec3 rd, vec3 base, float mask) {
       float fade = smoothstep(0.0, 0.08, min(edge.x, edge.y));
       float fresnel = pow(1.0 - abs(rd.y), 3.0);
       // The footprint spreads vertically for distant hits on rough asphalt.
-      vec2 spread = vec2(0.45, 0.65 + dist * 0.12) / vec2(textureSize(tColor, 0));
+      vec2 spread = vec2(1.2, 1.6 + dist * .25) / vec2(textureSize(tColor, 0));
       vec3 reflected = 0.5 * textureLod(tColor, uv, 0.).rgb
         + 0.25 * (textureLod(tColor, uv + spread, 0.).rgb + textureLod(tColor, uv - spread, 0.).rgb);
-      return mix(base, min(reflected, vec3(2.)), mask * fade * (0.1 + 0.42 * fresnel));
+      return mix(base, min(reflected, vec3(2.)), mask * fade * (.025 + .155 * fresnel));
     }
     previous = dist;
   }

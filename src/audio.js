@@ -64,7 +64,30 @@ export class Audio {
   ui() { this.tone([880], 0.06, 'square', 0.025); }
   checkpoint() { this.tone([659, 880, 1175], 0.22, 'triangle', 0.07, 0.08); }
   complete() { this.tone([523, 659, 784, 1046, 1318], 0.6, 'triangle', 0.08, 0.11); this.tone([262, 392], 1.4, 'sine', 0.06, 0.0); }
-  talk() { this.tone([300 + Math.random() * 80], 0.05, 'sine', 0.02); }
+  // Only voices installed on this device. Never send a typed line to a
+  // network voice, or let a skipped line overlap the next one.
+  stopLine() {
+    if (this.line) window.speechSynthesis?.cancel();
+    this.line = null;
+  }
+  talk(speaker, text, quiet = false) {
+    this.stopLine();
+    const synth = window.speechSynthesis;
+    if (!synth || !window.SpeechSynthesisUtterance || !this.vol) return;
+    const voices = synth.getVoices().filter(v => v.localService && /^en[-_]/i.test(v.lang));
+    const indian = voices.filter(v => /^en[-_]IN/i.test(v.lang));
+    const pool = indian.length ? indian : voices;
+    if (!pool.length) return;
+    const reet = speaker === 'You' || speaker === 'Reet';
+    const line = this.line = new SpeechSynthesisUtterance(text);
+    line.voice = pool[reet || pool.length === 1 ? 0 : 1];
+    line.lang = line.voice.lang;
+    line.volume = this.vol * (quiet ? .52 : 1);
+    line.pitch = reet ? 1.06 : .93;
+    line.rate = 1.05;
+    line.onend = line.onerror = () => { if (this.line === line) this.line = null; };
+    synth.speak(line);
+  }
 
   // indoors: no wind or birds, a quiet room tone instead
   indoor(on) {

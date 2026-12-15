@@ -1,50 +1,8 @@
 // Small pieces the indoor scenes share: a cigarette with its smoke and the hand-to-mouth drag (two-bone IK on
 // top of whatever seated clip plays), a laptop screen playing a show, and party lights.
 import * as THREE from 'three';
-import { twoBoneIK } from './ik.js';
-
-const bone = (c, n) => c.bones['mixamorig' + n] || c.bones[n] || c.bones['mixamorig:' + n];
-const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _q = new THREE.Quaternion(), _up = new THREE.Vector3(0, 1, 0);
-
-// ---------------- smoke: soft round puffs that rise, drift and fade ----------------
-export class Smoke {
-  constructor(scene, max = 160) {
-    this.max = max; this.n = 0; this.p = [];
-    const g = new THREE.BufferGeometry();
-    this.pos = new Float32Array(max * 3); this.al = new Float32Array(max); this.sz = new Float32Array(max);
-    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('aA', new THREE.BufferAttribute(this.al, 1)); g.setAttribute('aS', new THREE.BufferAttribute(this.sz, 1));
-    this.mat = new THREE.ShaderMaterial({
-      uniforms: { uScale: { value: 600 } }, transparent: true, depthWrite: false,
-      vertexShader: 'attribute float aA; attribute float aS; uniform float uScale; varying float vA; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.); vA = aA; gl_PointSize = aS * uScale / max(0.05, -mv.z); gl_Position = projectionMatrix * mv; }',
-      fragmentShader: 'varying float vA; void main(){ float d = length(gl_PointCoord - 0.5); float a = vA * smoothstep(0.5, 0.05, d); if (a < 0.004) discard; gl_FragColor = vec4(vec3(0.86, 0.87, 0.9), a); }',
-    });
-    this.points = new THREE.Points(g, this.mat); this.points.frustumCulled = false; this.points.renderOrder = 5;
-    this.points.onBeforeRender = (r, s, cam) => { r.getDrawingBufferSize(_c); this.mat.uniforms.uScale.value = _c.y * 0.5 / Math.tan(THREE.MathUtils.degToRad(cam.fov || 50) / 2); };
-    scene.add(this.points);
-  }
-  // v: initial velocity; a puff is a few overlapping particles
-  emit(at, v, { count = 1, size = 0.03, grow = 0.12, life = 3, alpha = 0.35 } = {}) {
-    for (let i = 0; i < count; i++) {
-      if (this.p.length >= this.max) this.p.shift();
-      this.p.push({ x: at.x, y: at.y, z: at.z, vx: v.x + (Math.random() - 0.5) * 0.04, vy: v.y + Math.random() * 0.03, vz: v.z + (Math.random() - 0.5) * 0.04, age: 0, life: life * (0.8 + Math.random() * 0.4), s: size, grow, a: alpha });
-    }
-  }
-  update(dt, t) {
-    let k = 0;
-    for (const q of this.p) {
-      q.age += dt; if (q.age >= q.life) continue;
-      const drag = Math.exp(-dt * 1.6);
-      q.vx = q.vx * drag + Math.sin(t * 0.7 + q.y * 3) * 0.012 * dt * 60 * 0.1; q.vz = q.vz * drag + Math.cos(t * 0.5 + q.x * 3) * 0.012 * dt * 60 * 0.1; q.vy = q.vy * drag + 0.09 * dt;
-      q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt;
-      const f = q.age / q.life;
-      this.pos[k * 3] = q.x; this.pos[k * 3 + 1] = q.y; this.pos[k * 3 + 2] = q.z;
-      this.al[k] = q.a * Math.min(1, q.age * 6) * (1 - f) * (1 - f); this.sz[k] = q.s + q.grow * f; k++;
-    }
-    this.p = this.p.filter((q) => q.age < q.life); this.n = k;
-    const g = this.points.geometry; g.setDrawRange(0, k);
-    for (const n of ['position', 'aA', 'aS']) g.attributes[n].needsUpdate = true;
-  }
-}
+import { grasp, fingerAxis } from './ik.js';
+export { Smoke } from './vapour.js';
 
 // ---------------- a cigarette between the fingers, and the drag ----------------
 let CIG = null;
@@ -62,79 +20,88 @@ function cigarette() {
   return g;   // filter at the origin, lit end along +y
 }
 
-// The smoker: a cigarette in the right hand; every so often the hand comes up to the lips (two-bone IK),
-// the ember glows, and a breath of smoke comes out a moment after the hand goes down.
+const breath = { size: .061, grow: .52, life: 3.45, alpha: .128 };
+const wisp = { size: .024, grow: .129, life: 2.4, alpha: .15 };
+const up = new THREE.Vector3(0, 1, 0), rise = new THREE.Vector3(0, .095, 0);
+const lip = new THREE.Vector3(), forward = new THREE.Vector3(), across = new THREE.Vector3();
+const pole = new THREE.Vector3(), grip = new THREE.Vector3(), target = new THREE.Vector3();
+const along = new THREE.Vector3(), dir = new THREE.Vector3(), q = new THREE.Quaternion();
+const smooth = THREE.MathUtils.smoothstep;
+
 export class Smoker {
-  constructor(char, scene, smoke, { every = 9, phase = 0, side = 'Right', up = 0, fwd = 0.1 } = {}) {
-    this.c = char; this.smoke = smoke; this.every = every; this.t = phase; this.side = side; this.on = true; this.up = up; this.fwd = fwd;
-    this.cig = cigarette(); scene.add(this.cig); this.exhale = -1; this.w = 0; this.trail = 0;
+  constructor(char, scene, smoke, { every = 9, phase = 0, side = 'Right' } = {}) {
+    this.c = char; this.smoke = smoke; this.every = every; this.phase = phase; this.side = side;
+    this.cig = cigarette(); scene.add(this.cig);
+    this.setVisible(true);
   }
-  remove() { this.cig.removeFromParent(); }
-  setVisible(v) { this.on = v; this.cig.visible = v; this.w = 0; }
-  // call after the character's mixer update; heading is the way they face
+
+  setVisible(v) {
+    if (v === this.on) return;
+    this.on = this.cig.visible = v;
+    this.t = this.phase;
+    this.w = this.trail = this.exhaled = 0;
+    this.drew = false;
+  }
+
+  // Animate the grip relative to the final, posed face. Both actors use
+  // the same filter location and angle at the midpoint of the handoff.
+  pose(dt, heading, pass, w) {
+    const c = this.c, sign = this.side === 'Right' ? -1 : 1;
+    const hand = c.seatPose.bones[this.side + 'Hand'];
+    c.face.lips(lip, forward);
+    across.set(Math.cos(heading), 0, -Math.sin(heading)).multiplyScalar(sign);
+    c.root.localToWorld(pole.set(.38 * sign, .39, -.085));
+    c.root.localToWorld(grip.set(.174 * sign, c.seatHeight + .195, .325));
+    dir.set(Math.sin(heading), -.12, Math.cos(heading));
+    along.copy(dir).addScaledVector(across, -.42);
+    if (pass) {
+      // Give the two wrists different approach directions.
+      target.copy(pass);
+      along.lerp(across, w * .84);
+    } else {
+      dir.lerp(forward, w).addScaledVector(across, .28 * w).normalize();
+      target.copy(lip).addScaledVector(dir, .022);
+      along.lerp(across.multiplyScalar(-1).addScaledVector(forward, -.28).addScaledVector(up, .53), w);
+    }
+    grip.lerp(target, w).addScaledVector(up, .21 * w * (1 - w));
+    grasp(c, this.side, grip, along.normalize(), pole, this.cig.visible ? 1 : w, .111);
+    if (!this.cig.visible) return;
+    hand.getWorldPosition(grip);
+    fingerAxis(c, this.side, along).applyQuaternion(hand.getWorldQuaternion(q));
+    this.cig.position.copy(grip).addScaledVector(along, .111).addScaledVector(dir, -.022);
+    this.cig.quaternion.setFromUnitVectors(up, dir.normalize());
+    const glow = pass ? 0 : smooth(w, .82, 1);
+    this.cig.userData.ember.material.emissiveIntensity = 1.05 + glow * 4.6 + .13 * Math.sin(this.t * 7);
+    this.trail += dt;
+    target.copy(this.cig.position).addScaledVector(dir, .09);
+    while (this.trail >= .05) {
+      this.trail -= .05;
+      this.smoke.emit(target, rise, wisp, this.trail - dt);
+    }
+  }
+
   update(dt, heading) {
     if (!this.on) return;
-    const c = this.c, s = this.side, arm = bone(c, s + 'Arm'), fore = bone(c, s + 'ForeArm'), hand = bone(c, s + 'Hand'), head = bone(c, 'Head');
-    if (!arm || !fore || !hand || !head) return;
-    this.t += dt;
-    const cyc = this.t % this.every, f = _a.set(Math.sin(heading), 0, Math.cos(heading)), right = _b.set(-Math.cos(heading), 0, Math.sin(heading));
-    // weight: up over 0.7 s, hold for the drag, down over 0.7 s
-    const want = cyc < 0.7 ? THREE.MathUtils.smoothstep(cyc, 0, 0.7) : cyc < 2.1 ? 1 : cyc < 2.8 ? 1 - THREE.MathUtils.smoothstep(cyc, 2.1, 2.8) : 0;
-    this.w = want;
-    c.root.updateMatrixWorld(true);
-    if (this.w > 0.001) {
-      head.getWorldPosition(_c);
-      const sgn = s === 'Right' ? 1 : -1;
-      // the hand stops just in front of the mouth and a little to the side, so the filter meets the lips
-      const tgt = _c.clone().addScaledVector(f, this.fwd).addScaledVector(right, 0.05 * sgn); tgt.y += this.up;
-      const pole = arm.getWorldPosition(new THREE.Vector3()).addScaledVector(right, 0.35 * sgn).addScaledVector(f, -0.05); pole.y -= 0.45;
-      twoBoneIK(arm, fore, hand, tgt, pole, this.w);
-      hand.updateMatrixWorld(true);
-    }
-    this.placeCig(hand);
-    // the drag: brighter ember while at the lips; the exhale ~0.6 s after the hand leaves
-    const drag = cyc > 0.7 && cyc < 2.1;
-    this.cig.userData.ember.material.emissiveIntensity = drag ? 6 : 2.2 + Math.sin(this.t * 3) * 0.3;
-    if (cyc >= 2.8 && cyc < 2.8 + dt + 1e-4) this.exhale = 0;
-    this.tick(dt, head, f);
-  }
-  // puffs finished so far in this hold (t restarts at each hand-over)
-  get puffs() { return this.t < 0 ? 0 : Math.floor(this.t / this.every); }
-  // reach the hand toward a point (handing the cigarette over); w is the blend weight; the cigarette follows if shown
-  reach(dt, heading, target, w) {
-    const c = this.c, s = this.side, arm = bone(c, s + 'Arm'), fore = bone(c, s + 'ForeArm'), hand = bone(c, s + 'Hand'), head = bone(c, 'Head');
-    if (!arm || !fore || !hand) return;
-    const sgn = s === 'Right' ? 1 : -1, f = _a.set(Math.sin(heading), 0, Math.cos(heading)), right = _b.set(-Math.cos(heading), 0, Math.sin(heading));
-    c.root.updateMatrixWorld(true);
-    if (w > 0.001) { const pole = arm.getWorldPosition(new THREE.Vector3()).addScaledVector(right, 0.3 * sgn).addScaledVector(f, -0.1); pole.y -= 0.5; twoBoneIK(arm, fore, hand, target, pole, w); hand.updateMatrixWorld(true); }
-    if (this.cig.visible) { this.placeCig(hand); this.cig.userData.ember.material.emissiveIntensity = 2.2; }
-    if (head) this.tick(dt, head, f);
-  }
-  tick(dt, head, f) {
-    if (this.exhale >= 0) {
-      this.exhale += dt;
-      if (this.exhale > 0.3 && this.exhale < 1.4) {
-        const m = _c.copy(head.getWorldPosition(new THREE.Vector3())).addScaledVector(f, 0.12); m.y -= 0.04;
-        this.smoke.emit(m, new THREE.Vector3(f.x * 0.35, 0.05, f.z * 0.35), { count: 1, size: 0.035, grow: 0.28, life: 3.2, alpha: 0.12 });
-      } else if (this.exhale >= 1.4) this.exhale = -1;
-    }
-    // a thin wisp off the lit end
-    this.trail += dt; if (this.trail > 0.12 && this.cig.visible) {
-      this.trail = 0;
-      const tip = this.cig.localToWorld(new THREE.Vector3(0, 0.09, 0));
-      this.smoke.emit(tip, new THREE.Vector3(0, 0.06, 0), { count: 1, size: 0.01, grow: 0.06, life: 2.6, alpha: 0.12 });
+    // Wait for a gap in the line before bringing a hand up to the mouth.
+    const before = this.t % this.every;
+    if (!this.c.face.phrase || before > .05 || this.t < 0) this.t += dt;
+    const t = this.t % this.every;
+    if (t < before) { this.exhaled = 0; this.drew = false; }
+    const want = smooth(t, .08, .93) * (1 - smooth(t, 1.87, 2.69));
+    this.w = this.c.face.phrase ? Math.max(0, this.w - dt * 2.4) : Math.min(want, this.w + dt * 2.4);
+    this.pose(dt, heading, null, this.w);
+    if (this.w > .95) this.drew = true;
+    if (!this.drew || t < 2.68) return;
+    // Emission is per second, independent of the display refresh rate.
+    const count = Math.floor(Math.min(1, t - 2.68) * 32);
+    while (this.exhaled < count) {
+      const f = ++this.exhaled / 32;
+      dir.copy(forward).multiplyScalar(.61 - .36 * f).addScaledVector(up, .054);
+      this.smoke.emit(lip, dir, breath, Math.min(0, t - 2.68 - f - dt));
     }
   }
-  placeCig(hand) {
-    const s = this.side;
-    // the cigarette sits between index and middle finger: out along the fingers, crossing the hand
-    hand.getWorldPosition(_c); hand.getWorldQuaternion(_q);
-    const along = new THREE.Vector3(0, 1, 0).applyQuaternion(_q), across = new THREE.Vector3(1, 0, 0).applyQuaternion(_q);
-    this.cig.position.copy(_c).addScaledVector(along, 0.085);
-    // lit end points away from the palm side and a little forward
-    const dir = across.clone().multiplyScalar(s === 'Right' ? -1 : 1).addScaledVector(along, 0.35).normalize();
-    this.cig.quaternion.setFromUnitVectors(_up, dir);
-  }
+
+  reach(dt, heading, point, w) { this.pose(dt, heading, point, w); }
 }
 
 // ---------------- a laptop playing a series ----------------

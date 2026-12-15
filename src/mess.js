@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Collision } from './collision.js';
+import { grasp } from './ik.js';
 import { Character, MODELS } from './chars.js';
 import { worldUV, boxAt } from './hall.js';
 import * as TX from './textures.js';
@@ -250,19 +251,43 @@ export class Mess {
 
   // passing food across the table: an arc from one plate to the other, then it sits by the new owner's thali
   updatePass(dt, seated) {
-    if (!seated) return;
+    if (!seated) {
+      if (this.pass) {
+        if (this.pass.his && this.ab.currentName === 'SitTalk') this.abPlay('SitIdle');
+        this.pass.o.position.copy(this.pass.to); this.pass = null; this.passT = 9;
+      }
+      return;
+    }
     if (!this.pass) {
       this.passT -= dt; if (this.passT > 0) return;
       const his = this.passN % 2 === 0, o = his ? this.passK : this.passR;
       const a = his ? this.abSeat : this.mySeat, b = his ? this.mySeat : this.abSeat;
-      this.pass = { o, t: 0, dur: 1.3, from: new THREE.Vector3(a.tx + a.side * 0.12, 0.8, a.z - 0.2), to: new THREE.Vector3(b.tx + b.side * 0.24, 0.8, b.z - 0.21), his };
+      this.pass = { o, t: 0, dur: 2.05, from: new THREE.Vector3(a.tx + a.side * 0.12, 0.8, a.z - 0.2), to: new THREE.Vector3(b.tx + b.side * 0.24, 0.8, b.z - 0.21), his };
       o.visible = true; o.position.copy(this.pass.from); this.passN++;
       if (his) this.abPlay('SitTalk');
       return;
     }
-    const p = this.pass; p.t += dt; const u = Math.min(1, p.t / p.dur), e = u * u * (3 - 2 * u);
-    p.o.position.lerpVectors(p.from, p.to, e); p.o.position.y = 0.8 + Math.sin(Math.PI * e) * 0.22;
+    const p = this.pass; p.t += dt; const u = Math.min(1, p.t / p.dur), e = THREE.MathUtils.smoothstep(u, .2, .8);
+    p.o.position.lerpVectors(p.from, p.to, e); p.o.position.y = 0.8 + Math.sin(Math.PI * e) * 0.038;
     if (u >= 1) { if (p.his) this.abPlay('SitIdle'); this.pass = null; this.passT = 11 + Math.random() * 8; }
+  }
+
+  afterPose(dt, player) {
+    if (!this.pass) return;
+    const p = this.pass, u = p.t / p.dur;
+    // Reach from either side of the table, with a short overlap.
+    for (const mine of [false, true]) {
+      const c = mine ? player.char : this.ab;
+      const t = mine === p.his ? 1 - u : u;
+      const w = THREE.MathUtils.smoothstep(t, 0, .2) * (1 - THREE.MathUtils.smoothstep(t, .42, .65));
+      if (!w) continue;
+      const sign = -(mine ? this.mySeat : this.abSeat).side;
+      const pole = this.elbow ||= new THREE.Vector3();
+      const along = this.fingers ||= new THREE.Vector3();
+      c.root.localToWorld(pole.set(sign * .38, .5, .1));
+      along.set(-sign * .32, -.15, 1).transformDirection(c.root.matrixWorld);
+      grasp(c, sign > 0 ? 'Left' : 'Right', p.o.position, along, pole, w);
+    }
   }
 
   update(dt, near, player) {
@@ -274,7 +299,7 @@ export class Mess {
       if (d < 0.1) this.ri = (this.ri + 1) % this.route.length; else { const v = Math.min(d, dt * 1.0); q.x += dx / d * v; q.z += dz / d * v; this.server.root.rotation.y = Math.atan2(dx, dz); }
     }
     const seated = player?.seat === this.mySeat;
-    this.updatePass(dt, seated);
+    this.updatePass(dt, seated && !player.phoneOn && player.char.currentName === 'SitTea');
     // across from him she looks at Abhinav while they talk (not while on her phone)
     if (player) {
       this.abHead ||= new THREE.Vector3();

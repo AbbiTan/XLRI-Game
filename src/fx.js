@@ -4,9 +4,10 @@
 //  - steam over the chai glasses at Bishu
 //  - confetti when a chapter is complete
 import * as THREE from 'three';
+import { Steam } from './vapour.js';
 import {
   BatchedRenderer, ParticleSystem, RenderMode, ConstantValue, IntervalValue, ConstantColor, RandomColor, Vector4, Vector3 as QV3,
-  SphereEmitter, ConeEmitter, PointEmitter, SizeOverLife, ColorOverLife, RotationOverLife, ApplyForce, Noise,
+  SphereEmitter, ConeEmitter, SizeOverLife, ColorOverLife, RotationOverLife, ApplyForce, Noise,
   PiecewiseBezier, Bezier, Gradient,
 } from 'three.quarks';
 
@@ -63,18 +64,7 @@ export class Effects {
     this.leaves.emitter.rotation.x = Math.PI / 2;    // a flat disc above her, shedding downward
     this.leafRate = low ? 8 : 18;
 
-    // chai steam over each glass at Bishu
-    this.steam = [];
-    for (const p of (marks?.steamSpots || []).slice(0, low ? 2 : 4)) {
-      const s = this.add({
-        duration: 2, looping: true, worldSpace: true, startLife: new IntervalValue(1.6, 2.6), startSpeed: new IntervalValue(0.12, 0.25),
-        startSize: new IntervalValue(0.06, 0.1), startRotation: new IntervalValue(0, 6.28),
-        startColor: new ConstantColor(new Vector4(1, 1, 1, 0.45)), emissionOverTime: new ConstantValue(6),
-        shape: new PointEmitter(), material: mat(PUFF()), renderMode: RenderMode.BillBoard,
-      }, [new SizeOverLife(grow(0.7, 3.2)), new ColorOverLife(fade(0, 0.8, 0)), new ApplyForce(new QV3(0, 1, 0), new ConstantValue(0.18)),
-        new Noise(new ConstantValue(1.5), new ConstantValue(0.25))]);
-      s.emitter.position.copy(p); s.emitter.rotation.x = -Math.PI / 2; this.steam.push(s);
-    }
+    this.steam = new Steam(scene, marks?.steamSpots || [], low);
 
     // confetti, one burst per celebration
     this.confetti = this.add({
@@ -132,7 +122,7 @@ export class Effects {
       this.leaves.emissionOverTime = new ConstantValue(Math.min(1, near / 4) * this.leafRate);
     }
     if (playerPos) this.leaves.emitter.position.set(playerPos.x, 8, playerPos.z);
-    for (const s of this.steam) s.emitter.visible = !!playerPos && s.emitter.position.distanceToSquared(playerPos) < 60 * 60;
+    this.steam.update(dt, playerPos);
     this.batch.update(Math.min(dt, 0.05));
   }
 }

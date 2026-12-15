@@ -12,7 +12,7 @@ const HX = 1.9, ZW = -2.6, ZD = 2.6, CEIL = 3.0;
 
 const SEATS = () => [
   { x: -0.8, y: 0, z: -0.62, heading: Math.PI / 2, hip: 0.62, clip: 'LieRead', direct: true, label: 'stretch out on the bed with a book', prop: 'book', taken: false },
-  { x: 1.12, y: 0, z: -1.7, heading: Math.PI / 2, hip: 0.53, clip: 'SitWrite', label: 'sit at the desk', taken: false },
+  { x: 1.12, y: 0, z: -1.7, heading: Math.PI / 2, hip: 0.53, deskTop: 0.77, clip: 'SitWrite', label: 'sit at the desk', taken: false },
   { x: -0.25, y: 0, z: -2.05, heading: 0, hip: 0.47, clip: 'SitTea', label: 'sit in the armchair with a tea', taken: false },
 ];
 

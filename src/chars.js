@@ -1,6 +1,10 @@
 // Character loading, recolouring and animation (Quaternius CC0 characters with
 // clips retargeted from the Universal Animation Library; see tools/retarget.py).
 import * as THREE from 'three';
+import { alignSeats, SeatPose } from './seating.js';
+import { details, studentHeadScale } from './crowdDetails.js';
+import { LookAt } from './ik.js';
+import { Expression } from './expression.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { clone as skClone } from 'three/addons/utils/SkeletonUtils.js';
@@ -23,7 +27,7 @@ export async function loadCharacters(onProgress = () => {}) {
     const g = await loader.loadAsync(`assets/characters/${name}.glb`);
     if (name === 'anims') { clips = g.animations; holdTracks(clips); }
     else {
-      const hero = HEROES.includes(name); if (hero) holdTracks(g.animations);
+      const hero = HEROES.includes(name); if (hero) { holdTracks(g.animations); alignSeats(g.animations); }
       g.scene.traverse((o) => {
         if (!o.isMesh) return;
         o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
@@ -66,7 +70,7 @@ export function clip(name) { return clips.find((c) => c.name === name); }
 // Skin tones and clothing palettes seen around campus (from the owner's notes)
 const SKIN = ['#8d5a3b', '#a8724f', '#c08a64', '#7a4b31', '#b57b55', '#94603f'];
 const HAIR = ['#120d0a', '#1b1410', '#2a1d14', '#0d0d0d'];
-const TOPS = ['#1c2a48', '#121417', '#2b3b5c', '#5b2a86', '#c0392b', '#e67e22', '#d6578a', '#f0ece2', '#2e6b46', '#6d6f73', '#3a4d7a', '#8b1e3f'];
+const TOPS = ['#1c2a48', '#121417', '#2b3b5c', '#543e69', '#a0362c', '#b7773a', '#9d4d61', '#f0ece2', '#2e6b46', '#6d6f73', '#3a4d7a', '#8b1e3f'];
 const BOTTOMS = ['#1d2026', '#23324d', '#3b3f45', '#4a3b2e', '#2a2c30', '#5a5f66'];
 const pick = (a, r) => a[Math.floor(r() * a.length) % a.length];
 
@@ -90,7 +94,7 @@ function recolour(root, look) {
         else if (['Pants', 'Black', 'DarkClothes'].includes(n)) col = look.bottom;
       }
       if (col) c.color = lin(col);
-      if (n === 'Face') { c.color = lin('#f4efe6'); c.roughness = 0.4; }
+      if (n === 'Face') { c.color = lin('#261912'); c.roughness = 0.56; }
       cache.set(n, c); return c;
     });
     o.material = Array.isArray(o.material) ? out : out[0];
@@ -114,6 +118,8 @@ function mergeParts(root) {
     g.setAttribute('color', new THREE.BufferAttribute(a, 3));
     return g;
   });
+  root.updateMatrixWorld(true);
+  geos.push(...details(parts));
   const merged = mergeGeometries(geos); if (!merged) return;
   const p0 = parts[0], sm = new THREE.SkinnedMesh(merged, PEOPLE_MAT);
   sm.position.copy(p0.position); sm.quaternion.copy(p0.quaternion); sm.scale.copy(p0.scale);
@@ -125,8 +131,7 @@ function mergeParts(root) {
 const ARM_TUCK = -0.16, _fwd = new THREE.Vector3(), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qd = new THREE.Quaternion();
 const _pa = new THREE.Vector3(), _pb = new THREE.Vector3(), _pc = new THREE.Vector3();
 const _va = new THREE.Vector3(), _vb = new THREE.Vector3(), _vc = new THREE.Vector3(), _vd = new THREE.Vector3();
-const _qg1 = new THREE.Quaternion(), _qg2 = new THREE.Quaternion(), _qs1 = new THREE.Quaternion(), _qs2 = new THREE.Quaternion();
-const STEADY = ['Spine', 'Spine1', 'Spine2', 'Neck', 'Head'], STEADY_HEAD = ['Neck', 'Head'], LEAN_IN = new Set(['SitWrite', 'SitTea']), SITS = new Set(['SitIdle', 'SitTalk', 'SitWrite', 'SitTea', 'SitClap']);
+const _qg1 = new THREE.Quaternion(), _qg2 = new THREE.Quaternion(), _qs1 = new THREE.Quaternion();
 const RELAX = [['LeftUpLeg', 0.8], ['RightUpLeg', 0.8], ['LeftLeg', 0.85], ['RightLeg', 0.85], ['LeftFoot', 0.7], ['RightFoot', 0.7],
   ['Hips', 0.5], ['Spine', 0.6], ['Spine1', 0.6], ['Spine2', 0.5], ['Neck', 0.4], ['LeftForeArm', 0.45], ['RightForeArm', 0.45]];
 
@@ -158,19 +163,25 @@ export class Character {
     // bind pose, used to tidy the standing idle (see relaxIdle)
     this.rest = {}; for (const [n, b] of Object.entries(this.bones)) this.rest[n] = { q: b.quaternion.clone(), p: b.position.clone() };
     this.footRest = null; this.measureFeet();
-    // the stock students and staff have cartoon-sized heads next to the heroes: shrink the head (the clips key
-    // bone scale, so update() re-applies it after the mixer)
-    // heroes sit still and upright (see steadySit): the spine chain's bind-pose rotation relative to the root
-    if (t.hero) { this.steady = true; this.snap = Object.values(this.bones).map((b) => [b, b.quaternion.clone(), b.position.clone()]); this.root.updateMatrixWorld(true); this.restRel = {};
-      for (const n of STEADY) { const b = this.bones[n] || this.bones['mixamorig' + n]; if (b) this.restRel[n] = b.getWorldQuaternion(new THREE.Quaternion()); } }
-    if (!t.hero) { this.head = this.bones.Head || this.bones.mixamorigHead || this.bones['mixamorig:Head']; if (this.head) { this.headK = 0.64; this.head.scale.setScalar(this.headK); } }
+    if (t.hero) {
+      this.snap = Object.values(this.bones).map(b => [b, b.quaternion.clone(), b.position.clone()]);
+      this.seatHeight = model === 'Hero_Girl' ? .421 : .44;
+      this.seatPose = new SeatPose(this);
+      this.face = new Expression(this);
+      this.gaze = new LookAt(this, { maxYaw: 1.05, maxPitch: .39, speed: 4 });
+    }
+    // The stock students' clips also key head scale, so reapply it after mixing.
+    if (!t.hero) {
+      this.head = this.bones.Head;
+      if (this.head) this.head.scale.setScalar(studentHeadScale);
+    }
   }
 
   // The library idle is a wide, slightly crouched stance; on a slim figure it reads as hunched.
   // Pull legs, spine and elbows towards the bind pose (straight legs under the hips, upright back),
   // scaled by how much the idle clip is currently playing, so walking is never affected.
   relaxIdle(name = 'Idle') {
-    const a = this.actions[name]; if (!a) return;
+    const a = this.actions[name]; if (!a?.isScheduled()) return;
     const w = a.getEffectiveWeight(); if (w < 0.01) return;
     const bone = (n) => this.bones[n] || this.bones['mixamorig' + n] || this.bones['mixamorig:' + n];
     for (const [n, k] of RELAX) {
@@ -206,7 +217,7 @@ export class Character {
   // walk's float, both scaled by how much those clips are playing, so the idle -> walk blend stays level.
   fixGait(drop = GAIT_DROP, shrug = 1) {
     let d = 0, w = 0, idle = 0;
-    for (const [n, a] of Object.entries(this.actions)) { const e = a.getEffectiveWeight(); if (e < 0.005) continue; if (drop[n]) d += drop[n] * e; if (GAITS.has(n)) w += e; if (n === 'Idle') idle = e; }
+    for (const [n, a] of Object.entries(this.actions)) { if (!a.isScheduled()) continue; const e = a.getEffectiveWeight(); if (e < 0.005) continue; if (drop[n]) d += drop[n] * e; if (GAITS.has(n)) w += e; if (n === 'Idle') idle = e; }
     const bone = (n) => this.bones[n] || this.bones['mixamorig' + n] || this.bones['mixamorig:' + n];
     // the collarbones' pose while standing is the target (sampled the first time she stands fully in Idle)
     if (!this.calmShoulders && idle > 0.99) this.calmShoulders = ['LeftShoulder', 'RightShoulder'].map((n) => bone(n)?.quaternion.clone());
@@ -263,7 +274,10 @@ export class Character {
     const a = this.action(name); if (!a) return null;
     a.reset(); a.timeScale = speed; a.enabled = true;
     a.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity); a.clampWhenFinished = clamp;
-    if (this.current && this.current !== a) { a.crossFadeFrom(this.current, fade, true); }
+    if (this.current && this.current !== a) {
+      if (fade > 0) a.crossFadeFrom(this.current, fade, GAITS.has(name) && GAITS.has(this.currentName));
+      else this.current.stop();
+    }
     a.play();
     this.current = a; this.currentName = name;
     return a;
@@ -284,27 +298,24 @@ export class Character {
     if (snap) for (const e of snap) { e[0].quaternion.copy(e[1]); e[0].position.copy(e[2]); }
     this.mixer.update(dt);
     if (snap) for (const e of snap) { e[1].copy(e[0].quaternion); e[2].copy(e[0].position); }
-    if (this.headK) this.head.scale.setScalar(this.headK); if (this.steady) this.steadySit();
-  }
-
-  // The seated clips rock the hips back and forth and let the back and head slump. Once a seated clip is fully
-  // in: hold the hips where they were when it settled, and stand the spine, neck and head up as in the bind
-  // pose (in world terms, relative to the character), so she sits still with a straight back; arms keep the clip.
-  steadySit() {
-    const a = this.current, n = this.currentName;
-    if (!a || !SITS.has(n) || a.getEffectiveWeight() < 0.98 || this.noSteady) { this.sitHold = null; return; }
-    const bone = (k) => this.bones[k] || this.bones['mixamorig' + k];
-    const hips = bone('Hips'); if (!hips) return;
-    if (!this.sitHold || this.sitHold.name !== n) this.sitHold = { name: n, q: hips.quaternion.clone(), p: hips.position.clone() };
-    hips.quaternion.copy(this.sitHold.q); hips.position.copy(this.sitHold.p);
-    this.root.updateMatrixWorld(true); this.root.getWorldQuaternion(_qs2);
-    const rootQ = _qs2.clone();
-    // the writing and tea poses lean in over a desk or a table with the forearms on it: keep that lean (standing
-    // the back up lifts her hands off the table and up past her head) and only hold the neck and head steady
-    for (const k of LEAN_IN.has(n) ? STEADY_HEAD : STEADY) {
-      const b = bone(k), r = this.restRel[k]; if (!b || !r || !b.parent) continue;
-      b.parent.getWorldQuaternion(_qs1).invert(); b.quaternion.copy(_qs1.multiply(_qs2.copy(rootQ).multiply(r))); b.updateMatrixWorld(true);
+    if (this.head) {
+      this.head.scale.setScalar(studentHeadScale);
+      // The crowd rig's two independent foot controls were authored far
+      // behind the knees. Bring both forward under the seated shins.
+      if (this.currentName === 'SitIdle' || this.currentName === 'SitTalk') {
+        for (const side of ['L', 'R']) {
+          const foot = this.bones['Foot' + side];
+          if (foot) {
+            const anchor = this.rest[foot.name].p;
+            foot.position.copy(anchor);
+            foot.position.z += .225 / this.mesh.scale.x;
+            foot.position.y += .048 / this.mesh.scale.x;
+          }
+        }
+      }
     }
+    this.seatPose?.update(this, dt);
+    this.face?.update(dt);
   }
 }
 

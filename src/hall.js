@@ -313,15 +313,15 @@ export class Hall {
     };
     // fill the front and middle rows more than the back, the centre block more than the sides
     for (const s of this.seats.filter((q) => q.level === 'balcony' && Math.random() < 0.05 + n / 2600)) { s.taken = true; person(pick(AUDIENCE), s.x, s.y, s.z, Math.PI, Math.random() < 0.3 ? 'SitTalk' : 'SitIdle', undefined, false); }
-    const free = this.seats.filter((s) => s.row < 100);
+    // Arjun found a seat in the centre block, sixth row
+    const aj = this.seats.find((s) => s.row === 5 && Math.abs(s.x - 0.275) < 0.1) || this.seats[200];
+    const free = this.seats.filter((s) => s.row < 100 && s !== aj);
     for (let i = 0; i < n && free.length; i++) {
       let s; for (let tries = 0; tries < 20; tries++) { s = free[Math.floor(Math.random() * free.length)]; if (Math.random() < 1.25 - s.row / 30 - Math.abs(s.x) / 34) break; }
       if (s.taken) { i--; free.splice(free.indexOf(s), 1); continue; }
       s.taken = true; free.splice(free.indexOf(s), 1);
       person(pick(AUDIENCE), s.x, s.y, s.z, Math.PI, Math.random() < 0.3 ? 'SitTalk' : 'SitIdle', undefined, false);
     }
-    // Arjun found a seat in the centre block, sixth row
-    const aj = this.seats.find((s) => s.row === 5 && Math.abs(s.x - 0.275) < 0.1) || this.seats[200];
     aj.taken = true; this.ajSeat = aj; this.arjun = person('Hero_Arjun', aj.x, aj.y + 0.06, aj.z, Math.PI, 'SitIdle', { height: 1.76 }, false);
     this.speaker = person('Suit_Male', 7.0, STAGE_Y, -14.85, -0.25, 'Talk');
     for (const [i, ch] of this.stageChairs.entries()) if (i !== 2) person(i % 2 ? 'Suit_Female' : 'OldClassy_Male', ch.x, ch.y, ch.z + 0.02, 0, 'SitIdle');
@@ -364,11 +364,9 @@ export class Hall {
       if (this.phase === 'talk') {
         this.phase = 'applause'; this.next = this.t + 4.5; ev = 'applause';
         this.speaker?.play('Idle', { fade: 0.5 }); this.arjun?.play('SitClap', { fade: 0.4 });
-        this.arjun?.root.position.setY(this.arjun.root.position.y - 0.13);
       } else {
         this.phase = 'talk'; this.next = this.t + 22 + Math.random() * 14;
         this.speaker?.play('Talk', { fade: 0.5 }); this.arjun?.play('SitIdle', { fade: 0.5 });
-        this.arjun?.root.position.setY(this.arjun.root.position.y + 0.13);
       }
     }
     // full-rate animation close by, every other frame further away

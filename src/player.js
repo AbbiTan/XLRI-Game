@@ -1,10 +1,15 @@
 // The player: a student in a grey blazer with a brown shoulder bag (as in the clips).
 import * as THREE from 'three';
 import { Character } from './chars.js';
-import { LookAt, twoBoneIK } from './ik.js';
+import { LookAt, grasp, fingerAxis } from './ik.js';
 import { phoneFeed } from './scenes.js';
+import { Smoke } from './vapour.js';
+import { notes } from './notes.js';
 import { RideRig } from './bike.js';
 
+const chaiWisp = { size: .018, grow: .12, life: 1.32, alpha: .128 };
+const steamUp = new THREE.Vector3(0, .135, 0);
+const center = new THREE.Vector3(), fingers = new THREE.Vector3(), grip = new THREE.Vector3(), pole = new THREE.Vector3();
 const SPEED = { walk: 2.15, jog: 3.9, sprint: 6.0, ride: 6.2, rideFast: 9.2 };
 // natural ground speed of each clip at timeScale 1: measured from the motion capture by tools/retarget_mocap.py
 const CLIP_SPEED = { Walk: 1.52, Jog: 2.96, Sprint: 3.68 };
@@ -74,7 +79,10 @@ export class Player {
     if (this.seat) { // seated (auditorium): a scene drives the clips; lift eases the hips onto the cushion
       this.y = this.floor = this.seat.y;
       this.root.position.set(this.pos.x, this.seat.y + this.seatLift, this.pos.z); this.root.rotation.y = this.heading;
-      this.speed = 0; this.char.update(dt); this.mode = 'seated'; this.sipCap(); this.phoneIK(dt); this.updateProp(dt); return;
+      this.speed = 0; this.char.seatLift = this.seatLift; this.char.update(dt); this.mode = 'seated';
+      this.phoneIK(dt);
+      if (this.prop !== 'chai' && this.prop !== 'roti') this.updateProp(dt);
+      return;
     }
     if (!this.locked && len > 0.08) {
       // Shift runs at full speed; C makes full-speed running the default (then Shift eases to a jog)
@@ -227,6 +235,7 @@ export class Player {
   holdProp(kind) {
     if (!this.props) {
       this.props = {};
+      this.props.notes = notes();
       const chai = new THREE.Group();
       const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.026, 0.09, 14, 1, true), new THREE.MeshStandardMaterial({ color: 0xdfe8e6, transparent: true, opacity: 0.35, roughness: 0.05, side: THREE.DoubleSide }));
       const tea = new THREE.Mesh(new THREE.CylinderGeometry(0.029, 0.025, 0.07, 14), new THREE.MeshStandardMaterial({ color: 0xa8692e, roughness: 0.4 }));
@@ -251,21 +260,29 @@ export class Player {
     }
     for (const [k, m] of Object.entries(this.props)) { m.visible = k === kind; if (m.visible && m.parent !== this.root.parent) this.root.parent?.add(m); }
     this.prop = kind || null;
+    if (this.cupSteam && kind !== 'chai') this.cupSteam.clear();
+    if (kind === 'chai' && this.root.parent) {
+      this.cupSteam ||= new Smoke(this.root.parent, 32);
+      if (this.cupSteam.points.parent !== this.root.parent) this.root.parent.add(this.cupSteam.points);
+      this.steamTime = 0;
+    }
   }
   updateProp(dt = 1 / 60) {
     if (!this.prop) return;
     const b = (n) => this.char.bones['mixamorig' + n] || this.char.bones[n];
     const r = b('RightHand'), l = b('LeftHand'), hd = b('Head'); if (!r || !l) return;
     this.root.updateMatrixWorld(true);
+    if (this.prop === 'notes') return this.props.notes.userData.write(this.char, this.seat);
     if (this.prop === 'roti') {
-      const m = this.props.roti; r.getWorldPosition(this._v); this._v.add(new THREE.Vector3(0, 1, 0).applyQuaternion(r.getWorldQuaternion(this._q)).multiplyScalar(0.08));
+      const m = this.props.roti; r.getWorldPosition(this._v); this._v.add(fingerAxis(this.char, 'Right', this._f ||= new THREE.Vector3()).applyQuaternion(r.getWorldQuaternion(this._q)).multiplyScalar(0.08));
       m.position.copy(this._v); m.quaternion.copy(this._q);
     } else if (this.prop === 'chai') {
-      const m = this.props.chai; r.getWorldPosition(this._v); this._v.add(new THREE.Vector3(0, 1, 0).applyQuaternion(r.getWorldQuaternion(this._q)).multiplyScalar(0.075));
+      const m = this.props.chai; r.getWorldPosition(this._v); this._v.add(fingerAxis(this.char, 'Right', this._f ||= new THREE.Vector3()).applyQuaternion(r.getWorldQuaternion(this._q)).multiplyScalar(0.075));
       m.position.copy(this._v); m.position.y -= 0.01;
     } else if (this.prop === 'phone') {
-      const m = this.props.phone, a = r.getWorldPosition(new THREE.Vector3()), c = l.getWorldPosition(new THREE.Vector3());
-      m.position.copy(a).add(c).multiplyScalar(0.5); m.position.y += 0.035; m.lookAt(hd.getWorldPosition(this._v));
+      const m = this.props.phone;
+      m.position.copy(this.phoneCenter);
+      m.lookAt(hd.getWorldPosition(this._v));
       this.feed.update(dt); this.phoneHeart.visible = this.feed.heart > 0; this.phoneHeart.scale.setScalar(0.6 + Math.min(1, (0.8 - this.feed.heart) * 6) * 0.5);
     } else if (this.prop === 'book') {
       const m = this.props.book, a = r.getWorldPosition(new THREE.Vector3()), c = l.getWorldPosition(new THREE.Vector3());
@@ -273,47 +290,48 @@ export class Player {
     }
   }
 
-  // The tea clip's sip lifts the glass hand past her face on her proportions (to her forehead): when either hand
-  // rises above her mouth, pull it in to just in front of her mouth instead, eased by how far over it went.
-  sipCap() {
-    const b = (n) => this.char.bones['mixamorig' + n] || this.char.bones[n];
-    const hd = b('Head'); if (!hd || this.phoneOn) return;
-    this.root.updateMatrixWorld(true);
-    const h = this.heading, f = this._f ||= new THREE.Vector3(), head = hd.getWorldPosition(this._hv ||= new THREE.Vector3());
-    f.set(Math.sin(h), 0, Math.cos(h));
-    const mouthY = head.y + 0.03;
-    for (const [side, s] of [['Right', -1], ['Left', 1]]) {
-      const hand = b(side + 'Hand'), arm = b(side + 'Arm'), fore = b(side + 'ForeArm'); if (!hand || !arm || !fore) continue;
-      const hy = hand.getWorldPosition(this._hp ||= new THREE.Vector3()).y, over = hy - (mouthY - 0.06);
-      if (over <= 0) continue;
-      const w = Math.min(1, over / 0.08);
-      const left = new THREE.Vector3(Math.cos(h), 0, -Math.sin(h));
-      const tgt = head.clone().addScaledVector(f, 0.17).addScaledVector(left, 0.05 * s); tgt.y = mouthY - 0.09;
-      const pole = arm.getWorldPosition(new THREE.Vector3()).addScaledVector(left, 0.35 * s).addScaledVector(f, -0.05); pole.y -= 0.45;
-      twoBoneIK(arm, fore, hand, tgt, pole, w);
+  afterPose(dt = 1 / 60) {
+    if (this.prop !== 'chai' && this.prop !== 'roti') return;
+    const sip = this.char.seatPose.drink(this.char, this.prop);
+    this.updateProp();
+    if (this.prop === 'chai') {
+      const cup = this.props.chai;
+      cup.rotation.set(-sip * .49, this.heading, 0, 'YXZ');
+      if (this.cupSteam) {
+        this.steamTime += dt;
+        while (this.steamTime >= .06) {
+          this.steamTime -= .06;
+          this.cupSteam.emit(cup.localToWorld(this._v.set(0, .039, 0)), steamUp, chaiWisp, this.steamTime - dt);
+        }
+        this.cupSteam.update(dt);
+      }
     }
   }
 
   // phone in both hands in front of her chest, elbows down: two-bone IK on top of whatever seated clip plays
   setPhone(on) {
+    if (on === !!this.phoneOn) return;
     this.phoneOn = on; this.phoneW = this.phoneW || 0;
     if (on) { this.prePhoneProp = this.prop; this.holdProp('phone'); } else this.holdProp(this.prePhoneProp === 'phone' ? null : this.prePhoneProp);
   }
   phoneIK(dt) {
     this.phoneW = THREE.MathUtils.clamp((this.phoneW || 0) + (this.phoneOn ? dt : -dt) * 2.5, 0, 1);
     if (this.phoneW <= 0) { if (this.phoneLook) { this.lookTarget = null; this.phoneLook = false; } return; }
-    const b = (n) => this.char.bones['mixamorig' + n] || this.char.bones[n];
-    const ch = b('Spine2') || b('Spine1'); if (!ch || !b('RightArm')) return;
-    this.root.updateMatrixWorld(true);
-    const h = this.heading, f = new THREE.Vector3(Math.sin(h), 0, Math.cos(h)), left = new THREE.Vector3(Math.cos(h), 0, -Math.sin(h));
-    const c = ch.getWorldPosition(new THREE.Vector3()).addScaledVector(f, 0.32); c.y += 0.08;   // up near her chest: she glances down, not slumps
+    const root = this.root, b = this.char.seatPose.bones;
     const w = THREE.MathUtils.smoothstep(this.phoneW, 0, 1);
-    for (const [side, s] of [['Right', -1], ['Left', 1]]) {
-      const sh = b(side + 'Arm').getWorldPosition(new THREE.Vector3());
-      const pole = sh.clone().addScaledVector(left, 0.3 * s).addScaledVector(f, -0.1); pole.y -= 0.5;
-      twoBoneIK(b(side + 'Arm'), b(side + 'ForeArm'), b(side + 'Hand'), c.clone().addScaledVector(left, 0.048 * s), pole, w);
+    // Move the phone in an arc from the lap. Position the fingers round
+    // the edges rather than attaching the screen between two wrists.
+    b.Spine2.getWorldPosition(center);
+    center.add(fingers.set(0, .098, .346).transformDirection(root.matrixWorld).multiplyScalar(.36));
+    this.phoneCenter ||= new THREE.Vector3();
+    root.localToWorld(this.phoneCenter.set(-.05, .56, .245)).lerp(center, w);
+    for (const [side, sign] of [['Right', -1], ['Left', 1]]) {
+      root.localToWorld(pole.set(sign * .37, .41, .02));
+      fingers.set(-sign * .55, .53, .66).transformDirection(root.matrixWorld);
+      grip.set(sign * .043, -.026, .012).applyQuaternion(root.quaternion).add(this.phoneCenter);
+      grasp(this.char, side, grip, fingers, pole, w);
     }
-    this.phoneLook = true; this.lookTarget = this.props?.phone?.position || null;
+    this.phoneLook = true; this.lookTarget = this.phoneCenter;
   }
 
   attachBag() {

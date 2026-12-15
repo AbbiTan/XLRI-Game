@@ -27,8 +27,8 @@ export class LookAt {
     if (!this.ok) return;
     // the face's forward axis in head-bone space, from the bind pose (character faces +Z)
     char.root.updateMatrixWorld(true);
-    const hq = this.head.getWorldQuaternion(new THREE.Quaternion()), rq = char.root.getWorldQuaternion(new THREE.Quaternion());
-    this.faceLocal = new THREE.Vector3(0, 0, 1).applyQuaternion(rq).applyQuaternion(hq.invert()).normalize();
+    const hq = char.seatPose?.bind.Head || this.head.getWorldQuaternion(new THREE.Quaternion());
+    this.faceLocal = new THREE.Vector3(0, 0, 1).applyQuaternion(hq.clone().invert()).normalize();
   }
 
   // target: world point or null (look straight ahead); call after the mixer update
@@ -107,4 +107,22 @@ export class GroundFeet {
     const sink = Math.max(this.h(pl.x, pl.z) + 0.06 - pl.y, this.h(pr.x, pr.z) + 0.06 - pr.y, 0);
     if (sink > 1e-3) { this.hips.getWorldPosition(_v3); _v3.y += sink; this.hips.parent.worldToLocal(_v3); this.hips.position.copy(_v3); }
   }
+}
+
+// A grasp is a point along the fingers, not the wrist joint. Move the
+// elbow first, then aim the fingers while preserving the captured roll.
+const handAxis = new THREE.Vector3(), wrist = new THREE.Vector3(), handQ = new THREE.Quaternion();
+export function fingerAxis(char, side, out) {
+  const reet = char.model === 'Hero_Girl';
+  const depth = side === 'Right' ? (reet ? .28 : .22) : .14;
+  return out.set(reet ? -.045 : -.075, 1, -depth).normalize();
+}
+export function grasp(char, side, grip, along, pole, weight, length = .078) {
+  if (weight <= 0) return;
+  const b = char.seatPose.bones, hand = b[side + 'Hand'];
+  wrist.copy(grip).addScaledVector(along, -length);
+  twoBoneIK(b[side + 'Arm'], b[side + 'ForeArm'], hand, wrist, pole, weight);
+  fingerAxis(char, side, handAxis).applyQuaternion(hand.getWorldQuaternion(handQ));
+  handQ.setFromUnitVectors(handAxis, along);
+  rotateWorld(hand, _q.identity().slerp(handQ, weight));
 }
